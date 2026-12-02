@@ -52,7 +52,7 @@ const designer = new Designer(document.getElementById('app')!, {
   registry,
   thumbnails: new Layered2DRenderer(registry, placeholderPack2D),
   renderers: [{ id: '2d', label: '2D', create: () => new Layered2DRenderer(registry, placeholderPack2D) }],
-  onChange: (character) => console.log(character), // e.g. push to the lore hub
+  onChange: (character) => console.log(character), // e.g. sync to another tool
 });
 ```
 
@@ -73,13 +73,13 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v1.schem
   "format": "greiye.character",
   "version": 1,
   "id": "6f1c…",
-  "name": "Candor",
+  "name": "Wren",
   "registry": "placeholder",
   "parts": { "hair": "hair.long", "eyes": "eyes.sharp", "brows": "brows.stern", "mouth": "mouth.smirk",
              "outfit": "outfit.robe", "body": "body.slim", "accessory": null },
   "tints": { "skin": "#e0b08f", "hair": "#c0392b", "eyes": "#3f8f6b",
              "outfitPrimary": "#1e272e", "outfitSecondary": "#c9a227", "accent": "#c0392b" },
-  "meta": { "lore": { "file": "campaign/lore/candor.md" } },
+  "meta": { "lore": { "file": "lore/wren.md" } },
   "created": "2026-12-02T09:00:00.000Z",
   "updated": "2026-12-02T09:05:00.000Z"
 }

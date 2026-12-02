@@ -13,7 +13,7 @@ import { tiny } from './helpers';
 describe('schema', () => {
   it('round-trips through JSON', () => {
     const r = tiny();
-    const c = setPart(r, createCharacter(r, { name: 'Candor', meta: { loreId: 'artheria/candor', stats: { hp: 9 } } }), 'hat', 'hat.cap');
+    const c = setPart(r, createCharacter(r, { name: 'Wren', meta: { loreId: 'lore/wren', stats: { hp: 9 } } }), 'hat', 'hat.cap');
     const { character, warnings } = importCharacter(serializeCharacter(c), r);
     expect(warnings).toEqual([]);
     expect(character).toEqual(c);
@@ -21,15 +21,15 @@ describe('schema', () => {
 
   it('keeps meta from other tools untouched', () => {
     const r = tiny();
-    const c = createCharacter(r, { meta: { ttrpg: { class: 'bard' } } });
-    expect(importCharacter(JSON.parse(serializeCharacter(c)), r).character.meta).toEqual({ ttrpg: { class: 'bard' } });
+    const c = createCharacter(r, { meta: { ttrpg: { class: 'ranger' } } });
+    expect(importCharacter(JSON.parse(serializeCharacter(c)), r).character.meta).toEqual({ ttrpg: { class: 'ranger' } });
   });
 
   it('falls back to defaults with warnings for content it does not know', () => {
     const r = tiny();
     const raw = {
       ...createCharacter(r),
-      registry: 'artheria',
+      registry: 'other-pack',
       parts: { body: 'body.b', hair: 'hair.mohawk', wings: 'wings.big', hat: null },
       tints: { skin: '#ABC', hair: 'green', eyes: '#00ff00' },
     };
@@ -38,7 +38,7 @@ describe('schema', () => {
     expect(character.tints).toEqual({ skin: '#aabbcc', hair: '#222222' });
     expect(character.registry).toBe('tiny');
     expect(warnings).toEqual([
-      'Made with registry "artheria", loading into "tiny"',
+      'Made with registry "other-pack", loading into "tiny"',
       'Part "hair.mohawk" isn\'t available for "hair", kept the default',
       'Dropped unknown slot "wings"',
       'Bad color for "hair", kept the default',

@@ -13,10 +13,10 @@ import { tiny } from './helpers';
 
 describe('character', () => {
   it('starts at registry defaults', () => {
-    const c = createCharacter(tiny(), { name: 'Kori' });
+    const c = createCharacter(tiny(), { name: 'Wren' });
     expect(c.format).toBe(CHARACTER_FORMAT);
     expect(c.registry).toBe('tiny');
-    expect(c.name).toBe('Kori');
+    expect(c.name).toBe('Wren');
     expect(c.parts).toEqual({ body: 'body.a', hair: 'hair.short', hat: null });
     expect(c.tints).toEqual({ skin: '#f0c8a0', hair: '#222222' });
   });
