@@ -1,0 +1,131 @@
+import { isHexColor } from './color';
+import type {
+  CategoryDef,
+  CategoryId,
+  PartDef,
+  PartId,
+  RegistryDef,
+  SlotDef,
+  SlotId,
+  TintChannelDef,
+  TintChannelId,
+} from './types';
+
+export class RegistryError extends Error {
+  constructor(public readonly problems: string[]) {
+    super(`Invalid registry:\n- ${problems.join('\n- ')}`);
+    this.name = 'RegistryError';
+  }
+}
+
+/** Checks a registry definition and returns every problem found (empty when valid). */
+export function validateRegistry(def: RegistryDef): string[] {
+  const problems: string[] = [];
+  const dupes = (kind: string, ids: string[]) => {
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (seen.has(id)) problems.push(`duplicate ${kind} id "${id}"`);
+      seen.add(id);
+    }
+    return seen;
+  };
+
+  const categories = dupes('category', def.categories.map((c) => c.id));
+  const slots = dupes('slot', def.slots.map((s) => s.id));
+  const channels = dupes('tint channel', def.tintChannels.map((t) => t.id));
+  dupes('part', def.parts.map((p) => p.id));
+
+  for (const channel of def.tintChannels) {
+    if (!isHexColor(channel.default)) problems.push(`tint channel "${channel.id}" default is not a hex color`);
+    for (const swatch of channel.palette ?? []) {
+      if (!isHexColor(swatch)) problems.push(`tint channel "${channel.id}" palette has bad color "${swatch}"`);
+    }
+  }
+
+  for (const part of def.parts) {
+    if (!slots.has(part.slot)) problems.push(`part "${part.id}" uses unknown slot "${part.slot}"`);
+  }
+
+  for (const slot of def.slots) {
+    if (!categories.has(slot.category)) problems.push(`slot "${slot.id}" uses unknown category "${slot.category}"`);
+    for (const channel of slot.tintChannels ?? []) {
+      if (!channels.has(channel)) problems.push(`slot "${slot.id}" uses unknown tint channel "${channel}"`);
+    }
+    const options = def.parts.filter((p) => p.slot === slot.id);
+    if (slot.defaultPart !== undefined && !options.some((p) => p.id === slot.defaultPart)) {
+      problems.push(`slot "${slot.id}" default part "${slot.defaultPart}" is not one of its parts`);
+    }
+    if (!slot.optional && options.length === 0) problems.push(`required slot "${slot.id}" has no parts`);
+  }
+
+  return problems;
+}
+
+/** Read-only lookups over a validated registry. */
+export class PartRegistry {
+  readonly id: string;
+  readonly version: number;
+  private readonly slotMap = new Map<SlotId, SlotDef>();
+  private readonly partMap = new Map<PartId, PartDef>();
+  private readonly channelMap = new Map<TintChannelId, TintChannelDef>();
+
+  constructor(readonly def: RegistryDef) {
+    const problems = validateRegistry(def);
+    if (problems.length) throw new RegistryError(problems);
+    this.id = def.id;
+    this.version = def.version;
+    for (const slot of def.slots) this.slotMap.set(slot.id, slot);
+    for (const part of def.parts) this.partMap.set(part.id, part);
+    for (const channel of def.tintChannels) this.channelMap.set(channel.id, channel);
+  }
+
+  get categories(): readonly CategoryDef[] {
+    return this.def.categories;
+  }
+
+  get slots(): readonly SlotDef[] {
+    return this.def.slots;
+  }
+
+  get parts(): readonly PartDef[] {
+    return this.def.parts;
+  }
+
+  get tintChannels(): readonly TintChannelDef[] {
+    return this.def.tintChannels;
+  }
+
+  slot(id: SlotId): SlotDef | undefined {
+    return this.slotMap.get(id);
+  }
+
+  part(id: PartId): PartDef | undefined {
+    return this.partMap.get(id);
+  }
+
+  channel(id: TintChannelId): TintChannelDef | undefined {
+    return this.channelMap.get(id);
+  }
+
+  partsFor(slot: SlotId): PartDef[] {
+    return this.def.parts.filter((p) => p.slot === slot);
+  }
+
+  slotsIn(category: CategoryId): SlotDef[] {
+    return this.def.slots.filter((s) => s.category === category);
+  }
+
+  /** The part a slot starts with: its default, else its first part (required slots), else empty. */
+  defaultPartFor(slot: SlotId): PartId | null {
+    const def = this.slotMap.get(slot);
+    if (!def) return null;
+    if (def.defaultPart) return def.defaultPart;
+    if (def.optional) return null;
+    return this.partsFor(slot)[0]?.id ?? null;
+  }
+
+  /** True when `partId` exists and belongs to `slot`. */
+  fits(slot: SlotId, partId: PartId): boolean {
+    return this.partMap.get(partId)?.slot === slot;
+  }
+}

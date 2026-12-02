@@ -1,0 +1,159 @@
+# Character Designer
+
+A layered "create your character" editor built as a module: tabs for hair, face, outfit and body type, swappable options, color tints, randomize, reset, and JSON import/export. The core knows nothing about pixels or meshes, so the same saved character drives the 2D layered view today and a Three.js view later.
+
+- **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
+- **2D renderer** (`src/renderers/layered2d`): stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
+- **3D renderer** (`src/renderers/three`): one Object3D per equipped slot, keyed by the same part ids; tint channels live on materials. Ships with primitive placeholder parts and a glTF binding for real models.
+- **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
+- **Placeholder content** (`src/content/placeholder`): original SVG shapes and three.js primitives so everything runs before real art exists.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # demo at http://localhost:5173
+npm test           # unit + UI tests (Vitest)
+npm run build      # typecheck + demo build to dist/demo
+npm run build:lib  # ESM library to dist/lib + types to dist/types
+```
+
+The demo opens in 2D. The **3D** button loads three.js on demand (drag to orbit). Your current character autosaves to `localStorage`.
+
+## Use it from another project
+
+The package builds itself on install (`prepare`), so a private GitHub dependency works:
+
+```bash
+npm install github:Greiye/character-designer
+```
+
+Entry points:
+
+| Import | What |
+| --- | --- |
+| `@greiye/character-designer` | core: types, `PartRegistry`, `CharacterStore`, `importCharacter`, `serializeCharacter`, `CharacterRenderer` |
+| `@greiye/character-designer/renderer-2d` | `Layered2DRenderer`, `planLayers`, `Z` layer constants |
+| `@greiye/character-designer/renderer-three` | `ThreeRenderer` and pack types (needs `three` installed) |
+| `@greiye/character-designer/ui` | `Designer` (injects its own CSS) |
+| `@greiye/character-designer/content/placeholder` | placeholder registry + 2D pack |
+| `@greiye/character-designer/content/placeholder/three` | placeholder 3D pack |
+
+Embed the full editor:
+
+```ts
+import { PartRegistry } from '@greiye/character-designer';
+import { Layered2DRenderer } from '@greiye/character-designer/renderer-2d';
+import { Designer } from '@greiye/character-designer/ui';
+import { placeholderRegistry, placeholderPack2D } from '@greiye/character-designer/content/placeholder';
+
+const registry = new PartRegistry(placeholderRegistry);
+const designer = new Designer(document.getElementById('app')!, {
+  registry,
+  thumbnails: new Layered2DRenderer(registry, placeholderPack2D),
+  renderers: [{ id: '2d', label: '2D', create: () => new Layered2DRenderer(registry, placeholderPack2D) }],
+  onChange: (character) => console.log(character), // e.g. push to the lore hub
+});
+```
+
+Or only read characters (TTRPG tool, text RPG, lore repo):
+
+```ts
+import { PartRegistry, importCharacter } from '@greiye/character-designer';
+
+const { character, warnings } = importCharacter(jsonText, registry);
+```
+
+## Character JSON
+
+Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v1.schema.json`.
+
+```json
+{
+  "format": "greiye.character",
+  "version": 1,
+  "id": "6f1c…",
+  "name": "Candor",
+  "registry": "placeholder",
+  "parts": { "hair": "hair.long", "eyes": "eyes.sharp", "brows": "brows.stern", "mouth": "mouth.smirk",
+             "outfit": "outfit.robe", "body": "body.slim", "accessory": null },
+  "tints": { "skin": "#e0b08f", "hair": "#c0392b", "eyes": "#3f8f6b",
+             "outfitPrimary": "#1e272e", "outfitSecondary": "#c9a227", "accent": "#c0392b" },
+  "meta": { "lore": { "file": "campaign/lore/candor.md" } },
+  "created": "2026-12-02T09:00:00.000Z",
+  "updated": "2026-12-02T09:05:00.000Z"
+}
+```
+
+- `parts` maps slot id to part id (`null` = empty optional slot). `tints` maps tint channel to `#rrggbb`.
+- `meta` belongs to other tools. The designer never touches it, so lore links or stats survive a round trip.
+- Import is forgiving: a part or color the current registry doesn't know falls back to the default and comes back as a warning, so a character made with a bigger art pack still opens in a smaller one.
+- Changing the format: bump `CHARACTER_VERSION` and add a step to `migrations` in `src/core/schema.ts`. Old files then upgrade on import.
+
+## Adding parts
+
+1. **Registry** (`src/content/placeholder/registry.ts`, or your own registry file): add a `PartDef` with a new id and its slot. New slots go in `slots` with a category (tab) and the tint channels the UI should offer next to them.
+2. **2D asset**: add an entry to the 2D pack's `parts` under the same id, with one or more layers (`src`, `z`, optional `tint`).
+3. **3D asset** (later): add an entry to the 3D pack under the same id.
+4. `checkCoverage(registry, pack)` lists parts a pack is missing and entries the registry doesn't know. `tests/packs.test.ts` runs it on the placeholder packs; copy that test for your own packs.
+
+For outfits that need a different drawing per body type, use `variantsBy: 'body'` with `variants: { 'body.slim': [...], 'body.broad': [...] }`. The 3D binding takes the same option.
+
+## Art spec (your own 2D parts)
+
+Every layer is a full-canvas image, already in position. The renderer never moves or scales layers, which is what keeps parts aligned.
+
+- **Format:** transparent PNG (RGBA). SVG also works.
+- **Size:** one canvas size for every file. The placeholder uses **512 × 768** (portrait bust). Pick yours once and set `canvas` in the pack; 1024 × 1536 is a good higher-res choice.
+- **Alignment:** draw everything over the same base body. `art-templates/` has the three placeholder bodies and `guides.svg` (center line, head top, brow, eye, mouth, chin, neck and shoulder lines). Keep the head in the same spot on every body type so face parts fit all of them.
+- **Split hair** into a back layer (behind the head) and a front layer (bangs over the forehead). Same for anything that wraps around the head.
+- **Tintable layers are grayscale:** white becomes exactly the picked color, grays become shades of it, near-black stays line art. Draw hair, skin, iris and clothing this way. Anything with fixed colors (eye whites, highlights, mouths, glasses) goes in an untinted layer.
+- **One tint per layer.** A part with two colors (outfit + trim) is two layers with different `tint` channels.
+- **Layer order** (`Z` in `src/renderers/layered2d/types.ts`):
+
+| z | Layer |
+| --- | --- |
+| 10 | hair back |
+| 20 | body / skin |
+| 30–32 | outfit, outfit trim, outfit details |
+| 40 | neck accessory (scarf) |
+| 44 | mouth |
+| 45–47 | eye whites, iris (tinted), lines + highlights |
+| 48 | brows |
+| 55 | face accessory (glasses) |
+| 60–61 | hair front, hair details |
+| 70 | head accessory (headband) |
+
+- **Suggested folders:** `art/<slot>/<part-id>/<layer>.png`, e.g. `art/hair/hair.long/back.png` and `art/hair/hair.long/front.png`.
+- **Check a folder:** `npm run check:art -- art/` (or `npm run check:art -- art/ 512 768`) reports any file with the wrong size or no transparency.
+
+**AI-generated art:** generators don't keep parts aligned on their own. Generate on top of the base template at the canvas size, remove the background, split the result into layers, and convert tintable layers to grayscale. Run `check:art` before adding them to the pack.
+
+## 3D plan
+
+The 3D path reuses everything except the asset pack:
+
+- **Same registry and part ids.** A `ThreePack` maps each part id to a binding. Saved characters load unchanged.
+- **Placeholder now:** `src/content/placeholder/three.ts` builds every part from primitives, so the 3D view works end to end with the 2D ids.
+- **Real models later:** use `{ kind: 'gltf', url, node, materials }`. One GLB can hold every hairstyle as named nodes (`node: 'Hair_Long'`). `materials` maps glTF material names to tint channels (`{ Hair: 'hair', Tie: 'accent' }`); give those materials white or grayscale base colors/textures in Blender so the tint multiplies cleanly, the same rule as the 2D art.
+- **Body types:** either one outfit mesh per body type (`variantsBy: 'body'` + `variants`) or one mesh with shape keys/morph targets (not wired up yet).
+- **Posing/animation:** for a rigged character, skin every part mesh to the same armature in Blender so swapped parts follow one skeleton. The renderer currently places parts statically; binding them to a shared skeleton is the next step once a rigged base exists.
+- **Renderer contract:** anything that implements `CharacterRenderer` (`mount`, `render`, `dispose`, optional `exportImage`) plugs into the designer UI.
+
+The glTF loading path is written but untested until there's a real model to load.
+
+## Project layout
+
+```
+src/
+  core/                 registry, character model, store, schema, renderer interface
+  renderers/layered2d/  2D canvas renderer + pure layer planner
+  renderers/three/      Three.js renderer + pack types
+  ui/                   Designer panel + CSS
+  content/placeholder/  placeholder registry, SVG art, 3D primitives
+  demo/                 demo app wiring
+tests/                  Vitest (core, packs, UI in jsdom)
+schema/                 JSON Schema for the character format
+art-templates/          base bodies + alignment guides for drawing parts
+scripts/check-art.mjs   art-spec checker
+```

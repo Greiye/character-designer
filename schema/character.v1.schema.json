@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "greiye.character/v1",
+  "title": "Character (greiye.character v1)",
+  "description": "Portable character saved by the character designer. Part and tint ids refer to the registry named in `registry`. Tools that don't render characters can still read and write `name` and `meta`.",
+  "type": "object",
+  "required": ["format", "version", "id", "name", "registry", "parts", "tints", "meta", "created", "updated"],
+  "properties": {
+    "format": { "const": "greiye.character" },
+    "version": { "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string" },
+    "registry": { "type": "string", "description": "Registry id, e.g. \"placeholder\"." },
+    "parts": {
+      "type": "object",
+      "description": "Slot id -> part id, or null for an empty optional slot.",
+      "additionalProperties": { "type": ["string", "null"] }
+    },
+    "tints": {
+      "type": "object",
+      "description": "Tint channel id -> #rrggbb color.",
+      "additionalProperties": { "type": "string", "pattern": "^#[0-9a-f]{6}$" }
+    },
+    "meta": {
+      "type": "object",
+      "description": "Free-form data owned by other tools (lore links, stats). The designer keeps it as is."
+    },
+    "created": { "type": "string", "format": "date-time" },
+    "updated": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

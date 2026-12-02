@@ -1,0 +1,64 @@
+{
+  "name": "@greiye/character-designer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Layered character designer: renderer-agnostic core, 2D layered renderer, Three.js renderer for later 3D use.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "exports": {
+    ".": {
+      "types": "./dist/types/core/index.d.ts",
+      "import": "./dist/lib/core.js"
+    },
+    "./renderer-2d": {
+      "types": "./dist/types/renderers/layered2d/index.d.ts",
+      "import": "./dist/lib/renderer-2d.js"
+    },
+    "./renderer-three": {
+      "types": "./dist/types/renderers/three/index.d.ts",
+      "import": "./dist/lib/renderer-three.js"
+    },
+    "./ui": {
+      "types": "./dist/types/ui/index.d.ts",
+      "import": "./dist/lib/ui.js"
+    },
+    "./content/placeholder": {
+      "types": "./dist/types/content/placeholder/index.d.ts",
+      "import": "./dist/lib/content-placeholder.js"
+    },
+    "./content/placeholder/three": {
+      "types": "./dist/types/content/placeholder/three.d.ts",
+      "import": "./dist/lib/content-placeholder-three.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:lib": "vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json",
+    "prepare": "npm run build:lib",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "check:art": "node scripts/check-art.mjs"
+  },
+  "peerDependencies": {
+    "three": ">=0.160.0"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "jsdom": "^31.0.1",
+    "three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

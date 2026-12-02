@@ -1,0 +1,63 @@
+import type { AssetPack } from '../../core/renderer';
+import type { PartId, SlotId, TintChannelId } from '../../core/types';
+
+/**
+ * Standard draw order. Lower draws first (further back). Art packs can use
+ * any numbers; these are the ones the placeholder art and the README use.
+ */
+export const Z = {
+  HAIR_BACK: 10,
+  BODY: 20,
+  OUTFIT: 30,
+  OUTFIT_TRIM: 31,
+  OUTFIT_DETAIL: 32,
+  NECK_ACCESSORY: 40,
+  MOUTH: 44,
+  EYE_WHITES: 45,
+  EYE_IRIS: 46,
+  EYE_LINES: 47,
+  BROWS: 48,
+  FACE_ACCESSORY: 55,
+  HAIR_FRONT: 60,
+  HAIR_FRONT_DETAIL: 61,
+  HEAD_ACCESSORY: 70,
+} as const;
+
+/** One image in the stack. Every image is the full canvas size, already aligned. */
+export interface LayerDef {
+  /** URL, path or data URI of a transparent PNG/SVG at the pack's canvas size. */
+  src: string;
+  z: number;
+  /**
+   * Tint channel to multiply over this layer, or omit for full-color art.
+   * Tinted layers should be drawn in grayscale: white takes the exact tint,
+   * grays become shades of it, near-black stays line art.
+   */
+  tint?: TintChannelId | null;
+}
+
+/** The 2D asset for one part. */
+export interface Part2DAsset {
+  layers: LayerDef[];
+  /**
+   * Slot whose part picks a variant, e.g. `body` so an outfit can have one
+   * drawing per body type. Falls back to `layers` when there's no variant.
+   */
+  variantsBy?: SlotId;
+  variants?: Record<PartId, LayerDef[]>;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Layered2DPack extends AssetPack<Part2DAsset> {
+  renderer: '2d';
+  /** Pixel size every layer is drawn at. */
+  canvas: { width: number; height: number };
+  /** Crop used for each slot's option thumbnails (defaults to the whole canvas). */
+  focus?: Record<SlotId, Rect>;
+}

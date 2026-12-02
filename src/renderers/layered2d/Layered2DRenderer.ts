@@ -1,0 +1,166 @@
+import type { PartRegistry } from '../../core/registry';
+import type { CharacterRenderer } from '../../core/renderer';
+import type { CharacterData, PartId, SlotId } from '../../core/types';
+import { planLayers, type PlannedLayer } from './plan';
+import type { Layered2DPack, Rect } from './types';
+
+type Ctx2D = CanvasRenderingContext2D;
+
+/** Loads each image once and shares it between the main view and thumbnails. */
+export class ImageCache {
+  private readonly images = new Map<string, Promise<HTMLImageElement>>();
+
+  load(src: string): Promise<HTMLImageElement> {
+    let pending = this.images.get(src);
+    if (!pending) {
+      pending = new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error(`Failed to load layer image: ${src.slice(0, 80)}`));
+        img.src = src;
+      });
+      pending.catch(() => this.images.delete(src));
+      this.images.set(src, pending);
+    }
+    return pending;
+  }
+}
+
+export interface Layered2DOptions {
+  /** Background behind the character; omit for transparent. */
+  background?: string;
+  cache?: ImageCache;
+}
+
+/**
+ * Stacks full-canvas layers back to front. Tinted layers are multiplied by
+ * their channel color, then masked back to the layer's own alpha.
+ */
+export class Layered2DRenderer implements CharacterRenderer {
+  readonly kind = '2d';
+  readonly canvas: HTMLCanvasElement;
+  private readonly cache: ImageCache;
+  private readonly scratch: HTMLCanvasElement;
+  private readonly buffer: HTMLCanvasElement;
+  private readonly thumbBuffer: HTMLCanvasElement;
+  private container: HTMLElement | null = null;
+  private token = 0;
+
+  constructor(
+    readonly registry: PartRegistry,
+    readonly pack: Layered2DPack,
+    private readonly options: Layered2DOptions = {},
+  ) {
+    this.cache = options.cache ?? new ImageCache();
+    this.canvas = makeCanvas(pack.canvas.width, pack.canvas.height);
+    this.canvas.className = 'cd-canvas-2d';
+    this.scratch = makeCanvas(pack.canvas.width, pack.canvas.height);
+    this.buffer = makeCanvas(pack.canvas.width, pack.canvas.height);
+    this.thumbBuffer = makeCanvas(pack.canvas.width, pack.canvas.height);
+  }
+
+  mount(container: HTMLElement): void {
+    this.container = container;
+    container.appendChild(this.canvas);
+  }
+
+  async render(character: CharacterData): Promise<void> {
+    const token = ++this.token;
+    const ctx = this.buffer.getContext('2d');
+    if (!ctx) return;
+    const layers = planLayers(this.registry, this.pack, character);
+    const images = await this.loadAll(layers);
+    if (token !== this.token) return; // a newer render started while images loaded
+    this.compose(ctx, layers, images, { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height });
+    const out = this.canvas.getContext('2d');
+    if (!out) return;
+    out.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    out.drawImage(this.buffer, 0, 0);
+  }
+
+  /**
+   * Draws the character with `part` swapped into `slot`, cropped to the slot's
+   * focus rect, into `target`. The designer uses this for option thumbnails.
+   */
+  async drawThumbnail(
+    target: HTMLCanvasElement,
+    character: CharacterData,
+    slot: SlotId,
+    part: PartId | null,
+  ): Promise<void> {
+    const variant: CharacterData = { ...character, parts: { ...character.parts, [slot]: part } };
+    const focus = this.pack.focus?.[slot] ?? { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height };
+    const layers = planLayers(this.registry, this.pack, variant);
+    const images = await this.loadAll(layers);
+    const ctx = target.getContext('2d');
+    if (!ctx) return;
+    const scale = Math.min(target.width / focus.w, target.height / focus.h);
+    const w = focus.w * scale;
+    const h = focus.h * scale;
+    const full = this.thumbBuffer;
+    const fullCtx = full.getContext('2d');
+    if (!fullCtx) return;
+    this.compose(fullCtx, layers, images, { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height });
+    ctx.clearRect(0, 0, target.width, target.height);
+    ctx.drawImage(full, focus.x, focus.y, focus.w, focus.h, (target.width - w) / 2, (target.height - h) / 2, w, h);
+  }
+
+  exportImage(): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+      try {
+        this.canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('PNG export failed'))), 'image/png');
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+
+  dispose(): void {
+    this.token++;
+    if (this.container && this.canvas.parentElement === this.container) this.container.removeChild(this.canvas);
+    this.container = null;
+  }
+
+  private loadAll(layers: PlannedLayer[]): Promise<HTMLImageElement[]> {
+    return Promise.all(layers.map((layer) => this.cache.load(layer.src)));
+  }
+
+  private compose(ctx: Ctx2D, layers: PlannedLayer[], images: HTMLImageElement[], area: Rect): void {
+    const { width, height } = this.pack.canvas;
+    ctx.clearRect(area.x, area.y, area.w, area.h);
+    if (this.options.background) {
+      ctx.fillStyle = this.options.background;
+      ctx.fillRect(0, 0, width, height);
+    }
+    layers.forEach((layer, i) => {
+      const img = images[i];
+      if (!img) return;
+      if (layer.tint) this.drawTinted(ctx, img, layer.tint);
+      else ctx.drawImage(img, 0, 0, width, height);
+    });
+  }
+
+  private drawTinted(ctx: Ctx2D, img: HTMLImageElement, color: string): void {
+    const { width, height } = this.pack.canvas;
+    const s = this.scratch.getContext('2d');
+    if (!s) return;
+    s.globalCompositeOperation = 'source-over';
+    s.clearRect(0, 0, width, height);
+    s.drawImage(img, 0, 0, width, height);
+    s.globalCompositeOperation = 'multiply';
+    s.fillStyle = color;
+    s.fillRect(0, 0, width, height);
+    s.globalCompositeOperation = 'destination-in';
+    s.drawImage(img, 0, 0, width, height);
+    s.globalCompositeOperation = 'source-over';
+    ctx.drawImage(this.scratch, 0, 0);
+  }
+}
+
+function makeCanvas(width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}

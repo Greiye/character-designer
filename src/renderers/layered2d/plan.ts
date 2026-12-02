@@ -1,0 +1,53 @@
+import type { PartRegistry } from '../../core/registry';
+import type { CharacterData, HexColor, PartId, SlotId } from '../../core/types';
+import type { LayerDef, Layered2DPack } from './types';
+
+export interface PlannedLayer {
+  slot: SlotId;
+  part: PartId;
+  src: string;
+  z: number;
+  /** Resolved color, or null for untinted art. */
+  tint: HexColor | null;
+}
+
+/** Layers for one part, picking the variant that matches the character. */
+export function layersForPart(pack: Layered2DPack, character: CharacterData, partId: PartId): LayerDef[] {
+  const asset = pack.parts[partId];
+  if (!asset) return [];
+  if (asset.variantsBy && asset.variants) {
+    const key = character.parts[asset.variantsBy];
+    const variant = key ? asset.variants[key] : undefined;
+    if (variant) return variant;
+  }
+  return asset.layers;
+}
+
+/**
+ * The full draw list for a character, back to front. Pure, so it is tested
+ * without a canvas. Ties in z keep registry slot order, then layer order.
+ */
+export function planLayers(
+  registry: PartRegistry,
+  pack: Layered2DPack,
+  character: CharacterData,
+): PlannedLayer[] {
+  const planned: (PlannedLayer & { order: number })[] = [];
+  let order = 0;
+  for (const slot of registry.slots) {
+    const partId = character.parts[slot.id];
+    if (!partId) continue;
+    for (const layer of layersForPart(pack, character, partId)) {
+      planned.push({
+        slot: slot.id,
+        part: partId,
+        src: layer.src,
+        z: layer.z,
+        tint: layer.tint ? (character.tints[layer.tint] ?? registry.channel(layer.tint)?.default ?? null) : null,
+        order: order++,
+      });
+    }
+  }
+  planned.sort((a, b) => a.z - b.z || a.order - b.order);
+  return planned.map(({ order: _order, ...layer }) => layer);
+}

@@ -1,0 +1,143 @@
+import { hslToHex, normalizeHex } from './color';
+import type { PartRegistry } from './registry';
+import { pick, type Rng } from './rng';
+import {
+  CHARACTER_FORMAT,
+  CHARACTER_VERSION,
+  type CharacterData,
+  type HexColor,
+  type PartId,
+  type SlotId,
+  type TintChannelId,
+} from './types';
+
+export function newId(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  return `char-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function now(): string {
+  return new Date().toISOString();
+}
+
+/** A fresh character with every slot and tint at the registry defaults. */
+export function createCharacter(
+  registry: PartRegistry,
+  init: Partial<Pick<CharacterData, 'id' | 'name' | 'meta'>> = {},
+): CharacterData {
+  const stamp = now();
+  return {
+    format: CHARACTER_FORMAT,
+    version: CHARACTER_VERSION,
+    id: init.id ?? newId(),
+    name: init.name ?? 'New character',
+    registry: registry.id,
+    parts: defaultParts(registry),
+    tints: defaultTints(registry),
+    meta: init.meta ?? {},
+    created: stamp,
+    updated: stamp,
+  };
+}
+
+export function defaultParts(registry: PartRegistry): Record<SlotId, PartId | null> {
+  const parts: Record<SlotId, PartId | null> = {};
+  for (const slot of registry.slots) parts[slot.id] = registry.defaultPartFor(slot.id);
+  return parts;
+}
+
+export function defaultTints(registry: PartRegistry): Record<TintChannelId, HexColor> {
+  const tints: Record<TintChannelId, HexColor> = {};
+  for (const channel of registry.tintChannels) tints[channel.id] = channel.default;
+  return tints;
+}
+
+/** Equip a part (or clear an optional slot with `null`). Returns a new object. */
+export function setPart(
+  registry: PartRegistry,
+  character: CharacterData,
+  slot: SlotId,
+  partId: PartId | null,
+): CharacterData {
+  const def = registry.slot(slot);
+  if (!def) throw new Error(`Unknown slot "${slot}"`);
+  if (partId === null) {
+    if (!def.optional) throw new Error(`Slot "${slot}" is required and can't be empty`);
+  } else if (!registry.fits(slot, partId)) {
+    throw new Error(`Part "${partId}" doesn't fit slot "${slot}"`);
+  }
+  return { ...character, parts: { ...character.parts, [slot]: partId }, updated: now() };
+}
+
+export function setTint(
+  registry: PartRegistry,
+  character: CharacterData,
+  channel: TintChannelId,
+  color: string,
+): CharacterData {
+  if (!registry.channel(channel)) throw new Error(`Unknown tint channel "${channel}"`);
+  const hex = normalizeHex(color);
+  if (!hex) throw new Error(`Not a hex color: ${color}`);
+  return { ...character, tints: { ...character.tints, [channel]: hex }, updated: now() };
+}
+
+/** Back to registry defaults. Keeps id, name, meta and created. */
+export function resetCharacter(registry: PartRegistry, character: CharacterData): CharacterData {
+  return {
+    ...character,
+    registry: registry.id,
+    parts: defaultParts(registry),
+    tints: defaultTints(registry),
+    updated: now(),
+  };
+}
+
+export interface RandomizeOptions {
+  /** Limit randomizing to these slots (default: all). */
+  slots?: SlotId[];
+  /** Limit randomizing to these tint channels (default: all). */
+  tintChannels?: TintChannelId[];
+  /** Chance an optional slot ends up empty (default 0.35). */
+  emptyChance?: number;
+  /** Chance a tint comes from outside the channel palette (default 0.15). */
+  offPaletteChance?: number;
+}
+
+/** Random parts and tints. Deterministic for a given rng seed. */
+export function randomizeCharacter(
+  registry: PartRegistry,
+  character: CharacterData,
+  rng: Rng,
+  options: RandomizeOptions = {},
+): CharacterData {
+  const emptyChance = options.emptyChance ?? 0.35;
+  const offPalette = options.offPaletteChance ?? 0.15;
+  const parts = { ...character.parts };
+  const tints = { ...character.tints };
+
+  const slots = options.slots ?? registry.slots.map((s) => s.id);
+  for (const slotId of slots) {
+    const slot = registry.slot(slotId);
+    if (!slot) continue;
+    const choices = registry.partsFor(slotId);
+    if (slot.optional && (choices.length === 0 || rng() < emptyChance)) {
+      parts[slotId] = null;
+    } else if (choices.length) {
+      parts[slotId] = pick(rng, choices).id;
+    }
+  }
+
+  const channels = options.tintChannels ?? registry.tintChannels.map((t) => t.id);
+  for (const channelId of channels) {
+    const channel = registry.channel(channelId);
+    if (!channel) continue;
+    const palette = channel.palette ?? [];
+    tints[channelId] =
+      palette.length && rng() >= offPalette
+        ? pick(rng, palette)
+        : hslToHex(rng() * 360, 0.35 + rng() * 0.5, 0.3 + rng() * 0.45);
+  }
+
+  return { ...character, parts, tints, updated: now() };
+}
