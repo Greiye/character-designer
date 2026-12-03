@@ -288,3 +288,65 @@
 .cd-status.is-error {
   color: #ff8a80;
 }
+
+.cd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.cd-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--cd-line);
+  border-radius: 12px;
+  background: var(--cd-panel);
+  color: var(--cd-text);
+}
+
+.cd-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cd-dialog-head .cd-btn {
+  flex: 0 0 auto;
+}
+
+.cd-dialog-text {
+  min-height: 220px;
+  padding: 8px;
+  border: 1px solid var(--cd-line);
+  border-radius: 8px;
+  background: var(--cd-panel-2);
+  color: var(--cd-text);
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
+
+.cd-dialog-img {
+  display: block;
+  width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--cd-panel-2);
+}
+
+.cd-dialog-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cd-muted);
+}

@@ -11,6 +11,8 @@ const thumbnails = new Layered2DRenderer(registry, placeholderPack2D, { cache })
 const designer = new Designer(document.getElementById('app')!, {
   registry,
   thumbnails,
+  // Inside a sandboxed iframe downloads are blocked; use copy and in-page views.
+  download: window.self === window.top,
   renderers: [
     { id: '2d', label: '2D', create: () => new Layered2DRenderer(registry, placeholderPack2D, { cache }) },
     {

@@ -27,6 +27,12 @@ export interface DesignerOptions {
   storageKey?: string | null;
   /** Called after every change, e.g. to sync with another tool. */
   onChange?(character: CharacterData): void;
+  /**
+   * Offer file downloads for export (default true). Set false where downloads
+   * are blocked, e.g. a sandboxed iframe: export then copies JSON and shows
+   * the PNG in an in-page dialog, and import also takes pasted JSON.
+   */
+  download?: boolean;
 }
 
 const DEFAULT_STORAGE_KEY = 'character-designer:current';
@@ -80,12 +86,17 @@ export class Designer {
     this.fileInput = el('input', { type: 'file', accept: 'application/json,.json', hidden: '' });
     this.fileInput.addEventListener('change', () => void this.importFile());
 
+    const downloads = options.download !== false;
     const actions = el('div', { class: 'cd-actions' }, [
       button('Randomize', () => this.store.randomize(), 'cd-btn cd-btn-primary'),
       button('Reset', () => this.store.reset()),
-      button('Export JSON', () => this.exportJson()),
-      button('Import JSON', () => this.fileInput.click()),
-      button('Save PNG', () => void this.exportPng()),
+      downloads
+        ? button('Export JSON', () => this.exportJson())
+        : button('Copy JSON', () => void this.copyJson()),
+      button('Import JSON', () => (downloads ? this.fileInput.click() : this.showImportDialog())),
+      downloads
+        ? button('Save PNG', () => void this.exportPng())
+        : button('View PNG', () => void this.viewPng()),
       this.fileInput,
     ]);
     const panel = el('div', { class: 'cd-panel' }, [this.nameInput, this.tabs, this.body, actions, this.status]);
@@ -294,16 +305,89 @@ export class Designer {
     }
   }
 
+  private async copyJson(): Promise<void> {
+    const text = serializeCharacter(this.store.get());
+    try {
+      await navigator.clipboard.writeText(text);
+      this.setStatus('Copied JSON to the clipboard.');
+    } catch {
+      // Clipboard blocked (e.g. iframe permissions): show it to copy by hand.
+      const area = el('textarea', { class: 'cd-dialog-text', readonly: '', 'aria-label': 'Character JSON' });
+      area.value = text;
+      this.openDialog('Character JSON', [area, el('p', { class: 'cd-dialog-hint' }, ['Select all and copy.'])]);
+      area.focus();
+      area.select();
+    }
+  }
+
+  private async viewPng(): Promise<void> {
+    if (!this.renderer?.exportImage) return this.setStatus('This view has no image export.', true);
+    try {
+      const url = URL.createObjectURL(await this.renderer.exportImage());
+      const img = el('img', { class: 'cd-dialog-img', src: url, alt: this.store.get().name });
+      const hint = el('p', { class: 'cd-dialog-hint' }, ['Right-click or long-press the image to save it.']);
+      this.openDialog('Character image', [img, hint], () => URL.revokeObjectURL(url));
+    } catch (error) {
+      this.setStatus(`PNG export failed: ${message(error)}`, true);
+    }
+  }
+
+  private showImportDialog(): void {
+    const area = el('textarea', { class: 'cd-dialog-text', 'aria-label': 'Paste character JSON', placeholder: 'Paste character JSON here' });
+    const load = button('Load', () => {
+      if (this.importText(area.value)) close();
+    }, 'cd-btn cd-btn-primary');
+    const pick = button('Choose file…', () => {
+      close();
+      this.fileInput.click();
+    });
+    const close = this.openDialog('Import character', [area, el('div', { class: 'cd-actions' }, [load, pick])]);
+    area.focus();
+  }
+
+  /** In-page dialog; returns a function that closes it. */
+  private openDialog(title: string, content: Node[], onClose?: () => void): () => void {
+    const closeBtn = button('Close', () => close());
+    const box = el('div', { class: 'cd-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, [
+      el('div', { class: 'cd-dialog-head' }, [el('strong', {}, [title]), closeBtn]),
+      ...content,
+    ]);
+    const overlay = el('div', { class: 'cd-overlay' }, [box]);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) close();
+    });
+    document.addEventListener('keydown', onKey);
+    this.root.appendChild(overlay);
+    let open = true;
+    const close = () => {
+      if (!open) return;
+      open = false;
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+      onClose?.();
+    };
+    return close;
+  }
+
   private async importFile(): Promise<void> {
     const file = this.fileInput.files?.[0];
     this.fileInput.value = '';
     if (!file) return;
+    this.importText(await file.text());
+  }
+
+  private importText(text: string): boolean {
     try {
-      const { character, warnings } = importCharacter(await file.text(), this.registry);
+      const { character, warnings } = importCharacter(text, this.registry);
       this.store.set(character);
       this.setStatus(warnings.length ? `Imported with notes: ${warnings.join('; ')}` : `Imported ${character.name}.`);
+      return true;
     } catch (error) {
       this.setStatus(`Import failed: ${message(error)}`, true);
+      return false;
     }
   }
 

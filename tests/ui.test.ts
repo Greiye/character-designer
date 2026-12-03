@@ -112,4 +112,85 @@ describe('Designer', () => {
     expect(second.store.get().parts.hair).toBe('hair.bob');
     second.destroy();
   });
+  describe('without downloads (sandboxed frame)', () => {
+    function setupFramed() {
+      document.body.innerHTML = '<div id="app"></div>';
+      const registry = new PartRegistry(placeholderRegistry);
+      class ImageRenderer extends FakeRenderer {
+        async exportImage() {
+          return new Blob(['png'], { type: 'image/png' });
+        }
+      }
+      const designer = new Designer(document.getElementById('app')!, {
+        registry,
+        storageKey: null,
+        download: false,
+        renderers: [{ id: 'a', label: 'A', create: () => new ImageRenderer() }],
+      });
+      return { designer, registry };
+    }
+    const btn = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('.cd-btn')].find((b) => b.textContent === label);
+
+    it('offers copy and view instead of downloads', () => {
+      setupFramed();
+      expect(btn('Copy JSON')).toBeTruthy();
+      expect(btn('View PNG')).toBeTruthy();
+      expect(btn('Export JSON')).toBeUndefined();
+      expect(btn('Save PNG')).toBeUndefined();
+    });
+
+    it('copies JSON, or shows it in a dialog when the clipboard is blocked', async () => {
+      const { designer } = setupFramed();
+      const writeText = vi.fn().mockRejectedValue(new Error('blocked'));
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      btn('Copy JSON')!.click();
+      await tick();
+      expect(writeText).toHaveBeenCalled();
+      const area = document.querySelector<HTMLTextAreaElement>('.cd-dialog textarea')!;
+      expect(JSON.parse(area.value).parts).toEqual(designer.store.get().parts);
+      btn('Close')!.click();
+      expect(document.querySelector('.cd-overlay')).toBeNull();
+
+      writeText.mockResolvedValue(undefined);
+      btn('Copy JSON')!.click();
+      await tick();
+      expect(document.querySelector('.cd-overlay')).toBeNull();
+      expect(document.querySelector('.cd-status')!.textContent).toMatch(/Copied/);
+    });
+
+    it('shows the PNG in a dialog', async () => {
+      URL.createObjectURL ??= () => 'blob:test';
+      URL.revokeObjectURL ??= () => {};
+      setupFramed();
+      await tick();
+      btn('View PNG')!.click();
+      await tick();
+      expect(document.querySelector('.cd-dialog img')).toBeTruthy();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(document.querySelector('.cd-overlay')).toBeNull();
+    });
+
+    it('imports pasted JSON', () => {
+      const { designer, registry } = setupFramed();
+      const other = new Designer(document.createElement('div'), {
+        registry,
+        storageKey: null,
+        renderers: [{ id: 'x', label: 'X', create: () => new FakeRenderer() }],
+      });
+      other.store.setPart('hair', 'hair.twintails');
+      const json = JSON.stringify(other.store.get());
+      other.destroy();
+      btn('Import JSON')!.click();
+      const area = document.querySelector<HTMLTextAreaElement>('.cd-dialog textarea')!;
+      area.value = 'not json';
+      btn('Load')!.click();
+      expect(document.querySelector('.cd-status')!.classList.contains('is-error')).toBe(true);
+      expect(document.querySelector('.cd-overlay')).toBeTruthy();
+      area.value = json;
+      btn('Load')!.click();
+      expect(designer.store.get().parts.hair).toBe('hair.twintails');
+      expect(document.querySelector('.cd-overlay')).toBeNull();
+    });
+  });
 });
