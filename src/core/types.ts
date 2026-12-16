@@ -7,6 +7,8 @@
  * that ships an asset pack keyed by the same ids.
  */
 
+import type { Personality } from './personality';
+
 export type SlotId = string;
 export type PartId = string;
 export type TintChannelId = string;
@@ -78,6 +80,8 @@ export interface CharacterData {
   tints: Record<TintChannelId, HexColor>;
   /** Free-form data owned by other tools (lore links, stats...). Preserved on import and export. */
   meta: Record<string, unknown>;
+  /** Rolled personality traits, if the designer has roll tables. */
+  personality?: Personality;
   created: string;
   updated: string;
 }

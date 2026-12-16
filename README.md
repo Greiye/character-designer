@@ -80,6 +80,13 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v1.schem
   "tints": { "skin": "#e0b08f", "hair": "#c0392b", "eyes": "#3f8f6b",
              "outfitPrimary": "#1e272e", "outfitSecondary": "#c9a227", "accent": "#c0392b" },
   "meta": { "lore": { "file": "lore/wren.md" } },
+  "personality": {
+    "set": "placeholder.personality",
+    "traits": {
+      "demeanor": { "roll": 13, "entry": "curious", "text": "Curious, asks too many questions" },
+      "drive": { "roll": 4, "entry": "mastery", "text": "Master their craft" }
+    }
+  },
   "created": "2026-12-02T09:00:00.000Z",
   "updated": "2026-12-02T09:05:00.000Z"
 }
@@ -88,7 +95,35 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v1.schem
 - `parts` maps slot id to part id (`null` = empty optional slot). `tints` maps tint channel to `#rrggbb`.
 - `meta` belongs to other tools. The designer never touches it, so lore links or stats survive a round trip.
 - Import is forgiving: a part or color the current registry doesn't know falls back to the default and comes back as a warning, so a character made with a bigger art pack still opens in a smaller one.
+- `personality` is optional. Each trait keeps the die result, the entry id and the text, so a game can show or use the text without the roll tables.
 - Changing the format: bump `CHARACTER_VERSION` and add a step to `migrations` in `src/core/schema.ts`. Old files then upgrade on import.
+
+## Personality roll tables
+
+Random characters also get a personality, rolled on tabletop-style tables. The placeholder set (`src/content/placeholder/personality.ts`) has six tables:
+
+| Table | Die |
+| --- | --- |
+| Demeanor | d20 (some results cover two faces) |
+| Drive | d12 |
+| Quirk | d20 |
+| Flaw | d12 |
+| Bond | d10 |
+| Under pressure | d6 |
+
+Randomize rolls appearance and personality together. The Personality tab rolls all tables, rerolls one table, or picks an entry by hand. Reset only resets looks.
+
+Pass your own set to the designer, or roll one in a game without any UI:
+
+```ts
+import { createRng, rollPersonality, validatePersonality, type PersonalityDef } from '@greiye/character-designer';
+
+const tables: PersonalityDef = { id: 'myworld.personality', version: 1, tables: [/* ... */] };
+validatePersonality(tables); // throws on a gap, an overlap or a range off the die
+const npc = rollPersonality(tables, createRng(seed)); // same seed, same personality
+```
+
+An entry covers `min` to `max` (inclusive), so weighting is just a wider range: `{ id: 'calm', min: 1, max: 3 }` on a d6 comes up half the time. Traits rolled on another set survive import, so a game's own tables and the designer's can share one character file.
 
 ## Adding parts
 
@@ -146,11 +181,11 @@ The glTF loading path is written but untested until there's a real model to load
 
 ```
 src/
-  core/                 registry, character model, store, schema, renderer interface
+  core/                 registry, character model, personality tables, store, schema, renderer interface
   renderers/layered2d/  2D canvas renderer + pure layer planner
   renderers/three/      Three.js renderer + pack types
   ui/                   Designer panel + CSS
-  content/placeholder/  placeholder registry, SVG art, 3D primitives
+  content/placeholder/  placeholder registry, SVG art, 3D primitives, personality tables
   demo/                 demo app wiring
 tests/                  Vitest (core, packs, UI in jsdom)
 schema/                 JSON Schema for the character format

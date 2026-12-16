@@ -350,3 +350,65 @@
   font-size: 12px;
   color: var(--cd-muted);
 }
+
+.cd-summary {
+  margin: -4px 0 0;
+  font-size: 13px;
+  color: var(--cd-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cd-roll-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cd-btn-small {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.cd-roll-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--cd-line);
+}
+
+.cd-roll-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cd-roll-die {
+  font-size: 12px;
+  color: var(--cd-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-roll-controls {
+  display: flex;
+  gap: 6px;
+}
+
+.cd-roll-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--cd-line);
+  border-radius: 8px;
+  background: var(--cd-panel-2);
+  color: var(--cd-text);
+  font: inherit;
+  font-size: 14px;
+}

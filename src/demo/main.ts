@@ -1,5 +1,5 @@
 import { PartRegistry } from '../core';
-import { placeholderPack2D, placeholderRegistry } from '../content/placeholder';
+import { placeholderPack2D, placeholderPersonality, placeholderRegistry } from '../content/placeholder';
 import { Layered2DRenderer, ImageCache } from '../renderers/layered2d';
 import { Designer } from '../ui';
 
@@ -11,6 +11,7 @@ const thumbnails = new Layered2DRenderer(registry, placeholderPack2D, { cache })
 const designer = new Designer(document.getElementById('app')!, {
   registry,
   thumbnails,
+  personality: placeholderPersonality,
   // Inside a sandboxed iframe downloads are blocked; use copy and in-page views.
   download: window.self === window.top,
   renderers: [

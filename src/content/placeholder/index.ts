@@ -2,3 +2,4 @@
 // projects never pull in three.js.
 export { placeholderRegistry } from './registry';
 export { placeholderPack2D, CANVAS as PLACEHOLDER_CANVAS } from './art2d';
+export { placeholderPersonality } from './personality';

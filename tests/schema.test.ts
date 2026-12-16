@@ -77,7 +77,9 @@ describe('JSON Schema file', () => {
   it('matches what the designer writes', () => {
     const c = JSON.parse(serializeCharacter(createCharacter(tiny())));
     expect(Object.keys(c).sort()).toEqual([...schema.required].sort());
-    expect(Object.keys(schema.properties).sort()).toEqual([...schema.required].sort());
+    expect(Object.keys(schema.properties).sort()).toEqual([...schema.required, 'personality'].sort());
+    const traitShape = schema.properties.personality.properties.traits.additionalProperties;
+    expect([...traitShape.required].sort()).toEqual(['entry', 'roll', 'text']);
     expect(schema.properties.version.const).toBe(CHARACTER_VERSION);
     for (const color of Object.values(c.tints) as string[]) {
       expect(color).toMatch(new RegExp(schema.properties.tints.additionalProperties.pattern));

@@ -1,3 +1,4 @@
+import { rangeLabel, type PersonalityDef, type RollTable } from '../core/personality';
 import type { PartRegistry } from '../core/registry';
 import type { CharacterRenderer } from '../core/renderer';
 import { importCharacter, serializeCharacter } from '../core/schema';
@@ -23,6 +24,11 @@ export interface DesignerOptions {
   /** Draws option thumbnails. Without it, options show their names only. */
   thumbnails?: ThumbnailSource | null;
   store?: CharacterStore;
+  /**
+   * Personality roll tables. Adds a Personality tab, and Randomize rolls a
+   * personality too. Ignored when `store` is given; set them on the store.
+   */
+  personality?: PersonalityDef;
   /** localStorage key for autosave, or null to turn it off. */
   storageKey?: string | null;
   /** Called after every change, e.g. to sync with another tool. */
@@ -36,6 +42,7 @@ export interface DesignerOptions {
 }
 
 const DEFAULT_STORAGE_KEY = 'character-designer:current';
+const PERSONALITY_TAB = '__personality';
 const THUMB_SIZE = 144;
 
 /**
@@ -54,6 +61,8 @@ export class Designer {
   private readonly status: HTMLElement;
   private readonly nameInput: HTMLInputElement;
   private readonly fileInput: HTMLInputElement;
+  private readonly summary: HTMLElement;
+  private readonly personality: PersonalityDef | undefined;
   private renderer: CharacterRenderer | null = null;
   private rendererId: string | null = null;
   private activeCategory: string;
@@ -70,8 +79,10 @@ export class Designer {
     if (!options.renderers.length) throw new Error('Designer needs at least one renderer');
     injectStyles();
     this.registry = options.registry;
-    this.store = options.store ?? new CharacterStore(options.registry);
+    this.store = options.store ?? new CharacterStore(options.registry, undefined, { personality: options.personality });
+    this.personality = this.store.personality;
     this.restore();
+    if (this.personality && !this.store.get().personality) this.store.rollPersonality();
 
     this.root = el('div', { class: 'cd-designer' });
     this.stage = el('div', { class: 'cd-stage' });
@@ -80,6 +91,8 @@ export class Designer {
 
     this.nameInput = el('input', { class: 'cd-name', type: 'text', 'aria-label': 'Character name', maxlength: '60' });
     this.nameInput.addEventListener('change', () => this.store.rename(this.nameInput.value.trim() || 'New character'));
+    this.summary = el('p', { class: 'cd-summary', 'aria-live': 'polite' });
+    this.summary.hidden = !this.personality;
     this.tabs = el('div', { class: 'cd-tabs', role: 'tablist' });
     this.body = el('div', { class: 'cd-tab-body', role: 'tabpanel' });
     this.status = el('div', { class: 'cd-status', role: 'status', 'aria-live': 'polite' });
@@ -99,7 +112,7 @@ export class Designer {
         : button('View PNG', () => void this.viewPng()),
       this.fileInput,
     ]);
-    const panel = el('div', { class: 'cd-panel' }, [this.nameInput, this.tabs, this.body, actions, this.status]);
+    const panel = el('div', { class: 'cd-panel' }, [this.nameInput, this.summary, this.tabs, this.body, actions, this.status]);
     this.root.append(stageWrap, panel);
     container.appendChild(this.root);
 
@@ -115,6 +128,12 @@ export class Designer {
       const tab = button(category.label, () => this.showCategory(category.id), 'cd-tab');
       tab.setAttribute('role', 'tab');
       tab.dataset.category = category.id;
+      this.tabs.appendChild(tab);
+    }
+    if (this.personality?.tables.length) {
+      const tab = button('Personality', () => this.showCategory(PERSONALITY_TAB), 'cd-tab');
+      tab.setAttribute('role', 'tab');
+      tab.dataset.category = PERSONALITY_TAB;
       this.tabs.appendChild(tab);
     }
     this.activeCategory = this.registry.categories.find((c) => this.registry.slotsIn(c.id).length)?.id ?? '';
@@ -183,6 +202,11 @@ export class Designer {
       tab.setAttribute('aria-selected', String(active));
     }
     this.body.replaceChildren();
+    if (id === PERSONALITY_TAB && this.personality) {
+      this.body.appendChild(this.personalitySection(this.personality));
+      this.syncSelection();
+      return;
+    }
     const slots = this.registry.slotsIn(id);
     for (const slot of slots) this.body.appendChild(this.slotSection(slot));
     const channels = [...new Set(slots.flatMap((s) => s.tintChannels ?? []))];
@@ -243,7 +267,54 @@ export class Designer {
     return section;
   }
 
+  private personalitySection(def: PersonalityDef): HTMLElement {
+    const section = el('section', { class: 'cd-section cd-personality' }, [
+      el('div', { class: 'cd-roll-head' }, [
+        el('h3', {}, ['Roll tables']),
+        button('Roll all', () => this.store.rollPersonality(), 'cd-btn cd-btn-small'),
+      ]),
+    ]);
+    for (const table of def.tables) section.appendChild(this.rollRow(table));
+    return section;
+  }
+
+  private rollRow(table: RollTable): HTMLElement {
+    const select = el('select', { class: 'cd-roll-select', 'aria-label': `${table.label}: choose an entry` });
+    select.dataset.table = table.id;
+    for (const entry of table.entries) {
+      const option = el('option', { value: entry.id }, [`${rangeLabel(entry)}. ${entry.text}`]);
+      select.appendChild(option);
+    }
+    select.addEventListener('change', () => this.store.pickTrait(table.id, select.value));
+    const reroll = button(`Roll d${table.die}`, () => this.store.rollPersonality([table.id]), 'cd-btn cd-btn-small');
+    reroll.dataset.table = table.id;
+    const die = el('span', { class: 'cd-roll-die', 'aria-label': `d${table.die} result` });
+    die.dataset.table = table.id;
+    return el('div', { class: 'cd-roll-row' }, [
+      el('div', { class: 'cd-roll-label' }, [el('strong', {}, [table.label]), die]),
+      el('div', { class: 'cd-roll-controls' }, [select, reroll]),
+    ]);
+  }
+
+  private syncPersonality(): void {
+    const traits = this.store.get().personality?.traits ?? {};
+    for (const select of this.body.querySelectorAll<HTMLSelectElement>('.cd-roll-select')) {
+      const trait = traits[select.dataset.table!];
+      if (trait && select.value !== trait.entry) select.value = trait.entry;
+    }
+    for (const die of this.body.querySelectorAll<HTMLElement>('.cd-roll-die')) {
+      const trait = traits[die.dataset.table!];
+      die.textContent = trait ? `rolled ${trait.roll}` : '';
+    }
+    if (this.personality) {
+      const texts = this.personality.tables.map((t) => traits[t.id]?.text).filter(Boolean);
+      this.summary.textContent = texts.slice(0, 3).join(' · ');
+      this.summary.title = texts.join('\n');
+    }
+  }
+
   private syncSelection(): void {
+    this.syncPersonality();
     const character = this.store.get();
     for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile')) {
       const slot = tile.dataset.slot!;
@@ -381,7 +452,7 @@ export class Designer {
 
   private importText(text: string): boolean {
     try {
-      const { character, warnings } = importCharacter(text, this.registry);
+      const { character, warnings } = importCharacter(text, this.registry, { personality: this.personality });
       this.store.set(character);
       this.setStatus(warnings.length ? `Imported with notes: ${warnings.join('; ')}` : `Imported ${character.name}.`);
       return true;
@@ -396,7 +467,7 @@ export class Designer {
     if (!key) return;
     try {
       const saved = localStorage.getItem(key);
-      if (saved) this.store.set(importCharacter(saved, this.registry).character);
+      if (saved) this.store.set(importCharacter(saved, this.registry, { personality: this.personality }).character);
     } catch {
       // A broken autosave shouldn't block the designer; start fresh.
     }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { PartRegistry, importCharacter, type CharacterData, type CharacterRenderer } from '../src/core';
-import { placeholderRegistry } from '../src/content/placeholder';
+import { placeholderPersonality, placeholderRegistry } from '../src/content/placeholder';
 import { Designer } from '../src/ui';
 
 class FakeRenderer implements CharacterRenderer {
@@ -191,6 +191,44 @@ describe('Designer', () => {
       btn('Load')!.click();
       expect(designer.store.get().parts.hair).toBe('hair.twintails');
       expect(document.querySelector('.cd-overlay')).toBeNull();
+    });
+  });
+  describe('personality tab', () => {
+    function setupWithTables() {
+      document.body.innerHTML = '<div id="app"></div>';
+      const registry = new PartRegistry(placeholderRegistry);
+      const designer = new Designer(document.getElementById('app')!, {
+        registry,
+        storageKey: null,
+        personality: placeholderPersonality,
+        renderers: [{ id: 'a', label: 'A', create: () => new FakeRenderer() }],
+      });
+      document.querySelector<HTMLElement>('[data-category="__personality"]')!.click();
+      return designer;
+    }
+
+    it('starts with a rolled personality and shows a row per table', () => {
+      const designer = setupWithTables();
+      expect(Object.keys(designer.store.get().personality!.traits)).toHaveLength(6);
+      const rows = [...document.querySelectorAll('.cd-roll-row strong')].map((n) => n.textContent);
+      expect(rows).toEqual(['Demeanor', 'Drive', 'Quirk', 'Flaw', 'Bond', 'Under pressure']);
+      const select = document.querySelector<HTMLSelectElement>('.cd-roll-select[data-table="demeanor"]')!;
+      expect(select.value).toBe(designer.store.get().personality!.traits.demeanor!.entry);
+      expect(document.querySelector('.cd-summary')!.textContent).toContain(designer.store.get().personality!.traits.demeanor!.text);
+    });
+
+    it('picks by hand, rerolls one table, and rolls all', () => {
+      const designer = setupWithTables();
+      const select = document.querySelector<HTMLSelectElement>('.cd-roll-select[data-table="flaw"]')!;
+      select.value = 'grudges';
+      select.dispatchEvent(new Event('change'));
+      expect(designer.store.get().personality!.traits.flaw).toEqual({ roll: 3, entry: 'grudges', text: 'Holds grudges for years' });
+      const roll = vi.spyOn(designer.store, 'rollPersonality');
+      document.querySelector<HTMLElement>('.cd-btn[data-table="quirk"]')!.click();
+      expect(roll).toHaveBeenLastCalledWith(['quirk']);
+      [...document.querySelectorAll<HTMLElement>('.cd-btn')].find((b) => b.textContent === 'Roll all')!.click();
+      expect(roll).toHaveBeenLastCalledWith();
+      expect(document.querySelector('.cd-roll-die[data-table="drive"]')!.textContent).toMatch(/^rolled \d+$/);
     });
   });
 });

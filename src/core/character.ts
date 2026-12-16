@@ -24,7 +24,7 @@ function now(): string {
 /** A fresh character with every slot and tint at the registry defaults. */
 export function createCharacter(
   registry: PartRegistry,
-  init: Partial<Pick<CharacterData, 'id' | 'name' | 'meta'>> = {},
+  init: Partial<Pick<CharacterData, 'id' | 'name' | 'meta' | 'personality'>> = {},
 ): CharacterData {
   const stamp = now();
   return {
@@ -36,6 +36,7 @@ export function createCharacter(
     parts: defaultParts(registry),
     tints: defaultTints(registry),
     meta: init.meta ?? {},
+    ...(init.personality ? { personality: init.personality } : {}),
     created: stamp,
     updated: stamp,
   };
@@ -82,7 +83,7 @@ export function setTint(
   return { ...character, tints: { ...character.tints, [channel]: hex }, updated: now() };
 }
 
-/** Back to registry defaults. Keeps id, name, meta and created. */
+/** Back to registry defaults. Keeps id, name, meta, personality and created. */
 export function resetCharacter(registry: PartRegistry, character: CharacterData): CharacterData {
   return {
     ...character,

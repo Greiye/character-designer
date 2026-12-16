@@ -1,5 +1,6 @@
 import { createCharacter } from './character';
 import { normalizeHex } from './color';
+import { readPersonality, type PersonalityDef } from './personality';
 import type { PartRegistry } from './registry';
 import { CHARACTER_FORMAT, CHARACTER_VERSION, type CharacterData } from './types';
 
@@ -54,7 +55,16 @@ export function serializeCharacter(character: CharacterData): string {
  * have, a bad color) fall back to defaults and come back as warnings, so a
  * character made with a bigger art pack still opens in a smaller one.
  */
-export function importCharacter(input: string | unknown, registry: PartRegistry): ImportResult {
+export interface ImportOptions {
+  /** Roll tables to check a saved personality against. */
+  personality?: PersonalityDef;
+}
+
+export function importCharacter(
+  input: string | unknown,
+  registry: PartRegistry,
+  options: ImportOptions = {},
+): ImportResult {
   let raw: unknown = input;
   if (typeof input === 'string') {
     try {
@@ -110,6 +120,9 @@ export function importCharacter(input: string | unknown, registry: PartRegistry)
     if (hex) base.tints[channelId] = hex;
     else warnings.push(`Bad color for "${channelId}", kept the default`);
   }
+
+  const personality = readPersonality(data.personality, options.personality, warnings);
+  if (personality) base.personality = personality;
 
   if (typeof data.created === 'string') base.created = data.created;
   if (typeof data.updated === 'string') base.updated = data.updated;
