@@ -209,9 +209,9 @@ describe('Designer', () => {
 
     it('starts with a rolled personality and shows a row per table', () => {
       const designer = setupWithTables();
-      expect(Object.keys(designer.store.get().personality!.traits)).toHaveLength(6);
+      expect(Object.keys(designer.store.get().personality!.traits)).toHaveLength(7);
       const rows = [...document.querySelectorAll('.cd-roll-row strong')].map((n) => n.textContent);
-      expect(rows).toEqual(['Demeanor', 'Drive', 'Quirk', 'Flaw', 'Bond', 'Under pressure']);
+      expect(rows).toEqual(['Demeanor', 'Drive', 'Quirk', 'Flaw', 'Bond', 'Accent', 'Under pressure']);
       const select = document.querySelector<HTMLSelectElement>('.cd-roll-select[data-table="demeanor"]')!;
       expect(select.value).toBe(designer.store.get().personality!.traits.demeanor!.entry);
       expect(document.querySelector('.cd-summary')!.textContent).toContain(designer.store.get().personality!.traits.demeanor!.text);

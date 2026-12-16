@@ -100,7 +100,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v1.schem
 
 ## Personality roll tables
 
-Random characters also get a personality, rolled on tabletop-style tables. The placeholder set (`src/content/placeholder/personality.ts`) has six tables:
+Random characters also get a personality, rolled on tabletop-style tables. The placeholder set (`src/content/placeholder/personality.ts`) has seven tables:
 
 | Table | Die |
 | --- | --- |
@@ -109,6 +109,7 @@ Random characters also get a personality, rolled on tabletop-style tables. The p
 | Quirk | d20 |
 | Flaw | d12 |
 | Bond | d10 |
+| Accent | d20 (1–3 is no accent) |
 | Under pressure | d6 |
 
 Randomize rolls appearance and personality together. The Personality tab rolls all tables, rerolls one table, or picks an entry by hand. Reset only resets looks.

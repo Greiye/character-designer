@@ -37,7 +37,7 @@ const small: PersonalityDef = {
 describe('roll tables', () => {
   it('placeholder tables cover every die face exactly once', () => {
     expect(() => validatePersonality(placeholderPersonality)).not.toThrow();
-    expect(placeholderPersonality.tables.map((t) => t.id)).toEqual(['demeanor', 'drive', 'quirk', 'flaw', 'bond', 'pressure']);
+    expect(placeholderPersonality.tables.map((t) => t.id)).toEqual(['demeanor', 'drive', 'quirk', 'flaw', 'bond', 'accent', 'pressure']);
   });
 
   it('rejects gaps, overlaps and off-die ranges', () => {
@@ -76,9 +76,9 @@ describe('roll tables', () => {
     const a = rollPersonality(placeholderPersonality, createRng(42));
     const b = rollPersonality(placeholderPersonality, createRng(42));
     expect(a).toEqual(b);
-    expect(Object.keys(a.traits)).toHaveLength(6);
+    expect(Object.keys(a.traits)).toHaveLength(7);
     const rerolled = rollPersonality(placeholderPersonality, createRng(1), a, ['quirk']);
-    for (const id of ['demeanor', 'drive', 'flaw', 'bond', 'pressure']) expect(rerolled.traits[id]).toEqual(a.traits[id]);
+    for (const id of ['demeanor', 'drive', 'flaw', 'bond', 'accent', 'pressure']) expect(rerolled.traits[id]).toEqual(a.traits[id]);
   });
 
   it('picks an entry by hand', () => {
@@ -126,7 +126,7 @@ describe('personality in saved characters', () => {
     const store = new CharacterStore(registry, undefined, { personality: placeholderPersonality });
     store.randomize(5);
     const rolled = store.get().personality;
-    expect(Object.keys(rolled!.traits)).toHaveLength(6);
+    expect(Object.keys(rolled!.traits)).toHaveLength(7);
     store.reset();
     expect(store.get().personality).toEqual(rolled);
   });
