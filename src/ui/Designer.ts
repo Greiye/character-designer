@@ -1,7 +1,9 @@
+import { MAX_PAINT_LENGTH, type ExpressionDef } from '../core/face';
 import { rangeLabel, type PersonalityDef, type RollTable } from '../core/personality';
 import type { PartRegistry } from '../core/registry';
 import type { CharacterRenderer } from '../core/renderer';
 import { importCharacter, serializeCharacter } from '../core/schema';
+import { canSetStat, defaultStats, remainingPoints, type StatsDef } from '../core/stats';
 import { CharacterStore } from '../core/store';
 import type { CharacterData, PartId, SlotDef, SlotId, TintChannelId } from '../core/types';
 import css from './styles.css?inline';
@@ -17,6 +19,15 @@ export interface RendererOption {
   create(): CharacterRenderer | Promise<CharacterRenderer>;
 }
 
+/** Face decals: an expression picker and a paint editor on the Face tab. */
+export interface FaceOptions {
+  expressions: ExpressionDef[];
+  /** Draws the face decals over the whole canvas (same function the 3D pack uses). */
+  draw(ctx: CanvasRenderingContext2D, character: CharacterData, options: { expression?: string; background?: boolean }): void;
+  /** Category whose tab gets the expression and paint sections (default `face`). */
+  category?: string;
+}
+
 export interface DesignerOptions {
   registry: PartRegistry;
   /** Views the user can switch between. The first one opens by default. */
@@ -29,6 +40,10 @@ export interface DesignerOptions {
    * personality too. Ignored when `store` is given; set them on the store.
    */
   personality?: PersonalityDef;
+  /** Point-buy stats (cosmetic). Adds a Stats tab. Ignored when `store` is given. */
+  stats?: StatsDef;
+  /** Expressions and face drawing. Ignored for the store when `store` is given. */
+  face?: FaceOptions;
   /** localStorage key for autosave, or null to turn it off. */
   storageKey?: string | null;
   /** Called after every change, e.g. to sync with another tool. */
@@ -43,7 +58,10 @@ export interface DesignerOptions {
 
 const DEFAULT_STORAGE_KEY = 'character-designer:current';
 const PERSONALITY_TAB = '__personality';
+const STATS_TAB = '__stats';
 const THUMB_SIZE = 144;
+/** Paint layer resolution (square). The 3D face texture scales it to fit. */
+const PAINT_SIZE = 256;
 
 /**
  * The editor UI: category tabs, option grids, tint pickers and actions.
@@ -63,6 +81,11 @@ export class Designer {
   private readonly fileInput: HTMLInputElement;
   private readonly summary: HTMLElement;
   private readonly personality: PersonalityDef | undefined;
+  private readonly stats: StatsDef | undefined;
+  private readonly badge: HTMLElement;
+  private paintCanvas: HTMLCanvasElement | null = null;
+  private paintBg: HTMLCanvasElement | null = null;
+  private paintCommitted: string | undefined;
   private renderer: CharacterRenderer | null = null;
   private rendererId: string | null = null;
   private activeCategory: string;
@@ -79,8 +102,15 @@ export class Designer {
     if (!options.renderers.length) throw new Error('Designer needs at least one renderer');
     injectStyles();
     this.registry = options.registry;
-    this.store = options.store ?? new CharacterStore(options.registry, undefined, { personality: options.personality });
+    this.store =
+      options.store ??
+      new CharacterStore(options.registry, undefined, {
+        personality: options.personality,
+        stats: options.stats,
+        expressions: options.face?.expressions,
+      });
     this.personality = this.store.personality;
+    this.stats = this.store.stats;
     this.restore();
     if (this.personality && !this.store.get().personality) this.store.rollPersonality();
 
@@ -91,6 +121,10 @@ export class Designer {
 
     this.nameInput = el('input', { class: 'cd-name', type: 'text', 'aria-label': 'Character name', maxlength: '60' });
     this.nameInput.addEventListener('change', () => this.store.rename(this.nameInput.value.trim() || 'New character'));
+    this.badge = el('span', { class: 'cd-badge', title: 'The file did not match its checksum: someone edited it by hand. It loaded anyway.' }, [
+      'Edited outside the designer',
+    ]);
+    this.badge.hidden = true;
     this.summary = el('p', { class: 'cd-summary', 'aria-live': 'polite' });
     this.summary.hidden = !this.personality;
     this.tabs = el('div', { class: 'cd-tabs', role: 'tablist' });
@@ -112,7 +146,7 @@ export class Designer {
         : button('View PNG', () => void this.viewPng()),
       this.fileInput,
     ]);
-    const panel = el('div', { class: 'cd-panel' }, [this.nameInput, this.summary, this.tabs, this.body, actions, this.status]);
+    const panel = el('div', { class: 'cd-panel' }, [this.nameInput, this.badge, this.summary, this.tabs, this.body, actions, this.status]);
     this.root.append(stageWrap, panel);
     container.appendChild(this.root);
 
@@ -128,6 +162,12 @@ export class Designer {
       const tab = button(category.label, () => this.showCategory(category.id), 'cd-tab');
       tab.setAttribute('role', 'tab');
       tab.dataset.category = category.id;
+      this.tabs.appendChild(tab);
+    }
+    if (this.stats) {
+      const tab = button('Stats', () => this.showCategory(STATS_TAB), 'cd-tab');
+      tab.setAttribute('role', 'tab');
+      tab.dataset.category = STATS_TAB;
       this.tabs.appendChild(tab);
     }
     if (this.personality?.tables.length) {
@@ -202,15 +242,26 @@ export class Designer {
       tab.setAttribute('aria-selected', String(active));
     }
     this.body.replaceChildren();
+    this.paintCanvas = null;
+    this.paintBg = null;
+    if (id === STATS_TAB && this.stats) {
+      this.body.appendChild(this.statsSection(this.stats));
+      this.syncSelection();
+      return;
+    }
     if (id === PERSONALITY_TAB && this.personality) {
       this.body.appendChild(this.personalitySection(this.personality));
       this.syncSelection();
       return;
     }
+    const face = this.options.face;
+    const faceTab = !!face && id === (face.category ?? 'face');
+    if (faceTab) this.body.appendChild(this.expressionSection(face));
     const slots = this.registry.slotsIn(id);
     for (const slot of slots) this.body.appendChild(this.slotSection(slot));
     const channels = [...new Set(slots.flatMap((s) => s.tintChannels ?? []))];
     if (channels.length) this.body.appendChild(this.tintSection(channels));
+    if (faceTab) this.body.appendChild(this.paintSection());
     this.syncSelection();
     this.drawThumbnails();
   }
@@ -267,6 +318,209 @@ export class Designer {
     return section;
   }
 
+  private statsSection(def: StatsDef): HTMLElement {
+    const left = el('span', { class: 'cd-stat-left', 'aria-live': 'polite' });
+    const section = el('section', { class: 'cd-section cd-stats' }, [
+      el('div', { class: 'cd-roll-head' }, [
+        el('h3', {}, ['Stats']),
+        left,
+        button('Reset stats', () => this.store.resetStats(), 'cd-btn cd-btn-small'),
+      ]),
+      el('p', { class: 'cd-dialog-hint' }, [`Spend ${def.pool} points. Cosmetic only: games show them as flavor.`]),
+    ]);
+    for (const stat of def.stats) {
+      const value = el('output', { class: 'cd-stat-value' });
+      value.dataset.stat = stat.id;
+      const minus = button('−', () => this.bumpStat(stat.id, -1), 'cd-btn cd-btn-small cd-stat-btn');
+      const plus = button('+', () => this.bumpStat(stat.id, 1), 'cd-btn cd-btn-small cd-stat-btn');
+      minus.dataset.stat = plus.dataset.stat = stat.id;
+      minus.dataset.step = '-1';
+      plus.dataset.step = '1';
+      minus.setAttribute('aria-label', `Lower ${stat.label}`);
+      plus.setAttribute('aria-label', `Raise ${stat.label}`);
+      const row = el('div', { class: 'cd-stat-row', title: stat.description ?? '' }, [
+        el('strong', { class: 'cd-stat-abbr' }, [stat.abbr]),
+        el('span', { class: 'cd-stat-label' }, [stat.label]),
+        minus,
+        value,
+        plus,
+      ]);
+      section.appendChild(row);
+    }
+    return section;
+  }
+
+  private bumpStat(stat: string, step: number): void {
+    const def = this.stats;
+    if (!def) return;
+    const values = this.store.get().stats ?? defaultStats(def);
+    const next = (values[stat] ?? def.base) + step;
+    if (canSetStat(def, values, stat, next)) this.store.setStat(stat, next);
+  }
+
+  private syncStats(): void {
+    const def = this.stats;
+    if (!def) return;
+    const values = this.store.get().stats ?? defaultStats(def);
+    const left = this.body.querySelector<HTMLElement>('.cd-stat-left');
+    if (left) {
+      const points = remainingPoints(def, values);
+      left.textContent = `${points} point${points === 1 ? '' : 's'} left`;
+      left.classList.toggle('is-error', points < 0);
+    }
+    for (const out of this.body.querySelectorAll<HTMLElement>('.cd-stat-value')) {
+      out.textContent = String(values[out.dataset.stat!] ?? def.base);
+    }
+    for (const b of this.body.querySelectorAll<HTMLButtonElement>('.cd-stat-btn')) {
+      const stat = b.dataset.stat!;
+      b.disabled = !canSetStat(def, values, stat, (values[stat] ?? def.base) + Number(b.dataset.step));
+    }
+  }
+
+  private expressionSection(face: FaceOptions): HTMLElement {
+    const grid = el('div', { class: 'cd-chips', role: 'radiogroup', 'aria-label': 'Expression' });
+    for (const expression of face.expressions) {
+      const chip = button(expression.label, () => this.store.setExpression(expression.id), 'cd-chip');
+      chip.setAttribute('role', 'radio');
+      chip.dataset.expression = expression.id;
+      grid.appendChild(chip);
+    }
+    return el('section', { class: 'cd-section' }, [el('h3', {}, ['Default expression']), grid]);
+  }
+
+  private paintSection(): HTMLElement {
+    const bg = el('canvas', { class: 'cd-paint-bg', width: String(PAINT_SIZE * 2), height: String(PAINT_SIZE * 2) });
+    const layer = el('canvas', {
+      class: 'cd-paint-layer',
+      width: String(PAINT_SIZE),
+      height: String(PAINT_SIZE),
+      'aria-label': 'Face paint canvas',
+    });
+    this.paintBg = bg;
+    this.paintCanvas = layer;
+    const color = el('input', { type: 'color', class: 'cd-picker', value: '#c0392b', 'aria-label': 'Paint color' });
+    const size = el('input', { type: 'range', min: '2', max: '28', value: '6', class: 'cd-paint-size', 'aria-label': 'Brush size' });
+    const erase = el('input', { type: 'checkbox', class: 'cd-paint-erase', 'aria-label': 'Eraser' });
+    const tools = el('div', { class: 'cd-paint-tools' }, [
+      color,
+      el('label', { class: 'cd-paint-tool' }, ['Size ', size]),
+      el('label', { class: 'cd-paint-tool' }, [erase, ' Eraser']),
+      button('Clear paint', () => {
+        const ctx = layer.getContext('2d');
+        ctx?.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+        this.paintCommitted = undefined;
+        this.store.setPaint(null);
+      }, 'cd-btn cd-btn-small'),
+    ]);
+
+    let last: { x: number; y: number } | null = null;
+    const point = (event: PointerEvent) => {
+      const rect = layer.getBoundingClientRect();
+      return {
+        x: ((event.clientX - rect.left) / Math.max(1, rect.width)) * PAINT_SIZE,
+        y: ((event.clientY - rect.top) / Math.max(1, rect.height)) * PAINT_SIZE,
+      };
+    };
+    const stroke = (to: { x: number; y: number }) => {
+      const ctx = layer.getContext('2d');
+      if (!ctx || !last) return;
+      ctx.globalCompositeOperation = erase.checked ? 'destination-out' : 'source-over';
+      ctx.strokeStyle = color.value;
+      ctx.lineWidth = Number(size.value);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(last.x, last.y);
+      ctx.lineTo(to.x + 0.01, to.y);
+      ctx.stroke();
+      last = to;
+    };
+    layer.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      layer.setPointerCapture?.(event.pointerId);
+      last = point(event);
+      stroke(last);
+    });
+    layer.addEventListener('pointermove', (event) => {
+      if (last) stroke(point(event));
+    });
+    const end = () => {
+      if (!last) return;
+      last = null;
+      this.commitPaint();
+    };
+    layer.addEventListener('pointerup', end);
+    layer.addEventListener('pointercancel', end);
+
+    const section = el('section', { class: 'cd-section cd-paint' }, [
+      el('h3', {}, ['Face paint']),
+      el('p', { class: 'cd-dialog-hint' }, ['Paint over the face decals: freckles, scars, war paint. Saved with the character.']),
+      el('div', { class: 'cd-paint-stage' }, [bg, layer]),
+      tools,
+    ]);
+    this.loadPaint(true);
+    return section;
+  }
+
+  /** Reads the paint canvas into the store. */
+  private commitPaint(): void {
+    const layer = this.paintCanvas;
+    const ctx = layer?.getContext('2d');
+    if (!layer || !ctx) return;
+    const pixels = ctx.getImageData(0, 0, PAINT_SIZE, PAINT_SIZE).data;
+    let empty = true;
+    for (let i = 3; i < pixels.length; i += 4) {
+      if (pixels[i]) {
+        empty = false;
+        break;
+      }
+    }
+    const url = empty ? null : layer.toDataURL('image/png');
+    if (url && url.length > MAX_PAINT_LENGTH) {
+      this.setStatus('Face paint is too detailed to save. Clear some of it.', true);
+      return;
+    }
+    this.paintCommitted = url ?? undefined;
+    this.store.setPaint(url);
+  }
+
+  /** Puts the stored paint on the paint canvas when it changed outside the editor (import, reset). */
+  private loadPaint(force = false): void {
+    const layer = this.paintCanvas;
+    const paint = this.store.get().face?.paint;
+    if (!layer || (!force && paint === this.paintCommitted)) return;
+    this.paintCommitted = paint;
+    const ctx = layer.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+    if (!paint) return;
+    const image = new Image();
+    image.onload = () => {
+      if (this.paintCanvas !== layer || this.store.get().face?.paint !== paint) return;
+      ctx.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+      ctx.drawImage(image, 0, 0, PAINT_SIZE, PAINT_SIZE);
+    };
+    image.src = paint;
+  }
+
+  private syncFace(): void {
+    const face = this.options.face;
+    if (!face) return;
+    const character = this.store.get();
+    const current = character.face?.expression;
+    for (const chip of this.body.querySelectorAll<HTMLElement>('.cd-chip[data-expression]')) {
+      const selected = chip.dataset.expression === current;
+      chip.classList.toggle('is-selected', selected);
+      chip.setAttribute('aria-checked', String(selected));
+    }
+    const ctx = this.paintBg?.getContext('2d');
+    if (ctx && this.paintBg) {
+      ctx.clearRect(0, 0, this.paintBg.width, this.paintBg.height);
+      face.draw(ctx, character, { background: true });
+    }
+    this.loadPaint();
+  }
+
   private personalitySection(def: PersonalityDef): HTMLElement {
     const section = el('section', { class: 'cd-section cd-personality' }, [
       el('div', { class: 'cd-roll-head' }, [
@@ -315,6 +569,8 @@ export class Designer {
 
   private syncSelection(): void {
     this.syncPersonality();
+    this.syncStats();
+    this.syncFace();
     const character = this.store.get();
     for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile')) {
       const slot = tile.dataset.slot!;
@@ -363,6 +619,7 @@ export class Designer {
       new Blob([serializeCharacter(character)], { type: 'application/json' }),
       `${slug(character.name)}.character.json`,
     );
+    this.badge.hidden = true;
     this.setStatus('Exported JSON.');
   }
 
@@ -452,8 +709,9 @@ export class Designer {
 
   private importText(text: string): boolean {
     try {
-      const { character, warnings } = importCharacter(text, this.registry, { personality: this.personality });
+      const { character, warnings, integrity } = importCharacter(text, this.registry, this.importOptions());
       this.store.set(character);
+      this.badge.hidden = integrity !== 'modified';
       this.setStatus(warnings.length ? `Imported with notes: ${warnings.join('; ')}` : `Imported ${character.name}.`);
       return true;
     } catch (error) {
@@ -467,10 +725,14 @@ export class Designer {
     if (!key) return;
     try {
       const saved = localStorage.getItem(key);
-      if (saved) this.store.set(importCharacter(saved, this.registry, { personality: this.personality }).character);
+      if (saved) this.store.set(importCharacter(saved, this.registry, this.importOptions()).character);
     } catch {
       // A broken autosave shouldn't block the designer; start fresh.
     }
+  }
+
+  private importOptions() {
+    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions };
   }
 
   private save(): void {

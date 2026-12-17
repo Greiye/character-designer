@@ -1,0 +1,439 @@
+/**
+ * Placeholder face decals, drawn with the 2D canvas API so the same code
+ * feeds the 3D face texture, the paint editor and option thumbnails.
+ *
+ * Style: thick dark outlines, solid pill eyes with a glint, separate angled
+ * brows, cartoon mouths with a dark red inside, pink tongue and white teeth.
+ *
+ * The face parts the character picks (eye, brow and mouth styles) set the
+ * shapes; the expression picks which decal each feature uses. Every
+ * expression has its own eyes, brows and mouth.
+ *
+ * Face space: a square canvas over the front of the head. Its center is the
+ * head center and its edges are the head's silhouette (see `FACE_LAYOUT`).
+ */
+import type { CharacterData, ExpressionDef, PartId } from '../../core';
+
+export const PLACEHOLDER_EXPRESSIONS: ExpressionDef[] = [
+  { id: 'neutral', label: 'Neutral' },
+  { id: 'happy', label: 'Happy' },
+  { id: 'laugh', label: 'Laugh' },
+  { id: 'angry', label: 'Angry' },
+  { id: 'sad', label: 'Sad' },
+  { id: 'surprised', label: 'Surprised' },
+  { id: 'smug', label: 'Smug' },
+  { id: 'wink', label: 'Wink' },
+  { id: 'shout', label: 'Shout' },
+  { id: 'sleepy', label: 'Sleepy' },
+];
+
+/** Feature positions in a 256-unit face canvas; the 3D head uses the same numbers. */
+export const FACE_LAYOUT = {
+  units: 256,
+  eyeX: 43,
+  eyeY: 130,
+  browY: 98,
+  mouthY: 172,
+} as const;
+
+const INK = '#1a1416';
+const MOUTH_INSIDE = '#6e2236';
+const MOUTH_SHADE = '#561a2b';
+const TONGUE = '#c45a76';
+const TEETH = '#f4fbff';
+
+type EyeKind = 'open' | 'wide' | 'half' | 'closedUp' | 'closedDown' | 'wink';
+type MouthKind = 'line' | 'smile' | 'frown' | 'smirk' | 'o' | 'open' | 'laugh' | 'grin' | 'grit' | 'shout';
+
+interface BrowPose {
+  /** Positive lowers the inner end (angry), negative raises it (worried). */
+  angle: number;
+  /** Units up from the rest line. */
+  lift: number;
+  /** Arch height. */
+  arch: number;
+}
+
+interface ExpressionDecals {
+  /** [screen-left, screen-right] */
+  eyes: [EyeKind, EyeKind];
+  brows: [BrowPose, BrowPose];
+  /** `null` uses the mouth part's own resting shape. */
+  mouth: MouthKind | null;
+}
+
+const brow = (angle = 0, lift = 0, arch = 0): BrowPose => ({ angle, lift, arch });
+const both = <T>(value: T): [T, T] => [value, value];
+
+const EXPRESSIONS: Record<string, ExpressionDecals> = {
+  neutral: { eyes: both('open'), brows: both(brow()), mouth: null },
+  happy: { eyes: both('open'), brows: both(brow(-0.05, 4, 4)), mouth: 'smile' },
+  laugh: { eyes: both('closedUp'), brows: both(brow(-0.1, 7, 5)), mouth: 'laugh' },
+  angry: { eyes: both('half'), brows: both(brow(0.5, -4, -2)), mouth: 'grit' },
+  sad: { eyes: both('open'), brows: both(brow(-0.45, 3, 0)), mouth: 'frown' },
+  surprised: { eyes: both('wide'), brows: both(brow(0, 12, 6)), mouth: 'o' },
+  smug: { eyes: both('half'), brows: [brow(0.1, 0, 0), brow(-0.15, 9, 5)], mouth: 'smirk' },
+  wink: { eyes: ['open', 'wink'], brows: [brow(0, 5, 4), brow(0.15, -2, 0)], mouth: 'grin' },
+  shout: { eyes: both('open'), brows: both(brow(0.45, -2, 0)), mouth: 'shout' },
+  sleepy: { eyes: both('closedDown'), brows: both(brow(-0.1, -2, 2)), mouth: 'line' },
+};
+
+// Shapes from the character's face parts.
+interface EyeStyle {
+  rx: number;
+  ry: number;
+  tilt: number;
+  lidded?: boolean;
+}
+const EYE_STYLES: Record<PartId, EyeStyle> = {
+  'eyes.round': { rx: 8, ry: 13, tilt: 0 },
+  'eyes.sharp': { rx: 7, ry: 12, tilt: 0.28 },
+  'eyes.sleepy': { rx: 8.5, ry: 11, tilt: 0, lidded: true },
+  'eyes.wide': { rx: 9.5, ry: 15, tilt: 0.05 },
+  'eyes.narrow': { rx: 7, ry: 8, tilt: 0.12 },
+};
+
+interface BrowStyle {
+  angle: number;
+  width: number;
+  arch: number;
+}
+const BROW_STYLES: Record<PartId, BrowStyle> = {
+  'brows.soft': { angle: -0.05, width: 5, arch: 4 },
+  'brows.straight': { angle: 0, width: 6, arch: 0 },
+  'brows.stern': { angle: 0.25, width: 7, arch: -1 },
+  'brows.worried': { angle: -0.25, width: 5, arch: 2 },
+};
+
+interface MouthStyle {
+  rest: MouthKind;
+  width: number;
+}
+const MOUTH_STYLES: Record<PartId, MouthStyle> = {
+  'mouth.smile': { rest: 'smile', width: 1 },
+  'mouth.neutral': { rest: 'line', width: 0.95 },
+  'mouth.open': { rest: 'open', width: 1.05 },
+  'mouth.smirk': { rest: 'smirk', width: 0.9 },
+};
+
+export interface DrawFaceOptions {
+  /** Expression to show (default: the character's own). */
+  expression?: string;
+  /** Painted layer, already decoded. Drawn last. */
+  paint?: CanvasImageSource | null;
+  /** Fill the head silhouette with skin first (for editors and thumbnails). Default false. */
+  background?: boolean;
+  /** Which features to draw (default all). */
+  features?: ('eyes' | 'brows' | 'mouth')[];
+}
+
+/** Draws the face decals for `character` over the whole of `ctx`'s canvas. */
+export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData, options: DrawFaceOptions = {}): void {
+  const size = Math.min(ctx.canvas.width, ctx.canvas.height);
+  const u = size / FACE_LAYOUT.units;
+  const c = size / 2;
+  const tints = character.tints;
+  const expression = EXPRESSIONS[options.expression ?? character.face?.expression ?? 'neutral'] ?? EXPRESSIONS.neutral!;
+  const features = new Set(options.features ?? ['eyes', 'brows', 'mouth']);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (options.background) {
+    ctx.fillStyle = tints.skin ?? '#f2d0b5';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4 * u;
+    ctx.beginPath();
+    ctx.arc(c, c, c - 3 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  const eyeStyle = EYE_STYLES[character.parts.eyes ?? ''] ?? EYE_STYLES['eyes.round']!;
+  const browStyle = BROW_STYLES[character.parts.brows ?? ''] ?? BROW_STYLES['brows.soft']!;
+  const mouthStyle = MOUTH_STYLES[character.parts.mouth ?? ''] ?? MOUTH_STYLES['mouth.smile']!;
+  const eyeColor = mix(tints.eyes ?? '#5a7fb0', INK, 0.55);
+  const browColor = mix(tints.hair ?? '#3b2a2a', INK, 0.5);
+
+  ([-1, 1] as const).forEach((side, i) => {
+    const ex = c + side * FACE_LAYOUT.eyeX * u;
+    const ey = FACE_LAYOUT.eyeY * u;
+    if (features.has('eyes')) drawEye(ctx, expression.eyes[i]!, ex, ey, side, eyeStyle, eyeColor, u);
+    if (features.has('brows')) drawBrow(ctx, expression.brows[i]!, ex, side, browStyle, browColor, u);
+  });
+  if (features.has('mouth')) {
+    drawMouth(ctx, expression.mouth ?? mouthStyle.rest, c, FACE_LAYOUT.mouthY * u, 30 * u * mouthStyle.width, u);
+  }
+  if (options.paint) ctx.drawImage(options.paint, 0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.restore();
+}
+
+function drawEye(
+  ctx: CanvasRenderingContext2D,
+  kind: EyeKind,
+  ex: number,
+  ey: number,
+  side: -1 | 1,
+  style: EyeStyle,
+  color: string,
+  u: number,
+): void {
+  const rx = style.rx * u;
+  const ry = style.ry * u;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5 * u;
+  if (kind === 'closedUp' || kind === 'closedDown') {
+    const dir = kind === 'closedUp' ? -1 : 1;
+    ctx.beginPath();
+    ctx.moveTo(ex - rx * 1.7, ey + dir * -3 * u);
+    ctx.quadraticCurveTo(ex, ey + dir * ry * 1.1, ex + rx * 1.7, ey + dir * -3 * u);
+    ctx.stroke();
+    return;
+  }
+  if (kind === 'wink') {
+    // A chevron pointing at the nose, like a squeezed-shut eye.
+    const tip = ex - side * rx * 1.3;
+    const back = ex + side * rx * 1.5;
+    ctx.lineJoin = 'miter';
+    ctx.beginPath();
+    ctx.moveTo(back, ey - ry * 0.9);
+    ctx.lineTo(tip, ey);
+    ctx.lineTo(back, ey + ry * 0.6);
+    ctx.stroke();
+    ctx.lineJoin = 'round';
+    return;
+  }
+  const scale = kind === 'wide' ? 1.2 : 1;
+  const ex2 = rx * scale;
+  const ey2 = ry * (kind === 'wide' ? 1.18 : 1);
+  ctx.save();
+  ctx.translate(ex, ey);
+  ctx.rotate(side * style.tilt);
+  const lidded = kind === 'half' || (kind === 'open' && style.lidded);
+  if (lidded) {
+    // Upper lid cuts the top of the pill.
+    ctx.beginPath();
+    ctx.rect(-ex2 * 3, -ey2 * 0.25, ex2 * 6, ey2 * 3);
+    ctx.clip();
+  }
+  ctx.beginPath();
+  ctx.ellipse(0, 0, ex2, ey2, 0, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 3 * u;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.fillStyle = '#ffffff';
+  ctx.arc(-ex2 * 0.3, lidded ? ey2 * 0.05 : -ey2 * 0.45, Math.max(1.5 * u, ex2 * 0.32), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  if (lidded) {
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(side * style.tilt);
+    ctx.lineWidth = 5 * u;
+    ctx.beginPath();
+    ctx.moveTo(-ex2 * 1.5, -ey2 * 0.25);
+    ctx.lineTo(ex2 * 1.5, -ey2 * 0.25);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawBrow(
+  ctx: CanvasRenderingContext2D,
+  pose: BrowPose,
+  ex: number,
+  side: -1 | 1,
+  style: BrowStyle,
+  color: string,
+  u: number,
+): void {
+  const angle = pose.angle + style.angle;
+  const y = (FACE_LAYOUT.browY - pose.lift) * u;
+  const inner = { x: ex - side * 17 * u, y: y + angle * 22 * u };
+  const outer = { x: ex + side * 19 * u, y: y - angle * 14 * u };
+  const arch = (pose.arch + style.arch) * u;
+  const mid = { x: (inner.x + outer.x) / 2, y: (inner.y + outer.y) / 2 - arch * 1.6 };
+  // Tapered stroke: a thick inner end narrowing toward the temple.
+  const w = style.width * u;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.5 * u;
+  ctx.beginPath();
+  ctx.moveTo(inner.x, inner.y - w * 0.6);
+  ctx.quadraticCurveTo(mid.x, mid.y - w * 0.5, outer.x, outer.y - w * 0.15);
+  ctx.quadraticCurveTo(mid.x, mid.y + w * 0.45, inner.x, inner.y + w * 0.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawMouth(ctx: CanvasRenderingContext2D, kind: MouthKind, mx: number, my: number, w: number, u: number): void {
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5 * u;
+  const stroke = (draw: () => void) => {
+    ctx.beginPath();
+    draw();
+    ctx.stroke();
+  };
+  /**
+   * Fills an open-mouth shape with the inside, then teeth and tongue clipped
+   * to it, then outlines it. Upper teeth reach down to `my + upper`, lower
+   * teeth start at `my + lower` (units, `null` for none).
+   */
+  const open = (shape: () => void, upper: number | null = null, lower: number | null = null, tongue = true) => {
+    ctx.save();
+    ctx.beginPath();
+    shape();
+    ctx.fillStyle = MOUTH_INSIDE;
+    ctx.fill();
+    ctx.clip();
+    const bounds = 60 * u;
+    ctx.fillStyle = MOUTH_SHADE;
+    ctx.fillRect(mx - bounds, my - bounds, bounds * 0.9, bounds * 2);
+    if (tongue) {
+      ctx.fillStyle = TONGUE;
+      ctx.beginPath();
+      ctx.ellipse(mx - w * 0.25, my + 30 * u, w * 0.55, 16 * u, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = TEETH;
+    if (upper !== null) ctx.fillRect(mx - bounds, my - bounds, bounds * 2, bounds + upper * u);
+    if (lower !== null) ctx.fillRect(mx - bounds, my + lower * u, bounds * 2, bounds);
+    ctx.restore();
+    ctx.beginPath();
+    shape();
+    ctx.lineWidth = 4.5 * u;
+    ctx.stroke();
+  };
+
+  switch (kind) {
+    case 'line':
+      stroke(() => {
+        ctx.moveTo(mx - w * 0.6, my);
+        ctx.quadraticCurveTo(mx, my + 2 * u, mx + w * 0.6, my - 1 * u);
+      });
+      return;
+    case 'smile':
+      stroke(() => {
+        ctx.moveTo(mx - w, my - 7 * u);
+        ctx.quadraticCurveTo(mx, my + 14 * u, mx + w, my - 7 * u);
+      });
+      return;
+    case 'frown':
+      stroke(() => {
+        ctx.moveTo(mx - w * 0.75, my + 7 * u);
+        ctx.quadraticCurveTo(mx, my - 9 * u, mx + w * 0.75, my + 7 * u);
+      });
+      return;
+    case 'smirk':
+      stroke(() => {
+        ctx.moveTo(mx - w * 0.6, my + 2 * u);
+        ctx.quadraticCurveTo(mx + w * 0.2, my + 7 * u, mx + w * 0.95, my - 9 * u);
+      });
+      return;
+    case 'o':
+      open(() => ctx.ellipse(mx, my + 2 * u, 9 * u, 12 * u, 0, 0, Math.PI * 2));
+      return;
+    case 'open':
+      open(() => {
+        ctx.moveTo(mx - w * 0.7, my - 4 * u);
+        ctx.lineTo(mx + w * 0.7, my - 4 * u);
+        ctx.quadraticCurveTo(mx, my + 24 * u, mx - w * 0.7, my - 4 * u);
+      });
+      return;
+    case 'laugh':
+      open(() => {
+        ctx.moveTo(mx - w * 1.05, my - 12 * u);
+        ctx.quadraticCurveTo(mx, my - 6 * u, mx + w * 1.05, my - 12 * u);
+        ctx.quadraticCurveTo(mx + w * 0.8, my + 34 * u, mx, my + 34 * u);
+        ctx.quadraticCurveTo(mx - w * 0.8, my + 34 * u, mx - w * 1.05, my - 12 * u);
+      }, -3);
+      return;
+    case 'shout':
+      open(() => {
+        ctx.moveTo(mx - w * 0.75, my - 14 * u);
+        ctx.quadraticCurveTo(mx, my - 20 * u, mx + w * 0.75, my - 14 * u);
+        ctx.quadraticCurveTo(mx + w * 0.9, my + 30 * u, mx, my + 32 * u);
+        ctx.quadraticCurveTo(mx - w * 0.9, my + 30 * u, mx - w * 0.75, my - 14 * u);
+      }, -8);
+      return;
+    case 'grin':
+      open(
+        () => {
+          ctx.moveTo(mx - w * 1.05, my - 8 * u);
+          ctx.quadraticCurveTo(mx, my + 2 * u, mx + w * 1.05, my - 8 * u);
+          ctx.quadraticCurveTo(mx + w * 0.6, my + 26 * u, mx, my + 26 * u);
+          ctx.quadraticCurveTo(mx - w * 0.6, my + 26 * u, mx - w * 1.05, my - 8 * u);
+        },
+        6,
+        12,
+        false,
+      );
+      return;
+    case 'grit':
+      open(
+        () => {
+          ctx.moveTo(mx - w * 0.85, my - 9 * u);
+          ctx.lineTo(mx + w * 0.85, my - 11 * u);
+          ctx.lineTo(mx + w * 0.8, my + 9 * u);
+          ctx.lineTo(mx - w * 0.85, my + 10 * u);
+          ctx.closePath();
+        },
+        20,
+        null,
+        false,
+      );
+      // Gap between the rows of teeth.
+      ctx.lineWidth = 2.5 * u;
+      stroke(() => {
+        ctx.moveTo(mx - w * 0.8, my);
+        ctx.lineTo(mx + w * 0.78, my - 1 * u);
+      });
+      return;
+  }
+}
+
+/** Blend two #rrggbb colors; t=0 is a, t=1 is b. */
+function mix(a: string, b: string, t: number): string {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ch = (shift: number) => Math.round(((pa >> shift) & 255) * (1 - t) + ((pb >> shift) & 255) * t);
+  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')}`;
+}
+
+/** Thumbnail crop per face slot, in 256-unit face space. */
+const FACE_FOCUS: Record<string, { x: number; y: number; w: number; feature: 'eyes' | 'brows' | 'mouth' }> = {
+  eyes: { x: 56, y: 76, w: 144, feature: 'eyes' },
+  brows: { x: 56, y: 56, w: 144, feature: 'brows' },
+  mouth: { x: 78, y: 122, w: 100, feature: 'mouth' },
+};
+
+export interface FaceThumbnailSource {
+  drawThumbnail(target: HTMLCanvasElement, character: CharacterData, slot: string, part: PartId | null): Promise<void>;
+}
+
+/**
+ * Option thumbnails that show eye, brow and mouth parts as face decals and
+ * hand every other slot to `fallback` (the 2D renderer).
+ */
+export function faceThumbnails(fallback: FaceThumbnailSource | null): FaceThumbnailSource {
+  const scratch = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  return {
+    async drawThumbnail(target, character, slot, part) {
+      const focus = FACE_FOCUS[slot];
+      if (!focus || !scratch) return fallback?.drawThumbnail(target, character, slot, part);
+      scratch.width = scratch.height = 512;
+      const sctx = scratch.getContext('2d');
+      const tctx = target.getContext('2d');
+      if (!sctx || !tctx) return;
+      sctx.clearRect(0, 0, 512, 512);
+      const preview = { ...character, parts: { ...character.parts, [slot]: part } };
+      drawFace(sctx, preview, { background: true, features: [focus.feature], expression: 'neutral' });
+      const k = 512 / FACE_LAYOUT.units;
+      tctx.clearRect(0, 0, target.width, target.height);
+      tctx.drawImage(scratch, focus.x * k, focus.y * k, focus.w * k, focus.w * k, 0, 0, target.width, target.height);
+    },
+  };
+}

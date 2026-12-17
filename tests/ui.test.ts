@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { PartRegistry, importCharacter, type CharacterData, type CharacterRenderer } from '../src/core';
-import { placeholderPersonality, placeholderRegistry } from '../src/content/placeholder';
+import { PartRegistry, importCharacter, serializeCharacter, type CharacterData, type CharacterRenderer } from '../src/core';
+import {
+  PLACEHOLDER_EXPRESSIONS,
+  drawFace,
+  placeholderPersonality,
+  placeholderRegistry,
+  placeholderStats,
+} from '../src/content/placeholder';
 import { Designer } from '../src/ui';
 
 class FakeRenderer implements CharacterRenderer {
@@ -47,7 +53,7 @@ describe('Designer', () => {
   it('shows a tab per category and the first tab’s options', () => {
     setup();
     const tabs = [...document.querySelectorAll('.cd-tab')].map((t) => t.textContent);
-    expect(tabs).toEqual(['Hair', 'Face', 'Outfit', 'Body Type', 'Extras']);
+    expect(tabs).toEqual(['Hair', 'Face', 'Outfit', 'Body Type', 'Accessories']);
     const tiles = [...document.querySelectorAll<HTMLElement>('.cd-tile')].map((t) => t.dataset.part);
     expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails']);
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('hair.crop');
@@ -67,9 +73,9 @@ describe('Designer', () => {
     const { designer } = setup();
     document.querySelector<HTMLElement>('[data-category="extras"]')!.click();
     document.querySelector<HTMLElement>('[data-part="acc.scarf"]')!.click();
-    expect(designer.store.get().parts.accessory).toBe('acc.scarf');
-    document.querySelector<HTMLElement>('.cd-tile[data-part=""]')!.click();
-    expect(designer.store.get().parts.accessory).toBeNull();
+    expect(designer.store.get().parts.neck).toBe('acc.scarf');
+    document.querySelector<HTMLElement>('.cd-tile[data-slot="neck"][data-part=""]')!.click();
+    expect(designer.store.get().parts.neck).toBeNull();
   });
 
   it('sets tints from swatches', () => {
@@ -230,5 +236,55 @@ describe('Designer', () => {
       expect(roll).toHaveBeenLastCalledWith();
       expect(document.querySelector('.cd-roll-die[data-table="drive"]')!.textContent).toMatch(/^rolled \d+$/);
     });
+  });
+
+  it('lets the player spend stat points within the pool', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const registry = new PartRegistry(placeholderRegistry);
+    const designer = new Designer(document.getElementById('app')!, {
+      registry,
+      storageKey: null,
+      stats: { ...placeholderStats, pool: 2 },
+      renderers: [{ id: 'a', label: 'A', create: () => new FakeRenderer() }],
+    });
+    document.querySelector<HTMLElement>('[data-category="__stats"]')!.click();
+    const raise = (stat: string) => document.querySelector<HTMLButtonElement>(`.cd-stat-btn[data-stat="${stat}"][data-step="1"]`)!;
+    expect(document.querySelector('.cd-stat-left')?.textContent).toBe('2 points left');
+    raise('str').click();
+    raise('luck').click();
+    expect(designer.store.get().stats).toMatchObject({ str: 6, luck: 6 });
+    expect(document.querySelector('.cd-stat-left')?.textContent).toBe('0 points left');
+    expect(raise('int').disabled).toBe(true);
+    document.querySelector<HTMLElement>('.cd-stat-btn[data-stat="dex"][data-step="-1"]')!.click();
+    expect(raise('int').disabled).toBe(false);
+  });
+
+  it('picks the default expression and offers face paint on the Face tab', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const registry = new PartRegistry(placeholderRegistry);
+    const designer = new Designer(document.getElementById('app')!, {
+      registry,
+      storageKey: null,
+      face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: drawFace },
+      renderers: [{ id: 'a', label: 'A', create: () => new FakeRenderer() }],
+    });
+    document.querySelector<HTMLElement>('[data-category="face"]')!.click();
+    const chips = [...document.querySelectorAll<HTMLElement>('.cd-chip')].map((c) => c.dataset.expression);
+    expect(chips).toEqual(PLACEHOLDER_EXPRESSIONS.map((e) => e.id));
+    document.querySelector<HTMLElement>('.cd-chip[data-expression="wink"]')!.click();
+    expect(designer.store.get().face?.expression).toBe('wink');
+    expect(document.querySelector('.cd-chip.is-selected')?.getAttribute('data-expression')).toBe('wink');
+    expect(document.querySelector('.cd-paint-layer')).not.toBeNull();
+  });
+
+  it('tags imported files that were edited by hand', () => {
+    const { designer } = setup();
+    const badge = document.querySelector<HTMLElement>('.cd-badge')!;
+    expect(badge.hidden).toBe(true);
+    const file = JSON.parse(serializeCharacter(designer.store.get()));
+    file.name = 'Hacked';
+    (designer as unknown as { importText(t: string): boolean }).importText(JSON.stringify(file));
+    expect(designer.store.get().name).toBe('Hacked');
+    expect(badge.hidden).toBe(false);
   });
 });

@@ -415,6 +415,87 @@ const ACCESSORIES: Record<string, Part2DAsset> = {
       ),
     ],
   },
+  'hat.cap': {
+    layers: [
+      layer(
+        `<path d="M 158 214 C 154 118 358 118 354 214 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+          `<path d="M 256 128 L 256 212" stroke="${SHADE}" stroke-width="4"/>` +
+          `<path d="M 150 212 Q 256 194 362 212 Q 380 226 362 236 Q 256 214 150 234 Q 136 224 150 212 Z" fill="${SHADE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+          `<circle cx="256" cy="126" r="8" fill="${LIGHT}" stroke="${LINE}" stroke-width="3"/>`,
+        Z.HEAD_ACCESSORY,
+        'accent',
+      ),
+    ],
+  },
+  'hat.beanie': {
+    layers: [
+      layer(
+        `<path d="M 154 224 C 150 104 362 104 358 224 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+          [200, 236, 276, 312].map((x) => `<path d="M ${x} 130 Q ${x + 2} 170 ${x} 200" fill="none" stroke="${SHADE}" stroke-width="4"/>`).join('') +
+          `<rect x="148" y="196" width="216" height="38" rx="12" fill="${LIGHT}" stroke="${LINE}" stroke-width="4"/>` +
+          `<circle cx="256" cy="104" r="20" fill="${LIGHT}" stroke="${LINE}" stroke-width="4"/>`,
+        Z.HEAD_ACCESSORY,
+        'accent',
+      ),
+    ],
+  },
+  'hat.wizard': {
+    layers: [
+      layer(
+        `<ellipse cx="256" cy="214" rx="150" ry="26" fill="${SHADE}" stroke="${LINE}" stroke-width="4"/>` +
+          `<path d="M 160 210 C 200 150 236 70 300 14 C 290 70 330 150 352 210 Q 256 230 160 210 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+          `<path d="M 172 194 Q 256 214 344 194 L 348 210 Q 256 230 166 210 Z" fill="${DEEP}"/>`,
+        Z.HEAD_ACCESSORY,
+        'accent',
+      ),
+    ],
+  },
+  'glasses.shades': {
+    layers: [
+      layer(
+        mirrored(`<path d="M 172 250 L 250 250 L 246 282 Q 212 300 180 284 Z" fill="#1d1d26" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>` +
+          `<path d="M 186 258 L 204 258" stroke="#5a5a70" stroke-width="4" stroke-linecap="round"/>`) +
+          `<path d="M 250 256 L 262 256" stroke="${INK}" stroke-width="5"/>`,
+        Z.FACE_ACCESSORY,
+      ),
+    ],
+  },
+  'earrings.studs': {
+    layers: [layer(mirrored(`<circle cx="164" cy="292" r="7" fill="${BASE}" stroke="${LINE}" stroke-width="3"/>`), Z.FACE_ACCESSORY, 'accent')],
+  },
+  'earrings.hoops': {
+    layers: [
+      layer(
+        mirrored(
+          `<circle cx="162" cy="306" r="15" fill="none" stroke="${LINE}" stroke-width="8"/>` +
+            `<circle cx="162" cy="306" r="15" fill="none" stroke="${BASE}" stroke-width="4"/>`,
+        ),
+        Z.FACE_ACCESSORY,
+        'accent',
+      ),
+    ],
+  },
+  'neck.pendant': {
+    layers: [
+      layer(
+        `<path d="M 224 396 Q 256 470 288 396" fill="none" stroke="${LINE}" stroke-width="6"/>` +
+          `<path d="M 224 396 Q 256 470 288 396" fill="none" stroke="${LIGHT}" stroke-width="3"/>` +
+          `<path d="M 256 446 L 272 466 L 256 492 L 240 466 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>`,
+        Z.NECK_ACCESSORY,
+        'accent',
+      ),
+    ],
+  },
+  'neck.choker': {
+    layers: [
+      layer(
+        `<path d="M 226 366 Q 256 378 286 366 L 286 384 Q 256 396 226 384 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+          `<circle cx="256" cy="392" r="7" fill="${LIGHT}" stroke="${LINE}" stroke-width="3"/>`,
+        Z.NECK_ACCESSORY,
+        'accent',
+      ),
+    ],
+  },
 };
 
 // ---------------------------------------------------------------- pack
@@ -441,7 +522,10 @@ export const placeholderPack2D: Layered2DPack = {
     mouth: { x: 196, y: 296, w: 120, h: 72 },
     outfit: { x: 36, y: 360, w: 440, h: 408 },
     body: { x: 0, y: 100, w: 512, h: 668 },
-    accessory: { x: 76, y: 120, w: 360, h: 460 },
+    hat: { x: 56, y: 0, w: 400, h: 320 },
+    glasses: { x: 146, y: 206, w: 220, h: 120 },
+    earrings: { x: 126, y: 226, w: 260, h: 130 },
+    neck: { x: 146, y: 330, w: 220, h: 200 },
   },
   parts: buildParts(),
 };
