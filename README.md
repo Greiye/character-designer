@@ -8,7 +8,7 @@ A layered "create your character" editor built as a module: tabs for hair, face,
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes and three.js primitives so everything runs before real art exists.
 
-**Play it:** https://greiye.github.io/character-designer/ (deployed from `main` by `.github/workflows/deploy.yml` to the `gh-pages` branch).
+**Play it:** https://greiye.github.io/character-designer/ (deployed from `main` by `.github/workflows/deploy.yml`; Pages source: GitHub Actions).
 
 ## Run it
 
