@@ -14,7 +14,7 @@ import {
   type PersonalityDef,
 } from '../src/core';
 import { placeholderPersonality, placeholderRegistry } from '../src/content/placeholder';
-import schema from '../schema/character.v1.schema.json';
+import schema from '../schema/character.v2.schema.json';
 
 const small: PersonalityDef = {
   id: 'small',

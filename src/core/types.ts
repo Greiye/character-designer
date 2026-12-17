@@ -7,7 +7,9 @@
  * that ships an asset pack keyed by the same ids.
  */
 
+import type { FaceData } from './face';
 import type { Personality } from './personality';
+import type { Stats } from './stats';
 
 export type SlotId = string;
 export type PartId = string;
@@ -82,9 +84,13 @@ export interface CharacterData {
   meta: Record<string, unknown>;
   /** Rolled personality traits, if the designer has roll tables. */
   personality?: Personality;
+  /** Point-buy stats, stat id -> value. Cosmetic: flavor only, never gameplay numbers. */
+  stats?: Stats;
+  /** Default expression and painted face layer. */
+  face?: FaceData;
   created: string;
   updated: string;
 }
 
 export const CHARACTER_FORMAT = 'greiye.character' as const;
-export const CHARACTER_VERSION = 1;
+export const CHARACTER_VERSION = 2;

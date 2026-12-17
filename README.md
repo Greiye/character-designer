@@ -1,12 +1,12 @@
 # Character Designer
 
-A layered "create your character" editor built as a module: tabs for hair, face, outfit and body type, swappable options, color tints, randomize, reset, and JSON import/export. The core knows nothing about pixels or meshes, so the same saved character drives the 2D layered view today and a Three.js view later.
+A low-poly 3D "create your character" editor built as a module: tabs for hair, face, outfit, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives the 3D view and the 2D layered view.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
 - **2D renderer** (`src/renderers/layered2d`): stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
-- **3D renderer** (`src/renderers/three`): one Object3D per equipped slot, keyed by the same part ids; tint channels live on materials. Ships with primitive placeholder parts and a glTF binding for real models.
+- **3D renderer** (`src/renderers/three`): one Object3D per equipped slot, keyed by the same part ids; tint channels live on materials. Draws the face texture, hangs accessories off attach points, and can switch expressions at runtime. Ships with low-poly placeholder parts and a glTF binding for real models.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
-- **Placeholder content** (`src/content/placeholder`): original SVG shapes and three.js primitives so everything runs before real art exists.
+- **Placeholder content** (`src/content/placeholder`): original SVG shapes, flat-shaded three.js primitives, canvas-drawn face decals and stats, so everything runs before real art exists.
 
 **Play it:** https://greiye.github.io/character-designer/ (deployed from `main` by `.github/workflows/deploy.yml`; Pages source: GitHub Actions).
 
@@ -68,17 +68,18 @@ const { character, warnings } = importCharacter(jsonText, registry);
 
 ## Character JSON
 
-Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v1.schema.json`.
+Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v2.schema.json`.
 
 ```json
 {
   "format": "greiye.character",
-  "version": 1,
+  "version": 2,
   "id": "6f1c…",
   "name": "Wren",
   "registry": "placeholder",
   "parts": { "hair": "hair.long", "eyes": "eyes.sharp", "brows": "brows.stern", "mouth": "mouth.smirk",
-             "outfit": "outfit.robe", "body": "body.slim", "accessory": null },
+             "outfit": "outfit.robe", "body": "body.slim",
+             "hat": null, "glasses": "acc.glasses", "earrings": "earrings.studs", "neck": null },
   "tints": { "skin": "#e0b08f", "hair": "#c0392b", "eyes": "#3f8f6b",
              "outfitPrimary": "#1e272e", "outfitSecondary": "#c9a227", "accent": "#c0392b" },
   "meta": { "lore": { "file": "lore/wren.md" } },
@@ -89,8 +90,11 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v1.schem
       "drive": { "roll": 4, "entry": "mastery", "text": "Master their craft" }
     }
   },
+  "stats": { "str": 4, "dex": 7, "con": 5, "int": 8, "wis": 6, "cha": 5, "luck": 5 },
+  "face": { "expression": "smug" },
   "created": "2026-12-02T09:00:00.000Z",
-  "updated": "2026-12-02T09:05:00.000Z"
+  "updated": "2026-12-02T09:05:00.000Z",
+  "check": "1a2b3c4d5e6f70"
 }
 ```
 
@@ -98,7 +102,40 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v1.schem
 - `meta` belongs to other tools. The designer never touches it, so lore links or stats survive a round trip.
 - Import is forgiving: a part or color the current registry doesn't know falls back to the default and comes back as a warning, so a character made with a bigger art pack still opens in a smaller one.
 - `personality` is optional. Each trait keeps the die result, the entry id and the text, so a game can show or use the text without the roll tables.
+- `stats` (v2) holds point-buy stats, e.g. `{ "str": 7, "int": 6, "luck": 4 }`. They are **cosmetic**: games show them as flavor (titles, dialogue, idle animations) and never use them for gameplay numbers.
+- `face` (v2) holds the default expression and an optional painted layer: `{ "expression": "smug", "paint": "data:image/png;base64,…" }`.
+- `check` (v2) is a checksum of everything else, written on export. `importCharacter` returns `integrity: 'ok' | 'modified' | 'unsealed'`. A `modified` file was hand-edited after export: it **still loads**, and the designer shows an "Edited outside the designer" tag. Anyone can recompute the checksum, so treat it as a tamper hint between friends, not security.
+- v1 files load and upgrade. The old single `accessory` slot moves to its new area slot (a part saved under a slot the registry no longer has follows the part to its new slot).
 - Changing the format: bump `CHARACTER_VERSION` and add a step to `migrations` in `src/core/schema.ts`. Old files then upgrade on import.
+
+## Stats (point-buy, cosmetic)
+
+```ts
+import { CharacterStore, importCharacter } from '@greiye/character-designer';
+import { placeholderStats } from '@greiye/character-designer/content/placeholder';
+
+// Every stat starts at `base` (5); raising one costs a point from `pool` (10), lowering below base refunds one.
+store.setStat('luck', 8);
+const { character } = importCharacter(json, registry, { stats: placeholderStats });
+```
+
+Import clamps out-of-range values, drops unknown stats and reports an over-budget spread as a warning; it never refuses the file. Pass your own `StatsDef` for other stat lists.
+
+## Face: expressions and paint
+
+Eyes, brows and mouth are face decals drawn into one texture (`src/content/placeholder/face.ts`). The eye, brow and mouth parts set the shapes; the expression picks the decals. Every expression (neutral, happy, laugh, angry, sad, surprised, smug, wink, shout, sleepy) has its own eyes, brows and mouth. The saved `face.expression` is the character's default; the Face tab also has a paint editor whose layer is drawn over the decals.
+
+In a game, show a reaction without touching the profile:
+
+```ts
+const view = new ThreeRenderer(registry, placeholderPackThree);
+await view.render(character);
+await view.setExpression('laugh'); // null goes back to the default
+```
+
+## Accessories and attach points
+
+Accessories have one slot per area: `hat`, `glasses`, `earrings`, `neck`. Each 3D accessory is built under an attach point from the pack's `anchors` (`crown`, `eyes`, `head`, `neck`; `earL`, `earR` and `back` are there too). Games can parent their own objects to the same points with `renderer.anchor('crown')`, or take the whole figure with `renderer.object`.
 
 ## Personality roll tables
 
@@ -167,12 +204,12 @@ Every layer is a full-canvas image, already in position. The renderer never move
 
 **AI-generated art:** generators don't keep parts aligned on their own. Generate on top of the base template at the canvas size, remove the background, split the result into layers, and convert tintable layers to grayscale. Run `check:art` before adding them to the pack.
 
-## 3D plan
+## 3D
 
-The 3D path reuses everything except the asset pack:
+The 3D view is the default. The placeholder pack is low-poly (about 1.1–1.3k triangles for a dressed character, plus a ~550-triangle smooth patch that carries the face texture) and flat-shaded (`flatShading: true` on the pack). The 3D path reuses everything except the asset pack:
 
 - **Same registry and part ids.** A `ThreePack` maps each part id to a binding. Saved characters load unchanged.
-- **Placeholder now:** `src/content/placeholder/three.ts` builds every part from primitives, so the 3D view works end to end with the 2D ids.
+- **Placeholder now:** `src/content/placeholder/three.ts` builds every part from low-poly primitives, so the 3D view works end to end with the 2D ids. Face parts use `{ kind: 'face' }`: they are drawn into the face texture (`pack.face`) shown on a patch in front of the head, not built as meshes.
 - **Real models later:** use `{ kind: 'gltf', url, node, materials }`. One GLB can hold every hairstyle as named nodes (`node: 'Hair_Long'`). `materials` maps glTF material names to tint channels (`{ Hair: 'hair', Tie: 'accent' }`); give those materials white or grayscale base colors/textures in Blender so the tint multiplies cleanly, the same rule as the 2D art.
 - **Body types:** either one outfit mesh per body type (`variantsBy: 'body'` + `variants`) or one mesh with shape keys/morph targets (not wired up yet).
 - **Posing/animation:** for a rigged character, skin every part mesh to the same armature in Blender so swapped parts follow one skeleton. The renderer currently places parts statically; binding them to a shared skeleton is the next step once a rigged base exists.
@@ -184,11 +221,11 @@ The glTF loading path is written but untested until there's a real model to load
 
 ```
 src/
-  core/                 registry, character model, personality tables, store, schema, renderer interface
+  core/                 registry, character model, stats, face, checksum, personality tables, store, schema, renderer interface
   renderers/layered2d/  2D canvas renderer + pure layer planner
   renderers/three/      Three.js renderer + pack types
   ui/                   Designer panel + CSS
-  content/placeholder/  placeholder registry, SVG art, 3D primitives, personality tables
+  content/placeholder/  placeholder registry, SVG art, low-poly 3D parts, face decals, stats, personality tables
   demo/                 demo app wiring
 tests/                  Vitest (core, packs, UI in jsdom)
 schema/                 JSON Schema for the character format

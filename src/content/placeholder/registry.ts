@@ -7,13 +7,13 @@ import type { RegistryDef } from '../../core/types';
  */
 export const placeholderRegistry: RegistryDef = {
   id: 'placeholder',
-  version: 1,
+  version: 2,
   categories: [
     { id: 'hair', label: 'Hair' },
     { id: 'face', label: 'Face' },
     { id: 'outfit', label: 'Outfit' },
     { id: 'body', label: 'Body Type' },
-    { id: 'extras', label: 'Extras' },
+    { id: 'extras', label: 'Accessories' },
   ],
   slots: [
     { id: 'hair', label: 'Hairstyle', category: 'hair', defaultPart: 'hair.crop', tintChannels: ['hair'] },
@@ -28,7 +28,11 @@ export const placeholderRegistry: RegistryDef = {
       tintChannels: ['outfitPrimary', 'outfitSecondary'],
     },
     { id: 'body', label: 'Body type', category: 'body', defaultPart: 'body.average', tintChannels: ['skin'] },
-    { id: 'accessory', label: 'Accessory', category: 'extras', optional: true, tintChannels: ['accent'] },
+    // One accessory per area. Each slot hangs off an attach point in the 3D pack.
+    { id: 'hat', label: 'Hat', category: 'extras', optional: true, tintChannels: ['accent'] },
+    { id: 'glasses', label: 'Glasses', category: 'extras', optional: true, tintChannels: ['accent'] },
+    { id: 'earrings', label: 'Earrings', category: 'extras', optional: true, tintChannels: ['accent'] },
+    { id: 'neck', label: 'Necklace', category: 'extras', optional: true, tintChannels: ['accent'] },
   ],
   parts: [
     { id: 'hair.crop', slot: 'hair', label: 'Crop' },
@@ -62,9 +66,21 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'body.average', slot: 'body', label: 'Average' },
     { id: 'body.broad', slot: 'body', label: 'Broad' },
 
-    { id: 'acc.headband', slot: 'accessory', label: 'Headband' },
-    { id: 'acc.scarf', slot: 'accessory', label: 'Scarf' },
-    { id: 'acc.glasses', slot: 'accessory', label: 'Glasses' },
+    // Ids from v1's single accessory slot are kept so old files still load.
+    { id: 'acc.headband', slot: 'hat', label: 'Headband' },
+    { id: 'hat.cap', slot: 'hat', label: 'Cap' },
+    { id: 'hat.beanie', slot: 'hat', label: 'Beanie' },
+    { id: 'hat.wizard', slot: 'hat', label: 'Pointed hat' },
+
+    { id: 'acc.glasses', slot: 'glasses', label: 'Round' },
+    { id: 'glasses.shades', slot: 'glasses', label: 'Shades' },
+
+    { id: 'earrings.studs', slot: 'earrings', label: 'Studs' },
+    { id: 'earrings.hoops', slot: 'earrings', label: 'Hoops' },
+
+    { id: 'acc.scarf', slot: 'neck', label: 'Scarf' },
+    { id: 'neck.pendant', slot: 'neck', label: 'Pendant' },
+    { id: 'neck.choker', slot: 'neck', label: 'Choker' },
   ],
   tintChannels: [
     {

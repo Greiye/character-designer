@@ -1,6 +1,9 @@
 import { createCharacter } from './character';
 import { normalizeHex } from './color';
+import { readFace, type ExpressionDef } from './face';
+import { characterChecksum, checkIntegrity, type Integrity } from './integrity';
 import { readPersonality, type PersonalityDef } from './personality';
+import { readStats, type StatsDef } from './stats';
 import type { PartRegistry } from './registry';
 import { CHARACTER_FORMAT, CHARACTER_VERSION, type CharacterData } from './types';
 
@@ -15,13 +18,21 @@ export interface ImportResult {
   character: CharacterData;
   /** Things that were fixed up on the way in (unknown parts, bad colors...). */
   warnings: string[];
+  /**
+   * Whether the file matches the checksum written on export. `modified`
+   * files still load; show a tag, don't refuse them.
+   */
+  integrity: Integrity;
 }
 
 /**
  * Upgrades older saves one version at a time. Add an entry here whenever
  * CHARACTER_VERSION goes up: `migrations[1]` turns a v1 object into v2, and so on.
  */
-const migrations: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {};
+const migrations: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {
+  // v2 adds optional `stats`, `face` and `check`. Nothing to convert.
+  1: (raw) => ({ ...raw }),
+};
 
 export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
   let data = raw;
@@ -44,9 +55,11 @@ export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
   return data;
 }
 
-/** Pretty JSON for files and clipboard. */
+/** Pretty JSON for files and clipboard, stamped with a checksum (`check`). */
 export function serializeCharacter(character: CharacterData): string {
-  return JSON.stringify(character, null, 2);
+  const plain = JSON.parse(JSON.stringify(character)) as Record<string, unknown>;
+  delete plain.check;
+  return JSON.stringify({ ...plain, check: characterChecksum(plain) }, null, 2);
 }
 
 /**
@@ -58,6 +71,10 @@ export function serializeCharacter(character: CharacterData): string {
 export interface ImportOptions {
   /** Roll tables to check a saved personality against. */
   personality?: PersonalityDef;
+  /** Point-buy rules to check saved stats against. Without them stats load as is. */
+  stats?: StatsDef;
+  /** Expressions the art pack draws. Without them any expression id loads. */
+  expressions?: ExpressionDef[];
 }
 
 export function importCharacter(
@@ -80,8 +97,10 @@ export function importCharacter(
   if (obj.format !== CHARACTER_FORMAT) {
     throw new CharacterFormatError(`Not a character file (format should be "${CHARACTER_FORMAT}")`);
   }
+  const integrity = checkIntegrity(obj);
   const data = migrate({ ...obj });
   const warnings: string[] = [];
+  if (integrity === 'modified') warnings.push('File was edited after export (checksum mismatch)');
 
   const base = createCharacter(registry, {
     id: typeof data.id === 'string' && data.id ? data.id : undefined,
@@ -94,10 +113,14 @@ export function importCharacter(
   }
 
   const parts = isPlainObject(data.parts) ? (data.parts as Record<string, unknown>) : {};
+  const relocated: [string, string][] = [];
   for (const [slotId, partId] of Object.entries(parts)) {
     const slot = registry.slot(slotId);
     if (!slot) {
-      warnings.push(`Dropped unknown slot "${slotId}"`);
+      // A slot this registry dropped, holding a part it moved elsewhere: follow the part.
+      const home = typeof partId === 'string' ? registry.part(partId)?.slot : undefined;
+      if (home) relocated.push([home, partId as string]);
+      else warnings.push(`Dropped unknown slot "${slotId}"`);
       continue;
     }
     if (partId === null) {
@@ -108,6 +131,12 @@ export function importCharacter(
     } else {
       warnings.push(`Part "${String(partId)}" isn't available for "${slotId}", kept the default`);
     }
+  }
+
+  for (const [home, partId] of relocated) {
+    if (home in parts) continue; // the file already says what goes there
+    base.parts[home] = partId;
+    warnings.push(`Moved "${partId}" to slot "${home}"`);
   }
 
   const tints = isPlainObject(data.tints) ? (data.tints as Record<string, unknown>) : {};
@@ -124,10 +153,14 @@ export function importCharacter(
   const personality = readPersonality(data.personality, options.personality, warnings);
   if (personality) base.personality = personality;
 
+  const stats = readStats(data.stats, options.stats, warnings);
+  if (stats) base.stats = stats;
+  if (data.face !== undefined || options.expressions) base.face = readFace(data.face, options.expressions, warnings);
+
   if (typeof data.created === 'string') base.created = data.created;
   if (typeof data.updated === 'string') base.updated = data.updated;
 
-  return { character: base, warnings };
+  return { character: base, warnings, integrity };
 }
 
 function isPlainObject(value: unknown): boolean {

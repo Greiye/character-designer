@@ -23,6 +23,13 @@ export interface BuildContext {
    * rebuilding meshes.
    */
   material(channel: TintChannelId | null, options?: MaterialOptions): Material;
+  /**
+   * The shared material that carries the face texture (decals for the
+   * current expression plus face paint). Put it on a mesh in front of the
+   * head whose UVs map the pack's face square. Transparent where there is no
+   * decal. Returns a plain transparent material when the pack has no `face`.
+   */
+  faceMaterial(): Material;
 }
 
 /** Placeholder or code-built geometry. */
@@ -30,6 +37,18 @@ export interface ProceduralBinding {
   kind: 'procedural';
   build(ctx: BuildContext): Object3D;
   /** Rebuild this part when the part in this slot changes (e.g. outfits follow `body`). */
+  variantsBy?: SlotId;
+  /**
+   * Attach point (a key of the pack's `anchors`) to build this part under.
+   * The part is then built around the anchor's origin, so a hat only knows
+   * where the crown is, not where the head sits.
+   */
+  anchor?: string;
+}
+
+/** A part drawn into the face texture instead of being a mesh (eyes, brows, mouth). */
+export interface FaceBinding {
+  kind: 'face';
   variantsBy?: SlotId;
 }
 
@@ -47,9 +66,33 @@ export interface GltfBinding {
   variantsBy?: SlotId;
   /** Per-variant file/node, keyed by the part in `variantsBy` (e.g. one outfit mesh per body type). */
   variants?: Record<PartId, { url: string; node?: string }>;
+  /** Attach point to load this model under, as for procedural parts. */
+  anchor?: string;
 }
 
-export type ThreeBinding = ProceduralBinding | GltfBinding;
+export type ThreeBinding = ProceduralBinding | GltfBinding | FaceBinding;
+
+/** A named attach point on the character (crown, ears, neck...). */
+export interface AnchorDef {
+  position: [number, number, number];
+  /** Euler angles in radians. */
+  rotation?: [number, number, number];
+}
+
+export interface FaceDrawOptions {
+  expression?: string;
+  paint?: CanvasImageSource | null;
+}
+
+/** How a pack draws its face texture. */
+export interface FaceTextureDef {
+  /** Texture size in pixels (square). */
+  size: number;
+  draw(ctx: CanvasRenderingContext2D, character: CharacterData, options: FaceDrawOptions): void;
+  /** Character fields the face depends on, to skip redraws. Default: parts and tints. */
+  slots?: SlotId[];
+  tintChannels?: TintChannelId[];
+}
 
 export interface ThreePack extends AssetPack<ThreeBinding> {
   renderer: 'three';
@@ -58,4 +101,10 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
     target: [number, number, number];
     fov?: number;
   };
+  /** Attach points for accessories, and for games to hang their own things on. */
+  anchors?: Record<string, AnchorDef>;
+  /** Face texture (decals per expression + paint). */
+  face?: FaceTextureDef;
+  /** Faceted low-poly look: flat-shaded Lambert materials instead of toon. */
+  flatShading?: boolean;
 }

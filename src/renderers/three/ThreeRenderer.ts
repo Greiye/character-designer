@@ -38,6 +38,14 @@ export class ThreeRenderer implements CharacterRenderer {
   private readonly cameraTarget: THREE.Vector3;
   private token = 0;
   private frameRequested = false;
+  private readonly anchors = new Map<string, THREE.Object3D>();
+  private faceCanvas: HTMLCanvasElement | null = null;
+  private faceTexture: THREE.CanvasTexture | null = null;
+  private faceMat: THREE.Material | null = null;
+  private faceKey = '';
+  private readonly paintCache = new Map<string, Promise<CanvasImageSource | null>>();
+  private expressionOverride: string | null = null;
+  private last: CharacterData | null = null;
 
   constructor(
     readonly registry: PartRegistry,
@@ -55,6 +63,34 @@ export class ThreeRenderer implements CharacterRenderer {
     this.scene.add(key);
     if (options.background) this.scene.background = new THREE.Color(options.background);
     this.cameraTarget = new THREE.Vector3(...cam.target);
+    for (const [name, def] of Object.entries(pack.anchors ?? {})) {
+      const anchor = new THREE.Group();
+      anchor.name = `anchor:${name}`;
+      anchor.position.set(...def.position);
+      if (def.rotation) anchor.rotation.set(...def.rotation);
+      this.root.add(anchor);
+      this.anchors.set(name, anchor);
+    }
+  }
+
+  /** An attach point from the pack (e.g. `crown`, `neck`), for games to parent their own objects to. */
+  anchor(name: string): THREE.Object3D | undefined {
+    return this.anchors.get(name);
+  }
+
+  /** The character's root object, e.g. to add it to a game scene instead of this renderer's. */
+  get object(): THREE.Object3D {
+    return this.root;
+  }
+
+  /**
+   * Show another expression without changing the character (games use this
+   * for reactions). `null` goes back to the character's own expression.
+   */
+  async setExpression(expression: string | null): Promise<void> {
+    this.expressionOverride = expression;
+    if (this.last) await this.updateFace(this.last, this.token);
+    this.requestFrame();
   }
 
   mount(container: HTMLElement): void {
@@ -94,6 +130,7 @@ export class ThreeRenderer implements CharacterRenderer {
 
   async render(character: CharacterData): Promise<void> {
     const token = ++this.token;
+    this.last = character;
     const wanted = new Map<SlotId, { part: PartId; key: string; binding: ThreeBinding }>();
     for (const slot of this.registry.slots) {
       const part = character.parts[slot.id];
@@ -104,7 +141,7 @@ export class ThreeRenderer implements CharacterRenderer {
     }
 
     // Build what changed. Builds are async for glTF, so check the token after.
-    const built = new Map<SlotId, SlotEntry>();
+    const built = new Map<SlotId, SlotEntry & { binding: ThreeBinding }>();
     for (const [slot, want] of wanted) {
       if (this.slots.get(slot)?.key === want.key) continue;
       const object = await this.build(want.binding, character);
@@ -114,22 +151,24 @@ export class ThreeRenderer implements CharacterRenderer {
         return;
       }
       object.name = `slot:${slot}`;
-      built.set(slot, { key: want.key, object });
+      built.set(slot, { key: want.key, object, binding: want.binding });
     }
 
     for (const [slot, entry] of this.slots) {
       if (!wanted.has(slot) || built.has(slot)) {
-        this.root.remove(entry.object);
+        entry.object.parent?.remove(entry.object);
         disposeObject(entry.object);
         this.slots.delete(slot);
       }
     }
     for (const [slot, entry] of built) {
-      this.root.add(entry.object);
-      this.slots.set(slot, entry);
+      const anchor = 'anchor' in entry.binding && entry.binding.anchor ? this.anchors.get(entry.binding.anchor) : undefined;
+      (anchor ?? this.root).add(entry.object);
+      this.slots.set(slot, { key: entry.key, object: entry.object });
     }
 
     this.applyTints(character);
+    await this.updateFace(character, token);
     this.requestFrame();
   }
 
@@ -147,6 +186,10 @@ export class ThreeRenderer implements CharacterRenderer {
     this.controls?.dispose();
     for (const entry of this.slots.values()) disposeObject(entry.object);
     this.slots.clear();
+    this.faceTexture?.dispose();
+    this.faceMat?.dispose();
+    this.faceTexture = null;
+    this.faceMat = null;
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer.domElement.remove();
@@ -180,13 +223,79 @@ export class ThreeRenderer implements CharacterRenderer {
   }
 
   private async build(binding: ThreeBinding, character: CharacterData): Promise<THREE.Object3D> {
+    if (binding.kind === 'face') return new THREE.Group(); // drawn into the face texture
     if (binding.kind === 'procedural') return binding.build(this.context(character));
     return this.buildGltf(binding, character);
+  }
+
+  /** The shared face material; its texture is redrawn by `updateFace`. */
+  private faceMaterial(): THREE.Material {
+    if (this.faceMat) return this.faceMat;
+    const face = this.pack.face;
+    if (face && typeof document !== 'undefined') {
+      this.faceCanvas = document.createElement('canvas');
+      this.faceCanvas.width = this.faceCanvas.height = face.size;
+      this.faceTexture = new THREE.CanvasTexture(this.faceCanvas);
+      this.faceTexture.colorSpace = THREE.SRGBColorSpace;
+      this.faceTexture.anisotropy = 4;
+    }
+    this.faceMat = new THREE.MeshBasicMaterial({
+      map: this.faceTexture,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    this.faceMat.userData.shared = true;
+    return this.faceMat;
+  }
+
+  /** Redraws the face texture when anything it shows changed. */
+  private async updateFace(character: CharacterData, token: number): Promise<void> {
+    const face = this.pack.face;
+    if (!face) return;
+    this.faceMaterial();
+    const ctx = this.faceCanvas?.getContext('2d');
+    if (!ctx || !this.faceTexture) return;
+    const expression = this.expressionOverride ?? character.face?.expression;
+    const paint = character.face?.paint ?? null;
+    const slots = face.slots ?? Object.keys(character.parts);
+    const channels = face.tintChannels ?? Object.keys(character.tints);
+    const key = JSON.stringify([
+      slots.map((s) => character.parts[s] ?? null),
+      channels.map((c) => character.tints[c] ?? null),
+      expression ?? null,
+      paint ? paint.length + paint.slice(-64) : null,
+    ]);
+    if (key === this.faceKey) return;
+    const image = paint ? await this.decodePaint(paint) : null;
+    if (token !== this.token) return;
+    this.faceKey = key;
+    ctx.clearRect(0, 0, face.size, face.size);
+    face.draw(ctx, character, { expression, paint: image });
+    this.faceTexture.needsUpdate = true;
+  }
+
+  private decodePaint(src: string): Promise<CanvasImageSource | null> {
+    let pending = this.paintCache.get(src);
+    if (!pending) {
+      const image = new Image();
+      image.src = src;
+      pending = image.decode().then(
+        () => image,
+        () => null,
+      );
+      if (this.paintCache.size > 8) this.paintCache.clear();
+      this.paintCache.set(src, pending);
+    }
+    return pending;
   }
 
   private context(character: CharacterData): BuildContext {
     return {
       character,
+      faceMaterial: () => this.faceMaterial(),
       material: (channel: TintChannelId | null, options: MaterialOptions = {}) => {
         const params = {
           color: new THREE.Color(options.color ?? '#ffffff'),
@@ -194,7 +303,11 @@ export class ThreeRenderer implements CharacterRenderer {
           opacity: options.opacity ?? 1,
           side: THREE.DoubleSide,
         };
-        const material = options.unlit ? new THREE.MeshBasicMaterial(params) : new THREE.MeshToonMaterial(params);
+        const material = options.unlit
+          ? new THREE.MeshBasicMaterial(params)
+          : this.pack.flatShading
+            ? new THREE.MeshLambertMaterial({ ...params, flatShading: true })
+            : new THREE.MeshToonMaterial(params);
         if (channel) {
           material.userData.tintChannel = channel;
           material.userData.shade = options.shade ?? 1;
@@ -245,6 +358,8 @@ function disposeObject(object: THREE.Object3D): void {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
     if (!sharedGeometry) mesh.geometry?.dispose();
-    for (const material of asArray(mesh.material)) material.dispose();
+    for (const material of asArray(mesh.material)) {
+      if (material.userData.shared !== true) material.dispose();
+    }
   });
 }

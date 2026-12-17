@@ -6,7 +6,9 @@ import {
   setTint,
   type RandomizeOptions,
 } from './character';
+import { defaultFace, isPaint, type ExpressionDef, type ExpressionId } from './face';
 import { pickTrait, rollPersonality, type PersonalityDef, type RollTableId } from './personality';
+import { defaultStats, randomStats, setStat, type StatId, type StatsDef } from './stats';
 import type { PartRegistry } from './registry';
 import { createRng, randomSeed } from './rng';
 import type { CharacterData, PartId, SlotId, TintChannelId } from './types';
@@ -16,6 +18,10 @@ export type Listener = (character: CharacterData) => void;
 export interface StoreOptions {
   /** Roll tables. With them, randomize also rolls a personality. */
   personality?: PersonalityDef;
+  /** Point-buy rules. With them, characters carry stats and randomize spends the pool. */
+  stats?: StatsDef;
+  /** Expressions the art pack draws. With them, characters carry a face. */
+  expressions?: ExpressionDef[];
 }
 
 /** Holds the character being edited and tells renderers and UI when it changes. */
@@ -23,6 +29,8 @@ export class CharacterStore {
   private current: CharacterData;
   private readonly listeners = new Set<Listener>();
   readonly personality: PersonalityDef | undefined;
+  readonly stats: StatsDef | undefined;
+  readonly expressions: ExpressionDef[] | undefined;
 
   constructor(
     readonly registry: PartRegistry,
@@ -30,7 +38,17 @@ export class CharacterStore {
     options: StoreOptions = {},
   ) {
     this.personality = options.personality;
-    this.current = initial ?? createCharacter(registry);
+    this.stats = options.stats;
+    this.expressions = options.expressions;
+    this.current = this.complete(initial ?? createCharacter(registry));
+  }
+
+  /** Adds stats and face when the store has rules for them and the character lacks them. */
+  private complete(character: CharacterData): CharacterData {
+    let next = character;
+    if (this.stats && !next.stats) next = { ...next, stats: defaultStats(this.stats) };
+    if (this.expressions && !next.face) next = { ...next, face: defaultFace(this.expressions) };
+    return next;
   }
 
   get(): CharacterData {
@@ -43,6 +61,7 @@ export class CharacterStore {
   }
 
   set(next: CharacterData): void {
+    next = this.complete(next);
     this.current = next;
     for (const listener of this.listeners) listener(next);
   }
@@ -61,7 +80,7 @@ export class CharacterStore {
 
   /** Appearance back to defaults; name and personality stay. */
   reset(): void {
-    this.set(resetCharacter(this.registry, this.current));
+    this.set(resetCharacter(this.registry, this.current, this.expressions?.[0]?.id));
   }
 
   /** Random appearance, plus a fresh personality when roll tables are set. */
@@ -69,7 +88,41 @@ export class CharacterStore {
     const rng = createRng(seed);
     const next = randomizeCharacter(this.registry, this.current, rng, options);
     if (this.personality) next.personality = rollPersonality(this.personality, rng);
+    if (this.stats) next.stats = randomStats(this.stats, rng);
+    if (this.expressions?.length) {
+      const pick = this.expressions[Math.floor(rng() * this.expressions.length)]!;
+      next.face = { ...(next.face ?? defaultFace(this.expressions)), expression: pick.id };
+    }
     this.set(next);
+  }
+
+  /** Point-buy: set one stat. Throws when out of range or over budget. */
+  setStat(stat: StatId, value: number): void {
+    if (!this.stats) throw new Error('This store has no stats');
+    const values = this.current.stats ?? defaultStats(this.stats);
+    this.set({ ...this.current, stats: setStat(this.stats, values, stat, value), updated: new Date().toISOString() });
+  }
+
+  /** All stats back to base, refunding the pool. */
+  resetStats(): void {
+    if (!this.stats) throw new Error('This store has no stats');
+    this.set({ ...this.current, stats: defaultStats(this.stats), updated: new Date().toISOString() });
+  }
+
+  setExpression(expression: ExpressionId): void {
+    if (this.expressions && !this.expressions.some((e) => e.id === expression)) {
+      throw new Error(`Unknown expression "${expression}"`);
+    }
+    const face = { ...(this.current.face ?? defaultFace(this.expressions)), expression };
+    this.set({ ...this.current, face, updated: new Date().toISOString() });
+  }
+
+  /** Set the painted face layer (PNG data URL), or clear it with null. */
+  setPaint(paint: string | null): void {
+    if (paint !== null && !isPaint(paint)) throw new Error('Face paint must be a PNG data URL under the size limit');
+    const { paint: _old, ...rest } = this.current.face ?? defaultFace(this.expressions);
+    const face = paint ? { ...rest, paint } : rest;
+    this.set({ ...this.current, face, updated: new Date().toISOString() });
   }
 
   /** Roll every table, or only the ones named, keeping the other traits. */

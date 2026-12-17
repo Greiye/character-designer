@@ -24,7 +24,7 @@ function now(): string {
 /** A fresh character with every slot and tint at the registry defaults. */
 export function createCharacter(
   registry: PartRegistry,
-  init: Partial<Pick<CharacterData, 'id' | 'name' | 'meta' | 'personality'>> = {},
+  init: Partial<Pick<CharacterData, 'id' | 'name' | 'meta' | 'personality' | 'stats' | 'face'>> = {},
 ): CharacterData {
   const stamp = now();
   return {
@@ -37,6 +37,8 @@ export function createCharacter(
     tints: defaultTints(registry),
     meta: init.meta ?? {},
     ...(init.personality ? { personality: init.personality } : {}),
+    ...(init.stats ? { stats: init.stats } : {}),
+    ...(init.face ? { face: init.face } : {}),
     created: stamp,
     updated: stamp,
   };
@@ -83,10 +85,14 @@ export function setTint(
   return { ...character, tints: { ...character.tints, [channel]: hex }, updated: now() };
 }
 
-/** Back to registry defaults. Keeps id, name, meta, personality and created. */
-export function resetCharacter(registry: PartRegistry, character: CharacterData): CharacterData {
+/**
+ * Back to registry defaults. Keeps id, name, meta, personality, stats and
+ * created. The face goes back to its default expression without paint.
+ */
+export function resetCharacter(registry: PartRegistry, character: CharacterData, defaultExpression?: string): CharacterData {
   return {
     ...character,
+    ...(character.face ? { face: { expression: defaultExpression ?? character.face.expression } } : {}),
     registry: registry.id,
     parts: defaultParts(registry),
     tints: defaultTints(registry),
