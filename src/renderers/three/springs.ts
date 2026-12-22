@@ -19,25 +19,34 @@ export interface SpringParams {
   gravity?: number;
   /** Collision radius of the tail, in the joint's local units (default 0). */
   hitRadius?: number;
+  /** Most the joint may turn away from its rest pose, in radians (default: no limit). */
+  maxAngle?: number;
 }
 
-export interface SpringJointData extends Required<SpringParams> {
+export interface SpringJointData extends Required<Omit<SpringParams, 'maxAngle'>>, Pick<SpringParams, 'maxAngle'> {
   /** Bone length along `axis`, in the joint's local units. */
   length: number;
   /** Bone direction in the joint's local space (default -Y: hanging). */
   axis?: THREE.Vector3Tuple;
 }
 
-/** A spring joint: hang the lock segment (and the next joint) under it. */
-export function springJoint(length: number, params: SpringParams = {}): THREE.Group {
-  const joint = new THREE.Group();
-  joint.userData.spring = {
+/** Fills in the defaults: what a joint keeps in `userData.spring`. */
+export function springData(length: number, params: SpringParams & { axis?: THREE.Vector3Tuple } = {}): SpringJointData {
+  return {
     length,
     stiffness: params.stiffness ?? 12,
     drag: params.drag ?? 0.25,
     gravity: params.gravity ?? 0.4,
     hitRadius: params.hitRadius ?? 0,
-  } satisfies SpringJointData;
+    ...(params.maxAngle !== undefined ? { maxAngle: params.maxAngle } : {}),
+    ...(params.axis ? { axis: params.axis } : {}),
+  };
+}
+
+/** A spring joint: hang the lock segment (and the next joint) under it. */
+export function springJoint(length: number, params: SpringParams = {}): THREE.Group {
+  const joint = new THREE.Group();
+  joint.userData.spring = springData(length, params);
   return joint;
 }
 
@@ -207,6 +216,15 @@ export class SpringBones {
           next.sub(head).setLength(length).add(head);
         }
       }
+      if (data.maxAngle !== undefined) {
+        // Past the limit, slide back along the arc toward the rest direction.
+        restDir.subVectors(restTail, head).normalize();
+        d.subVectors(next, head).normalize();
+        if (restDir.angleTo(d) > data.maxAngle) {
+          d.addScaledVector(restDir, -d.dot(restDir)).normalize();
+          next.copy(head).addScaledVector(restDir, Math.cos(data.maxAngle) * length).addScaledVector(d, Math.sin(data.maxAngle) * length);
+        }
+      }
       if (next.distanceToSquared(s.cur) > 1e-10) moving = true;
       s.prev.copy(s.cur);
       s.cur.copy(next);
@@ -250,14 +268,7 @@ export function markSpringBones(root: THREE.Object3D, match: RegExp, params: Spr
       dir.applyQuaternion(node.quaternion.clone().invert());
     }
     if (dir.lengthSq() < 1e-12) return;
-    node.userData.spring = {
-      length: dir.length(),
-      axis: dir.normalize().toArray(),
-      stiffness: params.stiffness ?? 12,
-      drag: params.drag ?? 0.25,
-      gravity: params.gravity ?? 0.4,
-      hitRadius: params.hitRadius ?? 0,
-    } satisfies SpringJointData;
+    node.userData.spring = springData(dir.length(), { ...params, axis: dir.normalize().toArray() });
     count++;
   });
   return count;
