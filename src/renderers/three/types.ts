@@ -30,6 +30,12 @@ export interface BuildContext {
    * decal. Returns a plain transparent material when the pack has no `face`.
    */
   faceMaterial(): Material;
+  /**
+   * The shared material that carries the pack's character texture
+   * (`pack.texture`: skin, outfit regions, face). Put it on meshes whose UVs
+   * match that texture. Lit and white, so the texture gives the color.
+   */
+  textureMaterial(): Material;
 }
 
 /** Placeholder or code-built geometry. */
@@ -70,13 +76,26 @@ export interface GltfBinding {
   anchor?: string;
 }
 
-export type ThreeBinding = ProceduralBinding | GltfBinding | FaceBinding;
+/** A part painted into the character texture instead of being a mesh (e.g. outfits on a UV-mapped body). */
+export interface TextureBinding {
+  kind: 'texture';
+  variantsBy?: SlotId;
+}
+
+export type ThreeBinding = ProceduralBinding | GltfBinding | FaceBinding | TextureBinding;
 
 /** A named attach point on the character (crown, ears, neck...). */
 export interface AnchorDef {
   position: [number, number, number];
   /** Euler angles in radians. */
   rotation?: [number, number, number];
+}
+
+export interface CharacterTextureDef {
+  size: number;
+  draw(ctx: CanvasRenderingContext2D, character: CharacterData, options: { face: HTMLCanvasElement | null; faceSize: number }): void;
+  /** Tint channels it uses (for coverage checks). */
+  tintChannels?: TintChannelId[];
 }
 
 export interface FaceDrawOptions {
@@ -105,6 +124,11 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   anchors?: Record<string, AnchorDef>;
   /** Face texture (decals per expression + paint). */
   face?: FaceTextureDef;
+  /**
+   * Character texture for UV-mapped bodies. Drawn after the face, which it
+   * receives so it can place the face on the head's UVs.
+   */
+  texture?: CharacterTextureDef;
   /** Faceted low-poly look: flat-shaded Lambert materials instead of toon. */
   flatShading?: boolean;
 }

@@ -8,6 +8,7 @@ import {
   placeholderRegistry,
   placeholderStats,
 } from '../content/placeholder';
+import { HUMANOID_FACE_LAYOUT } from '../content/humanoid';
 import { Layered2DRenderer, ImageCache } from '../renderers/layered2d';
 import { Designer } from '../ui';
 
@@ -21,7 +22,8 @@ const designer = new Designer(document.getElementById('app')!, {
   thumbnails,
   personality: placeholderPersonality,
   stats: placeholderStats,
-  face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: drawFace },
+  // Paint in the Humanoid's face space, so strokes land on its head where they were drawn.
+  face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: (ctx, c, o) => drawFace(ctx, c, { ...o, layout: HUMANOID_FACE_LAYOUT }) },
   // Inside a sandboxed iframe downloads are blocked; use copy and in-page views.
   download: window.self === window.top,
   renderers: [

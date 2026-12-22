@@ -206,10 +206,17 @@ Every layer is a full-canvas image, already in position. The renderer never move
 
 ## 3D
 
-The 3D view is the default. The placeholder pack is low-poly (about 1.1–1.3k triangles for a dressed character, plus a ~550-triangle smooth patch that carries the face texture) and flat-shaded (`flatShading: true` on the pack). The 3D path reuses everything except the asset pack:
+The 3D view is the default. It is built on the **Humanoid base mesh** (`assets-src/humanoid`: `Humanoid.blend`/`.fbx`, 402 triangles, 1.8 m, T-pose, no rig) using its **NonOverlapping** UV layout. The Overlapping layout is shipped as well (`humanoidPack('overlapping')`).
+
+- `scripts/humanoid-to-ts.mjs` converts the FBX into `src/content/humanoid/mesh.data.ts` (positions, both UV sets, and a body region per triangle read from the colored islands of `NonOverlapping.png`: head, torso, arms, hands, legs, feet, soles). Rerun it after editing the model.
+- One character texture (2048 px) is painted per character: skin everywhere, then the outfit's regions in their tints (`HUMANOID_OUTFITS`: shirt, sleeves, pants, shoes), then the face square (decals for the expression + face paint) warped onto the head's front triangles. The decal layout (`HUMANOID_FACE_LAYOUT`) sits on the eye and mouth marks of the supplied textures.
+- Body types widen or slim the torso and legs; the head stays as modeled.
+- Hair and accessories are modeled in a roomy design-head space and fitted onto the Humanoid head and neck; their attach points (`crown`, `eyes`, `head`, `earL`, `earR`, `neck`) are exported fitted.
+
+The 3D path reuses everything except the asset pack:
 
 - **Same registry and part ids.** A `ThreePack` maps each part id to a binding. Saved characters load unchanged.
-- **Placeholder now:** `src/content/placeholder/three.ts` builds every part from low-poly primitives, so the 3D view works end to end with the 2D ids. Face parts use `{ kind: 'face' }`: they are drawn into the face texture (`pack.face`) shown on a patch in front of the head, not built as meshes.
+- **Bindings:** hair and accessories are procedural meshes; face parts use `{ kind: 'face' }` (drawn into the face square, `pack.face`) and outfits `{ kind: 'texture' }` (painted into the character texture, `pack.texture`, which meshes get through `ctx.textureMaterial()`).
 - **Real models later:** use `{ kind: 'gltf', url, node, materials }`. One GLB can hold every hairstyle as named nodes (`node: 'Hair_Long'`). `materials` maps glTF material names to tint channels (`{ Hair: 'hair', Tie: 'accent' }`); give those materials white or grayscale base colors/textures in Blender so the tint multiplies cleanly, the same rule as the 2D art.
 - **Body types:** either one outfit mesh per body type (`variantsBy: 'body'` + `variants`) or one mesh with shape keys/morph targets (not wired up yet).
 - **Posing/animation:** for a rigged character, skin every part mesh to the same armature in Blender so swapped parts follow one skeleton. The renderer currently places parts statically; binding them to a shared skeleton is the next step once a rigged base exists.
@@ -225,10 +232,12 @@ src/
   renderers/layered2d/  2D canvas renderer + pure layer planner
   renderers/three/      Three.js renderer + pack types
   ui/                   Designer panel + CSS
-  content/placeholder/  placeholder registry, SVG art, low-poly 3D parts, face decals, stats, personality tables
+  content/humanoid/     Humanoid base mesh data, body regions, character texture painter
+  content/placeholder/  placeholder registry, SVG art, 3D pack on the Humanoid, face decals, stats, personality tables
   demo/                 demo app wiring
 tests/                  Vitest (core, packs, UI in jsdom)
 schema/                 JSON Schema for the character format
 art-templates/          base bodies + alignment guides for drawing parts
+assets-src/humanoid/    Humanoid base mesh sources (.blend, .fbx, UV layout textures)
 scripts/check-art.mjs   art-spec checker
 ```

@@ -27,14 +27,29 @@ export const PLACEHOLDER_EXPRESSIONS: ExpressionDef[] = [
   { id: 'sleepy', label: 'Sleepy' },
 ];
 
-/** Feature positions in a 256-unit face canvas; the 3D head uses the same numbers. */
-export const FACE_LAYOUT = {
+/** Where the features sit in face space. Each head shape (3D pack) can bring its own. */
+export interface FaceLayout {
+  /** Face square size in units (positions below are in these units). */
+  units: number;
+  /** Eye distance from the center line. */
+  eyeX: number;
+  eyeY: number;
+  browY: number;
+  mouthY: number;
+  /** Size of eyes, brows and mouths relative to the default layout (default 1). */
+  featureScale?: number;
+  /** Head silhouette for `background` (default: a circle filling the square). */
+  head?: { cx: number; cy: number; rx: number; ry: number };
+}
+
+/** Default feature positions in a 256-unit face canvas. */
+export const FACE_LAYOUT: FaceLayout = {
   units: 256,
   eyeX: 43,
   eyeY: 130,
   browY: 98,
   mouthY: 172,
-} as const;
+};
 
 const INK = '#1a1416';
 const MOUTH_INSIDE = '#6e2236';
@@ -125,12 +140,17 @@ export interface DrawFaceOptions {
   background?: boolean;
   /** Which features to draw (default all). */
   features?: ('eyes' | 'brows' | 'mouth')[];
+  /** Feature positions (default `FACE_LAYOUT`). */
+  layout?: FaceLayout;
 }
 
 /** Draws the face decals for `character` over the whole of `ctx`'s canvas. */
 export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData, options: DrawFaceOptions = {}): void {
   const size = Math.min(ctx.canvas.width, ctx.canvas.height);
-  const u = size / FACE_LAYOUT.units;
+  const layout = options.layout ?? FACE_LAYOUT;
+  const u = size / layout.units;
+  /** Size unit for features; `u` places them. */
+  const f = u * (layout.featureScale ?? 1);
   const c = size / 2;
   const tints = character.tints;
   const expression = EXPRESSIONS[options.expression ?? character.face?.expression ?? 'neutral'] ?? EXPRESSIONS.neutral!;
@@ -144,7 +164,9 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
     ctx.strokeStyle = INK;
     ctx.lineWidth = 4 * u;
     ctx.beginPath();
-    ctx.arc(c, c, c - 3 * u, 0, Math.PI * 2);
+    const head = layout.head;
+    if (head) ctx.ellipse(head.cx * u, head.cy * u, head.rx * u, head.ry * u, 0, 0, Math.PI * 2);
+    else ctx.arc(c, c, c - 3 * u, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
@@ -156,13 +178,13 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
   const browColor = mix(tints.hair ?? '#3b2a2a', INK, 0.5);
 
   ([-1, 1] as const).forEach((side, i) => {
-    const ex = c + side * FACE_LAYOUT.eyeX * u;
-    const ey = FACE_LAYOUT.eyeY * u;
-    if (features.has('eyes')) drawEye(ctx, expression.eyes[i]!, ex, ey, side, eyeStyle, eyeColor, u);
-    if (features.has('brows')) drawBrow(ctx, expression.brows[i]!, ex, side, browStyle, browColor, u);
+    const ex = c + side * layout.eyeX * u;
+    const ey = layout.eyeY * u;
+    if (features.has('eyes')) drawEye(ctx, expression.eyes[i]!, ex, ey, side, eyeStyle, eyeColor, f);
+    if (features.has('brows')) drawBrow(ctx, expression.brows[i]!, ex, layout.browY * u, side, browStyle, browColor, f);
   });
   if (features.has('mouth')) {
-    drawMouth(ctx, expression.mouth ?? mouthStyle.rest, c, FACE_LAYOUT.mouthY * u, 30 * u * mouthStyle.width, u);
+    drawMouth(ctx, expression.mouth ?? mouthStyle.rest, c, layout.mouthY * u, 30 * f * mouthStyle.width, f);
   }
   if (options.paint) ctx.drawImage(options.paint, 0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.restore();
@@ -244,13 +266,14 @@ function drawBrow(
   ctx: CanvasRenderingContext2D,
   pose: BrowPose,
   ex: number,
+  restY: number,
   side: -1 | 1,
   style: BrowStyle,
   color: string,
   u: number,
 ): void {
   const angle = pose.angle + style.angle;
-  const y = (FACE_LAYOUT.browY - pose.lift) * u;
+  const y = restY - pose.lift * u;
   const inner = { x: ex - side * 17 * u, y: y + angle * 22 * u };
   const outer = { x: ex + side * 19 * u, y: y - angle * 14 * u };
   const arch = (pose.arch + style.arch) * u;

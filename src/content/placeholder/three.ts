@@ -1,23 +1,34 @@
 /**
- * Placeholder 3D pack: a low-poly, flat-shaded figure built in code, keyed by
- * the same part ids as the 2D pack. Real art can replace any entry with a
- * `{ kind: 'gltf', ... }` binding.
+ * 3D pack on the Humanoid base mesh (`../humanoid`): one low-poly, UV-mapped,
+ * flat-shaded body keyed by the same part ids as the 2D pack.
  *
- * - Eyes, brows and mouth are face decals: drawn into one face texture per
- *   expression (see `./face`) and shown on a patch in front of the head.
- * - Accessories hang off attach points (`anchors`): one slot per area.
+ * - The body is the Humanoid mesh; body types widen or slim its torso.
+ * - Outfits are painted into the character texture by body region (shirt,
+ *   sleeves, pants, shoes), not built as meshes.
+ * - Eyes, brows and mouth are face decals: drawn per expression into a face
+ *   square, which is warped onto the head's UVs.
+ * - Hair and accessories are built in a roomy "design head" space below and
+ *   fitted onto the Humanoid head; accessories hang off attach points.
  */
 import * as THREE from 'three';
 import type { BuildContext, ProceduralBinding, ThreeBinding, ThreePack } from '../../renderers/three/types';
-import { drawFace, FACE_LAYOUT } from './face';
+import { drawFace } from './face';
+import {
+  HUMANOID_FACE_LAYOUT,
+  HUMANOID_TEXTURE_CHANNELS,
+  drawHumanoidTexture,
+  humanoidData,
+  type UvLayout,
+} from '../humanoid';
 
+// Design space: hair and accessories are modeled around this big head, then fitted (see FIT).
 const HEAD_Y = 1.72;
 const HEAD_R = 0.36;
 const HEAD_SCALE = new THREE.Vector3(1, 1.08, 0.95);
 const NECK_Y = 1.18;
 const CROWN_Y = HEAD_Y + HEAD_R * HEAD_SCALE.y * 0.62;
 /** Ears sit just inside the head's silhouette. */
-const EAR_X = HEAD_R * 0.97;
+const EAR_X = HEAD_R * 0.86;
 const EAR_Y = HEAD_Y - 0.02;
 
 /** Low-poly segment counts. */
@@ -80,8 +91,47 @@ function group(...children: THREE.Object3D[]): THREE.Group {
   return g;
 }
 
+// ---------------------------------------------------------------- fitting design space onto the Humanoid
+
+/** Humanoid head as an ellipsoid (meters): center and radii, measured from the mesh. */
+const HUMANOID_HEAD = { center: new THREE.Vector3(0, 1.69, 0.027), radii: new THREE.Vector3(0.09, 0.12, 0.108) };
+/** Humanoid neck base. */
+const HUMANOID_NECK = new THREE.Vector3(0, 1.52, 0.01);
+
+interface Fit {
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  scale: THREE.Vector3;
+}
+const FIT_HEAD: Fit = {
+  from: new THREE.Vector3(0, HEAD_Y, 0),
+  to: HUMANOID_HEAD.center,
+  scale: HUMANOID_HEAD.radii.clone().divide(new THREE.Vector3(HEAD_R, HEAD_R, HEAD_R).multiply(HEAD_SCALE)),
+};
+const FIT_NECK: Fit = { from: new THREE.Vector3(0, NECK_Y, 0), to: HUMANOID_NECK, scale: new THREE.Vector3(0.48, 0.46, 0.5) };
+
+/** A design-space point in Humanoid space. */
+const fitPoint = (fit: Fit, p: THREE.Vector3Tuple): THREE.Vector3Tuple =>
+  new THREE.Vector3(...p).sub(fit.from).multiply(fit.scale).add(fit.to).toArray();
+
+/** Wraps a design-space build so it lands on the Humanoid. With an anchor, the build is relative to it. */
+function fitted(binding: ThreeBinding, fit: Fit, anchorFrom?: THREE.Vector3Tuple): ThreeBinding {
+  if (binding.kind !== 'procedural') return binding;
+  return {
+    ...binding,
+    build: (ctx) => {
+      const g = new THREE.Group();
+      g.scale.copy(fit.scale);
+      if (!anchorFrom) g.position.copy(fit.to).sub(fit.from.clone().multiply(fit.scale));
+      g.add(binding.build(ctx));
+      return g;
+    },
+  };
+}
+
 // ---------------------------------------------------------------- anchors
 
+/** Attach points in design space; the pack exports them fitted onto the Humanoid. */
 const ANCHORS = {
   head: [0, HEAD_Y, 0],
   crown: [0, CROWN_Y, 0],
@@ -89,60 +139,55 @@ const ANCHORS = {
   earL: [EAR_X, EAR_Y, 0],
   earR: [-EAR_X, EAR_Y, 0],
   neck: [0, NECK_Y, 0],
-  back: [0, 0.75, -0.3],
 } satisfies Record<string, THREE.Vector3Tuple>;
 
-// ---------------------------------------------------------------- face
-
-/**
- * A smooth patch just outside the faceted head, UV-mapped flat (front view)
- * so the face texture's square covers the head's silhouette.
- */
-function facePatch(ctx: BuildContext): THREE.Mesh {
-  const r = HEAD_R * 1.006;
-  const geometry = new THREE.SphereGeometry(r, 20, 14, Math.PI / 2 - 1.2, 2.4, 0.35, 2.25);
-  const pos = geometry.getAttribute('position');
-  const uv = geometry.getAttribute('uv');
-  for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, 0.5 + pos.getX(i) / (2 * HEAD_R), 0.5 + pos.getY(i) / (2 * HEAD_R));
-  }
-  uv.needsUpdate = true;
-  const patch = mesh(geometry, ctx.faceMaterial());
-  patch.name = 'face';
-  patch.position.y = HEAD_Y;
-  patch.scale.copy(HEAD_SCALE);
-  patch.renderOrder = 1;
-  return patch;
-}
+const ANCHOR_FIT: Record<keyof typeof ANCHORS, Fit> = {
+  head: FIT_HEAD,
+  crown: FIT_HEAD,
+  eyes: FIT_HEAD,
+  earL: FIT_HEAD,
+  earR: FIT_HEAD,
+  neck: FIT_NECK,
+};
 
 // ---------------------------------------------------------------- body
 
-function buildBody(radius: number) {
+/** Torso/leg width and depth per body type. Arms move out with the shoulders. */
+const BODY_SHAPE: Record<string, { width: number; depth: number }> = {
+  'body.slim': { width: 0.88, depth: 0.9 },
+  'body.average': { width: 1, depth: 1 },
+  'body.broad': { width: 1.16, depth: 1.12 },
+};
+const SHOULDER_CM = 18;
+
+/** The Humanoid mesh in meters with one UV set, reshaped for a body type. */
+export function humanoidGeometry(layout: UvLayout, body = 'body.average'): THREE.BufferGeometry {
+  const { positions, uv } = humanoidData();
+  const shape = BODY_SHAPE[body] ?? BODY_SHAPE['body.average']!;
+  const out = new Float32Array(positions.length);
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i]!;
+    const y = positions[i + 1]!;
+    const z = positions[i + 2]!;
+    const neckUp = y > 150; // leave the head alone
+    const ax = Math.abs(x);
+    const nx = neckUp ? x : ax <= SHOULDER_CM ? x * shape.width : x + Math.sign(x) * SHOULDER_CM * (shape.width - 1);
+    out[i] = nx / 100;
+    out[i + 1] = y / 100;
+    out[i + 2] = (neckUp || ax > SHOULDER_CM ? z : z * shape.depth) / 100;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(out, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv[layout].slice(), 2));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function buildBody(id: string, layout: UvLayout) {
   return procedural((ctx) => {
-    const skin = ctx.material('skin');
-    const torso = mesh(new THREE.CapsuleGeometry(radius, 0.5, SEG.cap, SEG.limb), skin);
-    torso.position.y = 0.55;
-    torso.scale.z = 0.72;
-    const neck = mesh(new THREE.CylinderGeometry(0.085, 0.1, 0.4, 6), skin);
-    neck.position.y = NECK_Y + 0.1;
-    const head = mesh(new THREE.SphereGeometry(HEAD_R, SEG.head, SEG.headRings), skin);
-    head.position.y = HEAD_Y;
-    head.scale.copy(HEAD_SCALE);
-    const ears = pair((side) => {
-      const ear = mesh(new THREE.SphereGeometry(0.06, 5, 4), skin);
-      ear.position.set(side * HEAD_R * 0.98, EAR_Y, 0);
-      ear.scale.set(0.45, 0.9, 0.6);
-      return ear;
-    });
-    const arms = pair((side) => {
-      const arm = mesh(new THREE.CapsuleGeometry(0.09, 0.55, SEG.cap, 6), skin);
-      arm.position.set(side * (radius + 0.12), 0.48, 0);
-      arm.rotation.z = side * 0.12;
-      return arm;
-    });
-    const nose = mesh(new THREE.ConeGeometry(0.024, 0.06, 4), ctx.material('skin', { shade: 0.85 }));
-    decal(nose, 0, -0.045, 0.012).rotateX(Math.PI / 2);
-    return group(torso, neck, head, ears, arms, nose, facePatch(ctx));
+    const body = mesh(humanoidGeometry(layout, id), ctx.textureMaterial());
+    body.name = 'humanoid';
+    return body;
   });
 }
 
@@ -214,81 +259,6 @@ const HAIR: Record<string, ThreeBinding> = {
   ),
 };
 
-// ---------------------------------------------------------------- outfits
-
-function torsoShell(ctx: BuildContext, channel: string, grow: number, shade?: number): THREE.Mesh {
-  const r = bodyRadius(ctx) + grow;
-  const shell = mesh(new THREE.CapsuleGeometry(r, 0.5, SEG.cap, SEG.limb), ctx.material(channel, { shade }));
-  shell.position.y = 0.55;
-  shell.scale.z = 0.72 + grow;
-  return shell;
-}
-
-function sleeves(ctx: BuildContext, channel: string): THREE.Group {
-  const r = bodyRadius(ctx);
-  return pair((side) => {
-    const sleeve = mesh(new THREE.CapsuleGeometry(0.11, 0.22, SEG.cap, 6), ctx.material(channel));
-    sleeve.position.set(side * (r + 0.13), 0.72, 0);
-    sleeve.rotation.z = side * 0.12;
-    return sleeve;
-  });
-}
-
-function band(ctx: BuildContext, channel: string, y: number, grow: number, height: number): THREE.Mesh {
-  const r = bodyRadius(ctx) + grow;
-  const ring = mesh(new THREE.CylinderGeometry(r, r, height, SEG.limb, 1, true), ctx.material(channel));
-  ring.position.y = y;
-  ring.scale.z = 0.72 + grow;
-  return ring;
-}
-
-const OUTFITS: Record<string, ThreeBinding> = {
-  'outfit.tee': procedural((ctx) => {
-    const collar = mesh(new THREE.TorusGeometry(0.12, 0.022, SEG.tube, SEG.ring), ctx.material('outfitSecondary'));
-    collar.position.y = NECK_Y - 0.02;
-    collar.rotation.x = Math.PI / 2;
-    return group(torsoShell(ctx, 'outfitPrimary', 0.02), sleeves(ctx, 'outfitPrimary'), collar);
-  }, 'body'),
-  'outfit.jacket': procedural((ctx) => {
-    const r = bodyRadius(ctx) + 0.05;
-    const jacket = mesh(
-      new THREE.CylinderGeometry(r * 0.92, r * 1.04, 1.0, 9, 1, true, Math.PI * 0.1, Math.PI * 1.8),
-      ctx.material('outfitPrimary'),
-    );
-    jacket.position.y = 0.6;
-    jacket.scale.z = 0.78;
-    return group(torsoShell(ctx, 'outfitSecondary', 0.015), jacket, sleeves(ctx, 'outfitPrimary'));
-  }, 'body'),
-  'outfit.robe': procedural((ctx) => {
-    const r = bodyRadius(ctx);
-    const collars = pair((side) => {
-      const strip = mesh(new THREE.BoxGeometry(0.06, 0.5, 0.02), ctx.material('outfitSecondary'));
-      strip.position.set(side * 0.06, 0.92, r * 0.72 + 0.05);
-      strip.rotation.z = side * 0.5;
-      return strip;
-    });
-    return group(
-      torsoShell(ctx, 'outfitPrimary', 0.035),
-      sleeves(ctx, 'outfitPrimary'),
-      collars,
-      band(ctx, 'outfitSecondary', 0.45, 0.05, 0.14),
-    );
-  }, 'body'),
-  'outfit.armor': procedural((ctx) => {
-    const r = bodyRadius(ctx);
-    const plate = mesh(new THREE.SphereGeometry(r + 0.06, 8, 5, -Math.PI / 2, Math.PI, 0, Math.PI), ctx.material('outfitPrimary'));
-    plate.position.y = 0.72;
-    plate.scale.set(1, 1.25, 0.78);
-    const pauldrons = pair((side) => {
-      const pad = mesh(new THREE.SphereGeometry(0.16, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2), ctx.material('outfitSecondary'));
-      pad.position.set(side * (r + 0.1), 0.98, 0);
-      pad.rotation.z = side * -0.4;
-      return pad;
-    });
-    return group(torsoShell(ctx, 'outfitPrimary', 0.02, 0.7), plate, pauldrons, band(ctx, 'outfitSecondary', 0.3, 0.07, 0.1));
-  }, 'body'),
-};
-
 // ---------------------------------------------------------------- accessories (one per attach point)
 
 /** Dome over the top of the head, in crown-anchor space. */
@@ -352,7 +322,7 @@ function eyeFrame(ctx: BuildContext, lens: THREE.Material | null, frameColor: st
       const glass = mesh(new THREE.CircleGeometry(0.066, 10), lens);
       g.add(glass);
     }
-    return decal(g, side * 0.12, -0.005, 0.03);
+    return decal(g, side * 0.117, 0.017, 0.03);
   });
   const bridge = mesh(new THREE.BoxGeometry(0.08, 0.008, 0.008), frame);
   const arms = pair((side) => {
@@ -360,7 +330,7 @@ function eyeFrame(ctx: BuildContext, lens: THREE.Material | null, frameColor: st
     arm.position.set(side * HEAD_R * 0.98, HEAD_Y + 0.0, 0.08);
     return arm;
   });
-  const g = group(sides, decal(bridge, 0, 0.01, 0.035), arms);
+  const g = group(sides, decal(bridge, 0, 0.03, 0.035), arms);
   for (const child of g.children) at(ANCHORS.eyes, child);
   return g;
 }
@@ -432,29 +402,50 @@ const FACE_PARTS = [
   'brows.soft', 'brows.straight', 'brows.stern', 'brows.worried',
   'mouth.smile', 'mouth.neutral', 'mouth.open', 'mouth.smirk',
 ];
+const OUTFIT_PARTS = ['outfit.tee', 'outfit.jacket', 'outfit.robe', 'outfit.armor'];
 
-function buildParts(): Record<string, ThreeBinding> {
+const ANCHORED: Record<string, ThreeBinding>[] = [HATS, GLASSES, EARRINGS, NECKWEAR];
+
+function buildParts(layout: UvLayout): Record<string, ThreeBinding> {
   const parts: Record<string, ThreeBinding> = {};
-  for (const [id, r] of Object.entries(BODY_R)) parts[id] = buildBody(r);
+  for (const id of Object.keys(BODY_SHAPE)) parts[id] = buildBody(id, layout);
   for (const id of FACE_PARTS) parts[id] = { kind: 'face' };
-  Object.assign(parts, HAIR, OUTFITS, HATS, GLASSES, EARRINGS, NECKWEAR);
+  for (const id of OUTFIT_PARTS) parts[id] = { kind: 'texture' };
+  for (const [id, binding] of Object.entries(HAIR)) parts[id] = fitted(binding, FIT_HEAD);
+  for (const set of ANCHORED) {
+    for (const [id, binding] of Object.entries(set)) {
+      const anchor = (binding.kind === 'procedural' && binding.anchor) as keyof typeof ANCHORS;
+      parts[id] = fitted(binding, ANCHOR_FIT[anchor], ANCHORS[anchor]);
+    }
+  }
   return parts;
 }
 
-export const placeholderPackThree: ThreePack = {
-  registry: 'placeholder',
-  renderer: 'three',
-  camera: { position: [0, 1.5, 4.3], target: [0, 1.38, 0], fov: 30 },
-  flatShading: true,
-  anchors: Object.fromEntries(Object.entries(ANCHORS).map(([k, position]) => [k, { position }])),
-  face: {
-    size: 512,
-    draw: (ctx, character, options) => drawFace(ctx, character, options),
-    slots: ['eyes', 'brows', 'mouth'],
-    tintChannels: ['eyes', 'hair', 'skin'],
-  },
-  parts: buildParts(),
-};
+const FACE_SIZE = 512;
 
-/** Face texture square in head space, for games that build their own head mesh. */
-export const PLACEHOLDER_FACE_SPACE = { center: [0, HEAD_Y, 0], halfSize: HEAD_R, units: FACE_LAYOUT.units } as const;
+/** The pack for one UV layout of the Humanoid. */
+export function humanoidPack(layout: UvLayout = 'nonOverlapping'): ThreePack {
+  return {
+    registry: 'placeholder',
+    renderer: 'three',
+    camera: { position: [0, 1.15, 4.6], target: [0, 1.0, 0], fov: 30 },
+    flatShading: true,
+    anchors: Object.fromEntries(
+      Object.entries(ANCHORS).map(([k, p]) => [k, { position: fitPoint(ANCHOR_FIT[k as keyof typeof ANCHORS], p) }]),
+    ),
+    face: {
+      size: FACE_SIZE,
+      draw: (ctx, character, options) => drawFace(ctx, character, { ...options, layout: HUMANOID_FACE_LAYOUT }),
+      slots: ['eyes', 'brows', 'mouth'],
+      tintChannels: ['eyes', 'hair', 'skin'],
+    },
+    texture: {
+      size: 2048,
+      draw: (ctx, character, { face, faceSize }) => drawHumanoidTexture(ctx, character, { layout, face, faceSize }),
+      tintChannels: HUMANOID_TEXTURE_CHANNELS,
+    },
+    parts: buildParts(layout),
+  };
+}
+
+export const placeholderPackThree: ThreePack = humanoidPack('nonOverlapping');

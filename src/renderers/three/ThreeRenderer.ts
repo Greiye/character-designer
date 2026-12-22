@@ -42,6 +42,9 @@ export class ThreeRenderer implements CharacterRenderer {
   private faceCanvas: HTMLCanvasElement | null = null;
   private faceTexture: THREE.CanvasTexture | null = null;
   private faceMat: THREE.Material | null = null;
+  private bodyCanvas: HTMLCanvasElement | null = null;
+  private bodyTexture: THREE.CanvasTexture | null = null;
+  private bodyMat: THREE.Material | null = null;
   private faceKey = '';
   private readonly paintCache = new Map<string, Promise<CanvasImageSource | null>>();
   private expressionOverride: string | null = null;
@@ -190,6 +193,10 @@ export class ThreeRenderer implements CharacterRenderer {
     this.faceMat?.dispose();
     this.faceTexture = null;
     this.faceMat = null;
+    this.bodyTexture?.dispose();
+    this.bodyMat?.dispose();
+    this.bodyTexture = null;
+    this.bodyMat = null;
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer.domElement.remove();
@@ -223,7 +230,7 @@ export class ThreeRenderer implements CharacterRenderer {
   }
 
   private async build(binding: ThreeBinding, character: CharacterData): Promise<THREE.Object3D> {
-    if (binding.kind === 'face') return new THREE.Group(); // drawn into the face texture
+    if (binding.kind === 'face' || binding.kind === 'texture') return new THREE.Group(); // drawn into a texture
     if (binding.kind === 'procedural') return binding.build(this.context(character));
     return this.buildGltf(binding, character);
   }
@@ -251,17 +258,37 @@ export class ThreeRenderer implements CharacterRenderer {
     return this.faceMat;
   }
 
+  /** The shared character-texture material (pack.texture). */
+  private textureMaterial(): THREE.Material {
+    if (this.bodyMat) return this.bodyMat;
+    const def = this.pack.texture;
+    if (def && typeof document !== 'undefined') {
+      this.bodyCanvas = document.createElement('canvas');
+      this.bodyCanvas.width = this.bodyCanvas.height = def.size;
+      this.bodyTexture = new THREE.CanvasTexture(this.bodyCanvas);
+      this.bodyTexture.colorSpace = THREE.SRGBColorSpace;
+      this.bodyTexture.anisotropy = 4;
+    }
+    this.bodyMat = this.pack.flatShading
+      ? new THREE.MeshLambertMaterial({ map: this.bodyTexture, flatShading: true })
+      : new THREE.MeshToonMaterial({ map: this.bodyTexture });
+    this.bodyMat.userData.shared = true;
+    return this.bodyMat;
+  }
+
   /** Redraws the face texture when anything it shows changed. */
   private async updateFace(character: CharacterData, token: number): Promise<void> {
     const face = this.pack.face;
     if (!face) return;
     this.faceMaterial();
+    if (this.pack.texture) this.textureMaterial();
     const ctx = this.faceCanvas?.getContext('2d');
     if (!ctx || !this.faceTexture) return;
     const expression = this.expressionOverride ?? character.face?.expression;
     const paint = character.face?.paint ?? null;
-    const slots = face.slots ?? Object.keys(character.parts);
-    const channels = face.tintChannels ?? Object.keys(character.tints);
+    // The character texture depends on everything; the face alone on its own slots.
+    const slots = this.pack.texture ? Object.keys(character.parts) : (face.slots ?? Object.keys(character.parts));
+    const channels = this.pack.texture ? Object.keys(character.tints) : (face.tintChannels ?? Object.keys(character.tints));
     const key = JSON.stringify([
       slots.map((s) => character.parts[s] ?? null),
       channels.map((c) => character.tints[c] ?? null),
@@ -275,6 +302,11 @@ export class ThreeRenderer implements CharacterRenderer {
     ctx.clearRect(0, 0, face.size, face.size);
     face.draw(ctx, character, { expression, paint: image });
     this.faceTexture.needsUpdate = true;
+    const body = this.bodyCanvas?.getContext('2d');
+    if (this.pack.texture && body && this.bodyTexture) {
+      this.pack.texture.draw(body, character, { face: this.faceCanvas, faceSize: face.size });
+      this.bodyTexture.needsUpdate = true;
+    }
   }
 
   private decodePaint(src: string): Promise<CanvasImageSource | null> {
@@ -296,6 +328,7 @@ export class ThreeRenderer implements CharacterRenderer {
     return {
       character,
       faceMaterial: () => this.faceMaterial(),
+      textureMaterial: () => this.textureMaterial(),
       material: (channel: TintChannelId | null, options: MaterialOptions = {}) => {
         const params = {
           color: new THREE.Color(options.color ?? '#ffffff'),

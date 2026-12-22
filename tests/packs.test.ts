@@ -66,6 +66,7 @@ describe('placeholder content', () => {
       const ctx: BuildContext = {
         character,
         faceMaterial: () => new THREE.MeshBasicMaterial(),
+        textureMaterial: () => new THREE.MeshBasicMaterial(),
         material: (channel, options = {}) => {
           const material = new THREE.MeshBasicMaterial({ color: options.color ?? '#ffffff' });
           if (channel) material.userData.tintChannel = channel;
@@ -74,7 +75,8 @@ describe('placeholder content', () => {
       };
       for (const [id, binding] of Object.entries(placeholderPackThree.parts)) {
         const slot = registry.part(id)!.slot;
-        expect(binding.kind, id).toBe(['eyes', 'brows', 'mouth'].includes(slot) ? 'face' : 'procedural');
+        const expected = ['eyes', 'brows', 'mouth'].includes(slot) ? 'face' : slot === 'outfit' ? 'texture' : 'procedural';
+        expect(binding.kind, id).toBe(expected);
         if (binding.kind !== 'procedural') continue;
         if (binding.anchor) expect(placeholderPackThree.anchors?.[binding.anchor], id).toBeDefined();
         const object = binding.build(ctx);
@@ -93,6 +95,7 @@ describe('placeholder content', () => {
     const ctx: BuildContext = {
       character,
       faceMaterial: () => new THREE.MeshBasicMaterial(),
+        textureMaterial: () => new THREE.MeshBasicMaterial(),
       material: (channel) => {
         if (channel) channels.add(channel);
         return new THREE.MeshBasicMaterial();
@@ -102,6 +105,7 @@ describe('placeholder content', () => {
       if (binding.kind === 'procedural') binding.build(ctx);
     }
     for (const channel of placeholderPackThree.face?.tintChannels ?? []) channels.add(channel);
+    for (const channel of placeholderPackThree.texture?.tintChannels ?? []) channels.add(channel);
     for (const channel of channels) expect(registry.channel(channel), channel).toBeDefined();
     expect([...channels].sort()).toEqual(registry.tintChannels.map((t) => t.id).sort());
   });
@@ -111,6 +115,7 @@ describe('placeholder content', () => {
     const ctx: BuildContext = {
       character,
       faceMaterial: () => new THREE.MeshBasicMaterial(),
+        textureMaterial: () => new THREE.MeshBasicMaterial(),
       material: () => new THREE.MeshBasicMaterial(),
     };
     let total = 0;
