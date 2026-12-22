@@ -13,6 +13,14 @@
  * head center and its edges are the head's silhouette (see `FACE_LAYOUT`).
  */
 import type { CharacterData, ExpressionDef, PartId } from '../../core';
+import { drawAnimeFace } from './face-anime';
+import { drawRealisticFace } from './face-realistic';
+
+/**
+ * `cartoon`: thick outlines, pill eyes. `anime`: large glossy eyes, bold lashes, small nose and mouth, soft shading.
+ * `realistic`: shaded eyes, hair-stroke brows, nose, lips.
+ */
+export type FaceStyle = 'cartoon' | 'anime' | 'realistic';
 
 export const PLACEHOLDER_EXPRESSIONS: ExpressionDef[] = [
   { id: 'neutral', label: 'Neutral' },
@@ -27,14 +35,31 @@ export const PLACEHOLDER_EXPRESSIONS: ExpressionDef[] = [
   { id: 'sleepy', label: 'Sleepy' },
 ];
 
-/** Feature positions in a 256-unit face canvas; the 3D head uses the same numbers. */
-export const FACE_LAYOUT = {
+/** Where the features sit in face space. Each head shape (3D pack) can bring its own. */
+export interface FaceLayout {
+  /** Face square size in units (positions below are in these units). */
+  units: number;
+  /** Eye distance from the center line. */
+  eyeX: number;
+  eyeY: number;
+  browY: number;
+  mouthY: number;
+  /** Size of eyes, brows and mouths relative to the default layout (default 1). */
+  featureScale?: number;
+  /** Head silhouette for `background` (default: a circle filling the square). */
+  head?: { cx: number; cy: number; rx: number; ry: number };
+  /** Decal style for this head (default 'cartoon'). */
+  style?: FaceStyle;
+}
+
+/** Default feature positions in a 256-unit face canvas. */
+export const FACE_LAYOUT: FaceLayout = {
   units: 256,
   eyeX: 43,
   eyeY: 130,
   browY: 98,
   mouthY: 172,
-} as const;
+};
 
 const INK = '#1a1416';
 const MOUTH_INSIDE = '#6e2236';
@@ -42,10 +67,10 @@ const MOUTH_SHADE = '#561a2b';
 const TONGUE = '#c45a76';
 const TEETH = '#f4fbff';
 
-type EyeKind = 'open' | 'wide' | 'half' | 'closedUp' | 'closedDown' | 'wink';
-type MouthKind = 'line' | 'smile' | 'frown' | 'smirk' | 'o' | 'open' | 'laugh' | 'grin' | 'grit' | 'shout';
+export type EyeKind = 'open' | 'wide' | 'half' | 'closedUp' | 'closedDown' | 'wink';
+export type MouthKind = 'line' | 'smile' | 'frown' | 'smirk' | 'o' | 'open' | 'laugh' | 'grin' | 'grit' | 'shout';
 
-interface BrowPose {
+export interface BrowPose {
   /** Positive lowers the inner end (angry), negative raises it (worried). */
   angle: number;
   /** Units up from the rest line. */
@@ -79,7 +104,7 @@ const EXPRESSIONS: Record<string, ExpressionDecals> = {
 };
 
 // Shapes from the character's face parts.
-interface EyeStyle {
+export interface EyeStyle {
   rx: number;
   ry: number;
   tilt: number;
@@ -93,7 +118,7 @@ const EYE_STYLES: Record<PartId, EyeStyle> = {
   'eyes.narrow': { rx: 7, ry: 8, tilt: 0.12 },
 };
 
-interface BrowStyle {
+export interface BrowStyle {
   angle: number;
   width: number;
   arch: number;
@@ -125,26 +150,54 @@ export interface DrawFaceOptions {
   background?: boolean;
   /** Which features to draw (default all). */
   features?: ('eyes' | 'brows' | 'mouth')[];
+  /** Feature positions (default `FACE_LAYOUT`). */
+  layout?: FaceLayout;
+  /** Overrides `layout.style`. */
+  style?: FaceStyle;
+  /** Talking: a viseme (`closed`, `a`, `e`, `o`) or a mouth shape that replaces the expression's mouth. `rest` or none keeps it. */
+  mouth?: string | null;
+  /** Blink amount, 0 (open) to 1 (shut). */
+  blink?: number;
+}
+
+/** Mouth shape for each viseme the face animator sends. */
+const VISEME_MOUTH: Record<string, MouthKind> = { closed: 'line', a: 'open', e: 'grin', o: 'o' };
+const MOUTH_KINDS = new Set<string>(['line', 'smile', 'frown', 'smirk', 'o', 'open', 'laugh', 'grin', 'grit', 'shout']);
+
+/** The expression's decals with talking and blinking applied. */
+function animated(expression: ExpressionDecals, options: DrawFaceOptions): ExpressionDecals {
+  const blink = options.blink ?? 0;
+  const mouth = options.mouth && options.mouth !== 'rest' ? (VISEME_MOUTH[options.mouth] ?? (MOUTH_KINDS.has(options.mouth) ? (options.mouth as MouthKind) : null)) : null;
+  const eyes = expression.eyes.map((eye) =>
+    eye === 'closedUp' || eye === 'closedDown' || eye === 'wink' ? eye : blink >= 0.6 ? 'closedDown' : blink >= 0.25 ? 'half' : eye,
+  ) as [EyeKind, EyeKind];
+  return { ...expression, eyes, mouth: mouth ?? expression.mouth };
 }
 
 /** Draws the face decals for `character` over the whole of `ctx`'s canvas. */
 export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData, options: DrawFaceOptions = {}): void {
   const size = Math.min(ctx.canvas.width, ctx.canvas.height);
-  const u = size / FACE_LAYOUT.units;
+  const layout = options.layout ?? FACE_LAYOUT;
+  const u = size / layout.units;
+  /** Size unit for features; `u` places them. */
+  const f = u * (layout.featureScale ?? 1);
   const c = size / 2;
   const tints = character.tints;
-  const expression = EXPRESSIONS[options.expression ?? character.face?.expression ?? 'neutral'] ?? EXPRESSIONS.neutral!;
-  const features = new Set(options.features ?? ['eyes', 'brows', 'mouth']);
+  const expression = animated(EXPRESSIONS[options.expression ?? character.face?.expression ?? 'neutral'] ?? EXPRESSIONS.neutral!, options);
+  const features = new Set<'eyes' | 'brows' | 'mouth'>(options.features ?? ['eyes', 'brows', 'mouth']);
 
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  const style = options.style ?? layout.style ?? 'cartoon';
   if (options.background) {
     ctx.fillStyle = tints.skin ?? '#f2d0b5';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 4 * u;
+    ctx.strokeStyle = style !== 'cartoon' ? mix(tints.skin ?? '#f2d0b5', INK, 0.4) : INK;
+    ctx.lineWidth = (style !== 'cartoon' ? 1.5 : 4) * u;
     ctx.beginPath();
-    ctx.arc(c, c, c - 3 * u, 0, Math.PI * 2);
+    const head = layout.head;
+    if (head) ctx.ellipse(head.cx * u, head.cy * u, head.rx * u, head.ry * u, 0, 0, Math.PI * 2);
+    else ctx.arc(c, c, c - 3 * u, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
@@ -155,14 +208,39 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
   const eyeColor = mix(tints.eyes ?? '#5a7fb0', INK, 0.55);
   const browColor = mix(tints.hair ?? '#3b2a2a', INK, 0.5);
 
+  if (style !== 'cartoon') {
+    (style === 'anime' ? drawAnimeFace : drawRealisticFace)(ctx, {
+      c,
+      u,
+      f,
+      eyeX: layout.eyeX,
+      eyeY: layout.eyeY,
+      browY: layout.browY,
+      mouthY: layout.mouthY,
+      eyes: expression.eyes,
+      brows: expression.brows,
+      mouth: expression.mouth ?? mouthStyle.rest,
+      eyeStyle,
+      browStyle,
+      mouthWidth: mouthStyle.width,
+      skin: tints.skin ?? '#f2d0b5',
+      iris: tints.eyes ?? '#5a7fb0',
+      hair: mix(tints.hair ?? '#3b2a2a', INK, 0.25),
+      features,
+    });
+    if (options.paint) ctx.drawImage(options.paint, 0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.restore();
+    return;
+  }
+
   ([-1, 1] as const).forEach((side, i) => {
-    const ex = c + side * FACE_LAYOUT.eyeX * u;
-    const ey = FACE_LAYOUT.eyeY * u;
-    if (features.has('eyes')) drawEye(ctx, expression.eyes[i]!, ex, ey, side, eyeStyle, eyeColor, u);
-    if (features.has('brows')) drawBrow(ctx, expression.brows[i]!, ex, side, browStyle, browColor, u);
+    const ex = c + side * layout.eyeX * u;
+    const ey = layout.eyeY * u;
+    if (features.has('eyes')) drawEye(ctx, expression.eyes[i]!, ex, ey, side, eyeStyle, eyeColor, f);
+    if (features.has('brows')) drawBrow(ctx, expression.brows[i]!, ex, layout.browY * u, side, browStyle, browColor, f);
   });
   if (features.has('mouth')) {
-    drawMouth(ctx, expression.mouth ?? mouthStyle.rest, c, FACE_LAYOUT.mouthY * u, 30 * u * mouthStyle.width, u);
+    drawMouth(ctx, expression.mouth ?? mouthStyle.rest, c, layout.mouthY * u, 30 * f * mouthStyle.width, f);
   }
   if (options.paint) ctx.drawImage(options.paint, 0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.restore();
@@ -244,13 +322,14 @@ function drawBrow(
   ctx: CanvasRenderingContext2D,
   pose: BrowPose,
   ex: number,
+  restY: number,
   side: -1 | 1,
   style: BrowStyle,
   color: string,
   u: number,
 ): void {
   const angle = pose.angle + style.angle;
-  const y = (FACE_LAYOUT.browY - pose.lift) * u;
+  const y = restY - pose.lift * u;
   const inner = { x: ex - side * 17 * u, y: y + angle * 22 * u };
   const outer = { x: ex + side * 19 * u, y: y - angle * 14 * u };
   const arch = (pose.arch + style.arch) * u;
@@ -410,6 +489,16 @@ const FACE_FOCUS: Record<string, { x: number; y: number; w: number; feature: 'ey
   mouth: { x: 78, y: 122, w: 100, feature: 'mouth' },
 };
 
+/** Crops around a layout's own eye, brow and mouth lines. */
+function focusFor(layout: FaceLayout, slot: string): (typeof FACE_FOCUS)[string] | undefined {
+  const mid = layout.units / 2;
+  const w = (layout.eyeX * 2 + 24 * (layout.featureScale ?? 1) * 2) * 1.1;
+  if (slot === 'eyes') return { x: mid - w / 2, y: layout.eyeY - w / 2, w, feature: 'eyes' };
+  if (slot === 'brows') return { x: mid - w / 2, y: layout.browY - w / 2, w, feature: 'brows' };
+  if (slot === 'mouth') return { x: mid - w * 0.4, y: layout.mouthY - w * 0.4, w: w * 0.8, feature: 'mouth' };
+  return undefined;
+}
+
 export interface FaceThumbnailSource {
   drawThumbnail(target: HTMLCanvasElement, character: CharacterData, slot: string, part: PartId | null): Promise<void>;
 }
@@ -418,11 +507,11 @@ export interface FaceThumbnailSource {
  * Option thumbnails that show eye, brow and mouth parts as face decals and
  * hand every other slot to `fallback` (the 2D renderer).
  */
-export function faceThumbnails(fallback: FaceThumbnailSource | null): FaceThumbnailSource {
+export function faceThumbnails(fallback: FaceThumbnailSource | null, layout: FaceLayout = FACE_LAYOUT): FaceThumbnailSource {
   const scratch = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   return {
     async drawThumbnail(target, character, slot, part) {
-      const focus = FACE_FOCUS[slot];
+      const focus = layout === FACE_LAYOUT ? FACE_FOCUS[slot] : focusFor(layout, slot);
       if (!focus || !scratch) return fallback?.drawThumbnail(target, character, slot, part);
       scratch.width = scratch.height = 512;
       const sctx = scratch.getContext('2d');
@@ -430,8 +519,8 @@ export function faceThumbnails(fallback: FaceThumbnailSource | null): FaceThumbn
       if (!sctx || !tctx) return;
       sctx.clearRect(0, 0, 512, 512);
       const preview = { ...character, parts: { ...character.parts, [slot]: part } };
-      drawFace(sctx, preview, { background: true, features: [focus.feature], expression: 'neutral' });
-      const k = 512 / FACE_LAYOUT.units;
+      drawFace(sctx, preview, { background: true, features: [focus.feature], expression: 'neutral', layout });
+      const k = 512 / layout.units;
       tctx.clearRect(0, 0, target.width, target.height);
       tctx.drawImage(scratch, focus.x * k, focus.y * k, focus.w * k, focus.w * k, 0, 0, target.width, target.height);
     },

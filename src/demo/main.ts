@@ -1,4 +1,5 @@
-import { PartRegistry } from '../core';
+import { FaceAnimator, PartRegistry } from '../core';
+import type { ThreeRenderer as ThreeRendererType } from '../renderers/three';
 import {
   PLACEHOLDER_EXPRESSIONS,
   drawFace,
@@ -8,20 +9,22 @@ import {
   placeholderRegistry,
   placeholderStats,
 } from '../content/placeholder';
+import { HUMANOID_FACE_LAYOUT } from '../content/humanoid';
 import { Layered2DRenderer, ImageCache } from '../renderers/layered2d';
 import { Designer } from '../ui';
 
 const registry = new PartRegistry(placeholderRegistry);
 const cache = new ImageCache();
 // Option thumbnails: face parts drawn as the 3D face decals, everything else from the 2D art.
-const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPack2D, { cache }));
+const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPack2D, { cache }), HUMANOID_FACE_LAYOUT);
 
 const designer = new Designer(document.getElementById('app')!, {
   registry,
   thumbnails,
   personality: placeholderPersonality,
   stats: placeholderStats,
-  face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: drawFace },
+  // Paint in the Humanoid's face space, so strokes land on its head where they were drawn.
+  face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: (ctx, c, o) => drawFace(ctx, c, { ...o, layout: HUMANOID_FACE_LAYOUT }) },
   // Inside a sandboxed iframe downloads are blocked; use copy and in-page views.
   download: window.self === window.top,
   renderers: [
@@ -34,12 +37,75 @@ const designer = new Designer(document.getElementById('app')!, {
           import('../renderers/three'),
           import('../content/placeholder/three'),
         ]);
-        return new ThreeRenderer(registry, placeholderPackThree);
+        const renderer = new ThreeRenderer(registry, placeholderPackThree);
+        attachAnimationTest(renderer);
+        return renderer;
       },
     },
     { id: '2d', label: '2D', create: () => new Layered2DRenderer(registry, placeholderPack2D, { cache }) },
   ],
 });
+
+// ---------------------------------------------------------------- animation test panel
+
+/** Test actions: a body clip from the rig, an expression for a moment, and a line. */
+const ACTIONS: Record<string, { clip: string; expression: string; ms: number; line?: string }> = {
+  Jump: { clip: 'jump', expression: 'surprised', ms: 900 },
+  Attack: { clip: 'attack', expression: 'shout', ms: 800, line: 'Hyaa!' },
+  Hit: { clip: 'hit', expression: 'angry', ms: 900, line: 'Ow!' },
+  Cheer: { clip: 'cheer', expression: 'laugh', ms: 1300, line: 'We did it!' },
+};
+
+let animator: FaceAnimator | null = null;
+
+function attachAnimationTest(renderer: ThreeRendererType): void {
+  animator?.stop();
+  animator = new FaceAnimator(renderer);
+  animator.start();
+  const current = animator;
+  const wrap = document.querySelector('.cd-stage-wrap');
+  if (!wrap) return;
+  wrap.querySelector('.anim-test')?.remove();
+  const panel = document.createElement('div');
+  panel.className = 'anim-test';
+  panel.style.cssText =
+    'position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:calc(100% - 24px);' +
+    'background:rgba(16,18,24,.72);padding:8px;border-radius:10px;font:13px system-ui;color:#e8e8ee;z-index:2';
+  const input = document.createElement('input');
+  input.value = 'Hey! Ready to fly? Let’s go.';
+  input.style.cssText = 'flex:1;min-width:160px;padding:6px 8px;border-radius:6px;border:1px solid #444;background:#1c1f26;color:inherit';
+  const btn = (label: string, run: () => void) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.style.cssText = 'padding:6px 10px;border-radius:6px;border:0;background:#f0a63a;color:#1a1a1a;font-weight:600;cursor:pointer';
+    b.onclick = run;
+    return b;
+  };
+  panel.append(
+    input,
+    btn('Talk', talk),
+    ...Object.entries(ACTIONS).map(([label, a]) =>
+      btn(label, () => {
+        void current.react(a.expression, a.ms);
+        if (a.line) void current.talk(a.line);
+        void renderer.play(a.clip);
+      }),
+    ),
+  );
+  function talk() {
+    void current.talk(input.value);
+    void renderer.play('talk');
+  }
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && talk());
+  wrap.appendChild(panel);
+  // Gone with the 3D view.
+  const dispose = renderer.dispose.bind(renderer);
+  renderer.dispose = () => {
+    current.stop();
+    panel.remove();
+    dispose();
+  };
+}
 
 // Handy in the browser console: designer.store.get()
 (window as unknown as { designer: Designer }).designer = designer;

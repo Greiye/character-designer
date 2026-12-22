@@ -4,6 +4,8 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { SpringBones, markSpringBones } from './springs';
 import type { BuildContext, GltfBinding, MaterialOptions, ThreeBinding, ThreePack } from './types';
 
 export interface ThreeRendererOptions {
@@ -11,6 +13,14 @@ export interface ThreeRendererOptions {
   controls?: boolean;
   /** Scene background color; omit for transparent. */
   background?: string;
+  /**
+   * Spring physics on hair and dangling accessories (default true). With
+   * 'camera', orbiting the camera swings them as if the character turned
+   * (the maker); with 'world', they react to the character moving in the
+   * scene (games: call `updateSprings` from your own loop when the
+   * character lives in your scene).
+   */
+  springs?: boolean | 'camera' | 'world';
 }
 
 interface SlotEntry {
@@ -42,10 +52,24 @@ export class ThreeRenderer implements CharacterRenderer {
   private faceCanvas: HTMLCanvasElement | null = null;
   private faceTexture: THREE.CanvasTexture | null = null;
   private faceMat: THREE.Material | null = null;
+  private bodyCanvas: HTMLCanvasElement | null = null;
+  private bodyTexture: THREE.CanvasTexture | null = null;
+  private bodyMat: THREE.Material | null = null;
   private faceKey = '';
   private readonly paintCache = new Map<string, Promise<CanvasImageSource | null>>();
   private expressionOverride: string | null = null;
   private last: CharacterData | null = null;
+  /** Spring bones under the character root. */
+  readonly springs: SpringBones;
+  private springFrame = 0;
+  private springIdle = 0;
+  private springTime = 0;
+  /** Plays the pack's clips on the body's bones. */
+  readonly mixer: THREE.AnimationMixer;
+  private idleAction: THREE.AnimationAction | null = null;
+  private currentAction: THREE.AnimationAction | null = null;
+  private readonly motions = new Set<{ step: (dt: number, elapsed: number) => boolean; elapsed: number; done: () => void }>();
+  private faceState: { mouth?: string | null; blink?: number } = {};
 
   constructor(
     readonly registry: PartRegistry,
@@ -63,11 +87,15 @@ export class ThreeRenderer implements CharacterRenderer {
     this.scene.add(key);
     if (options.background) this.scene.background = new THREE.Color(options.background);
     this.cameraTarget = new THREE.Vector3(...cam.target);
+    this.springs = new SpringBones(this.root);
+    this.mixer = new THREE.AnimationMixer(this.root);
+    this.springs.colliders = pack.springColliders ?? [];
     for (const [name, def] of Object.entries(pack.anchors ?? {})) {
       const anchor = new THREE.Group();
       anchor.name = `anchor:${name}`;
       anchor.position.set(...def.position);
       if (def.rotation) anchor.rotation.set(...def.rotation);
+      anchor.userData.rest = { position: anchor.position.clone(), quaternion: anchor.quaternion.clone(), bone: def.bone };
       this.root.add(anchor);
       this.anchors.set(name, anchor);
     }
@@ -93,6 +121,17 @@ export class ThreeRenderer implements CharacterRenderer {
     this.requestFrame();
   }
 
+  /**
+   * Talking and blinking on top of the expression: `mouth` is a viseme
+   * (`closed`, `a`, `e`, `o`, or `rest` for the expression's own mouth),
+   * `blink` 0 to 1. `FaceAnimator` drives this.
+   */
+  async setFaceState(state: { mouth?: string | null; blink?: number }): Promise<void> {
+    this.faceState = { ...this.faceState, ...state };
+    if (this.last) await this.updateFace(this.last, this.token);
+    this.requestFrame();
+  }
+
   mount(container: HTMLElement): void {
     this.container = container;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -108,7 +147,10 @@ export class ThreeRenderer implements CharacterRenderer {
       controls.enablePan = false;
       controls.minDistance = 1.5;
       controls.maxDistance = 8;
-      controls.addEventListener('change', () => this.requestFrame());
+      controls.addEventListener('change', () => {
+        this.requestFrame();
+        this.kickSprings();
+      });
       controls.update();
       this.controls = controls;
     }
@@ -154,6 +196,15 @@ export class ThreeRenderer implements CharacterRenderer {
       built.set(slot, { key: want.key, object, binding: want.binding });
     }
 
+    // Anchors on bones of a body that is going away go back to the root first.
+    const leaving = [...this.slots].filter(([slot]) => !wanted.has(slot) || built.has(slot)).map(([, e]) => e.object);
+    let rigChanged = false;
+    for (const anchor of this.anchors.values()) {
+      if (leaving.some((object) => isInside(anchor, object))) {
+        this.restAnchor(anchor);
+        rigChanged = true;
+      }
+    }
     for (const [slot, entry] of this.slots) {
       if (!wanted.has(slot) || built.has(slot)) {
         entry.object.parent?.remove(entry.object);
@@ -167,9 +218,148 @@ export class ThreeRenderer implements CharacterRenderer {
       this.slots.set(slot, { key: entry.key, object: entry.object });
     }
 
+    if ([...built.values()].some((e) => e.object.getObjectByProperty('isBone', true))) rigChanged = true;
+    if (rigChanged) this.bindRig();
+    if (built.size) {
+      this.springs.rebuild();
+      this.kickSprings();
+    }
     this.applyTints(character);
     await this.updateFace(character, token);
     this.requestFrame();
+  }
+
+  /**
+   * Plays one of the pack's clips (`jump`, `attack`, `hit`, `cheer`,
+   * `talk`...) once, blending in and back to the idle clip. Resolves when
+   * it ends. Unknown names resolve at once.
+   */
+  play(name: string, fade = 0.15): Promise<void> {
+    const clip = this.pack.animations?.[name];
+    if (!clip || !this.root.getObjectByName('hips')) return Promise.resolve();
+    const action = this.mixer.clipAction(clip);
+    const previous = this.currentAction ?? this.idleAction;
+    action.reset().setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.play();
+    if (previous && previous !== action) previous.crossFadeTo(action, fade, false);
+    this.currentAction = action;
+    this.loop();
+    return new Promise((resolve) => {
+      const onFinish = (event: { action: THREE.AnimationAction }) => {
+        if (event.action !== action) return;
+        this.mixer.removeEventListener('finished', onFinish);
+        if (this.currentAction === action) {
+          this.currentAction = null;
+          if (this.idleAction) {
+            this.idleAction.reset().play();
+            action.crossFadeTo(this.idleAction, fade, false);
+          } else action.fadeOut(fade);
+        }
+        resolve();
+      };
+      this.mixer.addEventListener('finished', onFinish);
+    });
+  }
+
+  /**
+   * Advances animation and springs by `dt` seconds, for games that put
+   * `object` in their own scene and render it themselves.
+   */
+  update(dt: number, frame?: THREE.Object3D): void {
+    this.mixer.update(dt);
+    this.springs.update(dt, frame);
+  }
+
+  /** Puts an anchor back on the root at its pack position. */
+  private restAnchor(anchor: THREE.Object3D): void {
+    const rest = anchor.userData.rest as { position: THREE.Vector3; quaternion: THREE.Quaternion } | undefined;
+    this.root.add(anchor);
+    if (rest) {
+      anchor.position.copy(rest.position);
+      anchor.quaternion.copy(rest.quaternion);
+    }
+  }
+
+  /** New body: hang anchors on its bones (it is in its bind pose now) and start the idle clip. */
+  private bindRig(): void {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.root);
+    this.idleAction = null;
+    this.currentAction = null;
+    this.root.updateMatrixWorld(true);
+    for (const anchor of this.anchors.values()) {
+      const boneName = (anchor.userData.rest as { bone?: string } | undefined)?.bone;
+      if (!boneName) continue;
+      if (anchor.parent !== this.root) this.restAnchor(anchor);
+      const bone = this.root.getObjectByName(boneName);
+      if (bone && (bone as THREE.Bone).isBone) {
+        this.root.updateMatrixWorld(true);
+        bone.attach(anchor);
+      }
+    }
+    const idle = this.pack.idleAnimation ? this.pack.animations?.[this.pack.idleAnimation] : undefined;
+    if (idle && this.root.getObjectByName('hips')) {
+      this.idleAction = this.mixer.clipAction(idle);
+      this.idleAction.play();
+      this.loop();
+    }
+  }
+
+  /**
+   * Steps the spring bones by `dt` seconds, for games that put `object` in
+   * their own scene and render it themselves. Inertia is measured in world
+   * space unless you pass another `frame`.
+   */
+  updateSprings(dt: number, frame?: THREE.Object3D): boolean {
+    return this.springs.update(dt, frame);
+  }
+
+  /**
+   * Runs `step(dt, elapsed)` every frame (seconds) until it returns false,
+   * with springs and rendering, e.g. to move `object` for a jump or a hit
+   * and watch the hair react. Resolves when it finishes.
+   */
+  animate(step: (dt: number, elapsed: number) => boolean): Promise<void> {
+    return new Promise((resolve) => {
+      this.motions.add({ step, elapsed: 0, done: resolve });
+      this.loop();
+    });
+  }
+
+  /** Runs the frame loop while motions play and until hair and accessories settle. */
+  private kickSprings(): void {
+    if ((this.options.springs === false || !this.springs.count) && !this.idleAction) return;
+    this.loop();
+  }
+
+  private loop(): void {
+    if (!this.renderer) return;
+    this.springIdle = 0;
+    if (this.springFrame) return;
+    this.springTime = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - this.springTime) / 1000);
+      this.springTime = now;
+      for (const motion of [...this.motions]) {
+        motion.elapsed += dt;
+        if (!motion.step(dt, motion.elapsed)) {
+          this.motions.delete(motion);
+          motion.done();
+        }
+      }
+      const animating = !!this.idleAction || !!this.currentAction;
+      if (animating) this.mixer.update(dt);
+      let moving = animating;
+      if (this.options.springs !== false && this.springs.count) {
+        const frame = this.options.springs === 'world' ? undefined : this.camera;
+        moving = this.springs.update(dt, frame) || moving;
+      }
+      this.renderer?.render(this.scene, this.camera);
+      this.springIdle = moving || this.motions.size ? 0 : this.springIdle + 1;
+      this.springFrame = this.renderer && this.springIdle < 30 ? requestAnimationFrame(tick) : 0;
+    };
+    this.springFrame = requestAnimationFrame(tick);
   }
 
   exportImage(): Promise<Blob> {
@@ -182,6 +372,11 @@ export class ThreeRenderer implements CharacterRenderer {
 
   dispose(): void {
     this.token++;
+    if (this.springFrame) cancelAnimationFrame(this.springFrame);
+    this.springFrame = 0;
+    for (const motion of this.motions) motion.done();
+    this.motions.clear();
+    this.mixer.stopAllAction();
     this.observer?.disconnect();
     this.controls?.dispose();
     for (const entry of this.slots.values()) disposeObject(entry.object);
@@ -190,6 +385,10 @@ export class ThreeRenderer implements CharacterRenderer {
     this.faceMat?.dispose();
     this.faceTexture = null;
     this.faceMat = null;
+    this.bodyTexture?.dispose();
+    this.bodyMat?.dispose();
+    this.bodyTexture = null;
+    this.bodyMat = null;
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer.domElement.remove();
@@ -223,7 +422,7 @@ export class ThreeRenderer implements CharacterRenderer {
   }
 
   private async build(binding: ThreeBinding, character: CharacterData): Promise<THREE.Object3D> {
-    if (binding.kind === 'face') return new THREE.Group(); // drawn into the face texture
+    if (binding.kind === 'face' || binding.kind === 'texture') return new THREE.Group(); // drawn into a texture
     if (binding.kind === 'procedural') return binding.build(this.context(character));
     return this.buildGltf(binding, character);
   }
@@ -251,30 +450,57 @@ export class ThreeRenderer implements CharacterRenderer {
     return this.faceMat;
   }
 
+  /** The shared character-texture material (pack.texture). */
+  private textureMaterial(): THREE.Material {
+    if (this.bodyMat) return this.bodyMat;
+    const def = this.pack.texture;
+    if (def && typeof document !== 'undefined') {
+      this.bodyCanvas = document.createElement('canvas');
+      this.bodyCanvas.width = this.bodyCanvas.height = def.size;
+      this.bodyTexture = new THREE.CanvasTexture(this.bodyCanvas);
+      this.bodyTexture.colorSpace = THREE.SRGBColorSpace;
+      this.bodyTexture.anisotropy = 4;
+    }
+    this.bodyMat = this.pack.flatShading
+      ? new THREE.MeshLambertMaterial({ map: this.bodyTexture, flatShading: true })
+      : new THREE.MeshToonMaterial({ map: this.bodyTexture });
+    this.bodyMat.userData.shared = true;
+    return this.bodyMat;
+  }
+
   /** Redraws the face texture when anything it shows changed. */
   private async updateFace(character: CharacterData, token: number): Promise<void> {
     const face = this.pack.face;
     if (!face) return;
     this.faceMaterial();
+    if (this.pack.texture) this.textureMaterial();
     const ctx = this.faceCanvas?.getContext('2d');
     if (!ctx || !this.faceTexture) return;
     const expression = this.expressionOverride ?? character.face?.expression;
     const paint = character.face?.paint ?? null;
-    const slots = face.slots ?? Object.keys(character.parts);
-    const channels = face.tintChannels ?? Object.keys(character.tints);
+    // The character texture depends on everything; the face alone on its own slots.
+    const slots = this.pack.texture ? Object.keys(character.parts) : (face.slots ?? Object.keys(character.parts));
+    const channels = this.pack.texture ? Object.keys(character.tints) : (face.tintChannels ?? Object.keys(character.tints));
     const key = JSON.stringify([
       slots.map((s) => character.parts[s] ?? null),
       channels.map((c) => character.tints[c] ?? null),
       expression ?? null,
       paint ? paint.length + paint.slice(-64) : null,
+      this.faceState.mouth ?? null,
+      this.faceState.blink ?? 0,
     ]);
     if (key === this.faceKey) return;
     const image = paint ? await this.decodePaint(paint) : null;
     if (token !== this.token) return;
     this.faceKey = key;
     ctx.clearRect(0, 0, face.size, face.size);
-    face.draw(ctx, character, { expression, paint: image });
+    face.draw(ctx, character, { expression, paint: image, mouth: this.faceState.mouth ?? null, blink: this.faceState.blink ?? 0 });
     this.faceTexture.needsUpdate = true;
+    const body = this.bodyCanvas?.getContext('2d');
+    if (this.pack.texture && body && this.bodyTexture) {
+      this.pack.texture.draw(body, character, { face: this.faceCanvas, faceSize: face.size });
+      this.bodyTexture.needsUpdate = true;
+    }
   }
 
   private decodePaint(src: string): Promise<CanvasImageSource | null> {
@@ -296,6 +522,7 @@ export class ThreeRenderer implements CharacterRenderer {
     return {
       character,
       faceMaterial: () => this.faceMaterial(),
+      textureMaterial: () => this.textureMaterial(),
       material: (channel: TintChannelId | null, options: MaterialOptions = {}) => {
         const params = {
           color: new THREE.Color(options.color ?? '#ffffff'),
@@ -330,7 +557,8 @@ export class ThreeRenderer implements CharacterRenderer {
     const gltf = await pending;
     const template = source.node ? gltf.scene.getObjectByName(source.node) : gltf.scene;
     if (!template) throw new Error(`Node "${source.node}" not found in ${source.url}`);
-    const object = template.clone(true);
+    // SkeletonUtils keeps skinned meshes bound to the cloned bones.
+    const object = cloneSkinned(template);
     // Clones share geometry with the cached file, so disposeObject must leave it alone.
     object.userData.sharedGeometry = true;
     object.traverse((node) => {
@@ -344,12 +572,18 @@ export class ThreeRenderer implements CharacterRenderer {
       });
       mesh.material = Array.isArray(mesh.material) ? materials : materials[0]!;
     });
+    if (binding.springs) markSpringBones(object, new RegExp(binding.springs.match), binding.springs);
     return object;
   }
 }
 
 function asArray<T>(value: T | T[]): T[] {
   return Array.isArray(value) ? value : [value];
+}
+
+function isInside(node: THREE.Object3D, ancestor: THREE.Object3D): boolean {
+  for (let n: THREE.Object3D | null = node.parent; n; n = n.parent) if (n === ancestor) return true;
+  return false;
 }
 
 function disposeObject(object: THREE.Object3D): void {

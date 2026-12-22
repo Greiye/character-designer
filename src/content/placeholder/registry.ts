@@ -7,7 +7,7 @@ import type { RegistryDef } from '../../core/types';
  */
 export const placeholderRegistry: RegistryDef = {
   id: 'placeholder',
-  version: 2,
+  version: 3,
   categories: [
     { id: 'hair', label: 'Hair' },
     { id: 'face', label: 'Face' },
@@ -25,7 +25,7 @@ export const placeholderRegistry: RegistryDef = {
       label: 'Outfit',
       category: 'outfit',
       defaultPart: 'outfit.jacket',
-      tintChannels: ['outfitPrimary', 'outfitSecondary'],
+      tintChannels: ['outfitPrimary', 'outfitSecondary', 'pants', 'shoes'],
     },
     { id: 'body', label: 'Body type', category: 'body', defaultPart: 'body.average', tintChannels: ['skin'] },
     // One accessory per area. Each slot hangs off an attach point in the 3D pack.
@@ -115,6 +115,18 @@ export const placeholderRegistry: RegistryDef = {
       label: 'Trim color',
       default: '#dfe4ea',
       palette: ['#dfe4ea', '#ffffff', '#c9a227', '#c0392b', '#70a1d7', '#a4b494', '#2f3542'],
+    },
+    {
+      id: 'pants',
+      label: 'Pants',
+      default: '#5b4a3a',
+      palette: ['#5b4a3a', '#3a4150', '#1e272e', '#4b3a2a', '#6d6a5f', '#2d4a6b', '#5a2d2d', '#d8d2c0'],
+    },
+    {
+      id: 'shoes',
+      label: 'Shoes',
+      default: '#2b2220',
+      palette: ['#2b2220', '#1a1a1a', '#6b4423', '#8b1e2d', '#e6e1d3', '#2f3542'],
     },
     {
       id: 'accent',
