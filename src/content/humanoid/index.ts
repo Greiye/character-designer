@@ -106,7 +106,7 @@ export const HUMANOID_FACE_LAYOUT: FaceLayout = {
   mouthY: 163,
   featureScale: 0.5,
   head: { cx: 128, cy: 136, rx: 66, ry: 118 },
-  style: 'realistic',
+  style: 'anime',
 };
 
 /** Face units -> centimeters on the front of the head (x, y). */
@@ -213,21 +213,7 @@ export function drawHumanoidTexture(ctx: CanvasRenderingContext2D, character: Ch
     ctx.stroke();
   }
 
-  const face = options.face;
-  const faceSize = options.faceSize ?? 256;
-  if (face) {
-    // Map each front-facing head triangle from face space (an orthographic front view) into its UVs.
-    const k = faceSize / HUMANOID_FACE_LAYOUT.units;
-    const toFace = (t: number, j: number): [number, number] => {
-      const x = positions[(3 * t + j) * 3]!;
-      const y = positions[(3 * t + j) * 3 + 1]!;
-      return [(x / HUMANOID_FACE_SPACE.cmPerUnit + 128) * k, ((HUMANOID_FACE_SPACE.centerY - y) / HUMANOID_FACE_SPACE.cmPerUnit + 128) * k];
-    };
-    for (const t of tris) {
-      if (t.region !== 'head' || t.normal[2] < 0.25) continue;
-      warpTriangle(ctx, face, [toFace(t.index, 0), toFace(t.index, 1), toFace(t.index, 2)], [px(t.index, 0), px(t.index, 1), px(t.index, 2)]);
-    }
-  }
+  if (options.face) warpHumanoidFace(ctx, options.face, options.faceSize ?? 256, options.layout);
   ctx.restore();
 }
 
@@ -274,4 +260,54 @@ function scale(hex: string, shade: number): string {
   const n = parseInt(hex.slice(1), 16);
   const ch = (s: number) => Math.round(((n >> s) & 255) * shade);
   return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')}`;
+}
+
+/**
+ * Warps the face square onto the head's front triangles in an already
+ * painted character texture. Cheap next to a full repaint, so talking and
+ * blinking only redo this over a cached body.
+ */
+export function warpHumanoidFace(ctx: CanvasRenderingContext2D, face: CanvasImageSource, faceSize: number, layout: UvLayout): void {
+  const size = Math.min(ctx.canvas.width, ctx.canvas.height);
+  const { positions, uv } = humanoidData();
+  const uvs = uv[layout];
+  const px = (t: number, k: number): [number, number] => [uvs[(3 * t + k) * 2]! * size, (1 - uvs[(3 * t + k) * 2 + 1]!) * size];
+  // Map each front-facing head triangle from face space (an orthographic front view) into its UVs.
+  const k = faceSize / HUMANOID_FACE_LAYOUT.units;
+  const toFace = (t: number, j: number): [number, number] => {
+    const x = positions[(3 * t + j) * 3]!;
+    const y = positions[(3 * t + j) * 3 + 1]!;
+    return [(x / HUMANOID_FACE_SPACE.cmPerUnit + 128) * k, ((HUMANOID_FACE_SPACE.centerY - y) / HUMANOID_FACE_SPACE.cmPerUnit + 128) * k];
+  };
+  ctx.save();
+  for (const t of humanoidTriangles()) {
+    if (t.region !== 'head' || t.normal[2] < 0.25) continue;
+    warpTriangle(ctx, face, [toFace(t.index, 0), toFace(t.index, 1), toFace(t.index, 2)], [px(t.index, 0), px(t.index, 1), px(t.index, 2)]);
+  }
+  ctx.restore();
+}
+
+/**
+ * A `drawHumanoidTexture` that keeps the painted body (skin and outfit) and
+ * only re-warps the face when nothing else changed, for face animation.
+ */
+export function cachedHumanoidTexture(layout: UvLayout) {
+  let base: HTMLCanvasElement | null = null;
+  let key = '';
+  return (ctx: CanvasRenderingContext2D, character: CharacterData, face: CanvasImageSource | null, faceSize: number): void => {
+    if (typeof document === 'undefined') return drawHumanoidTexture(ctx, character, { layout, face, faceSize });
+    const size = Math.min(ctx.canvas.width, ctx.canvas.height);
+    const next = JSON.stringify([size, character.parts, character.tints]);
+    if (!base || next !== key) {
+      base ??= document.createElement('canvas');
+      base.width = base.height = size;
+      const b = base.getContext('2d');
+      if (!b) return drawHumanoidTexture(ctx, character, { layout, face, faceSize });
+      drawHumanoidTexture(b, character, { layout });
+      key = next;
+    }
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(base, 0, 0);
+    if (face) warpHumanoidFace(ctx, face, faceSize, layout);
+  };
 }

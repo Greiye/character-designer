@@ -10,3 +10,4 @@ export * from './integrity';
 export * from './store';
 export * from './schema';
 export * from './renderer';
+export * from './animator';

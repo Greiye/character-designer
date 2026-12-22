@@ -107,6 +107,10 @@ export interface CharacterTextureDef {
 export interface FaceDrawOptions {
   expression?: string;
   paint?: CanvasImageSource | null;
+  /** Talking: a viseme (`closed`, `a`, `e`, `o`) replacing the expression's mouth; `rest` or none keeps it. */
+  mouth?: string | null;
+  /** Blink amount, 0 (open) to 1 (shut). */
+  blink?: number;
 }
 
 /** How a pack draws its face texture. */

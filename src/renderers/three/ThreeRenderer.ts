@@ -64,6 +64,8 @@ export class ThreeRenderer implements CharacterRenderer {
   private springFrame = 0;
   private springIdle = 0;
   private springTime = 0;
+  private readonly motions = new Set<{ step: (dt: number, elapsed: number) => boolean; elapsed: number; done: () => void }>();
+  private faceState: { mouth?: string | null; blink?: number } = {};
 
   constructor(
     readonly registry: PartRegistry,
@@ -109,6 +111,17 @@ export class ThreeRenderer implements CharacterRenderer {
    */
   async setExpression(expression: string | null): Promise<void> {
     this.expressionOverride = expression;
+    if (this.last) await this.updateFace(this.last, this.token);
+    this.requestFrame();
+  }
+
+  /**
+   * Talking and blinking on top of the expression: `mouth` is a viseme
+   * (`closed`, `a`, `e`, `o`, or `rest` for the expression's own mouth),
+   * `blink` 0 to 1. `FaceAnimator` drives this.
+   */
+  async setFaceState(state: { mouth?: string | null; blink?: number }): Promise<void> {
+    this.faceState = { ...this.faceState, ...state };
     if (this.last) await this.updateFace(this.last, this.token);
     this.requestFrame();
   }
@@ -208,19 +221,46 @@ export class ThreeRenderer implements CharacterRenderer {
     return this.springs.update(dt, frame);
   }
 
-  /** Runs the spring loop until hair and accessories settle. */
+  /**
+   * Runs `step(dt, elapsed)` every frame (seconds) until it returns false,
+   * with springs and rendering, e.g. to move `object` for a jump or a hit
+   * and watch the hair react. Resolves when it finishes.
+   */
+  animate(step: (dt: number, elapsed: number) => boolean): Promise<void> {
+    return new Promise((resolve) => {
+      this.motions.add({ step, elapsed: 0, done: resolve });
+      this.loop();
+    });
+  }
+
+  /** Runs the frame loop while motions play and until hair and accessories settle. */
   private kickSprings(): void {
-    if (this.options.springs === false || !this.renderer || !this.springs.count) return;
+    if (this.options.springs === false || !this.springs.count) return;
+    this.loop();
+  }
+
+  private loop(): void {
+    if (!this.renderer) return;
     this.springIdle = 0;
     if (this.springFrame) return;
     this.springTime = performance.now();
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - this.springTime) / 1000);
       this.springTime = now;
-      const frame = this.options.springs === 'world' ? undefined : this.camera;
-      const moving = this.springs.update(dt, frame);
+      for (const motion of [...this.motions]) {
+        motion.elapsed += dt;
+        if (!motion.step(dt, motion.elapsed)) {
+          this.motions.delete(motion);
+          motion.done();
+        }
+      }
+      let moving = false;
+      if (this.options.springs !== false && this.springs.count) {
+        const frame = this.options.springs === 'world' ? undefined : this.camera;
+        moving = this.springs.update(dt, frame);
+      }
       this.renderer?.render(this.scene, this.camera);
-      this.springIdle = moving ? 0 : this.springIdle + 1;
+      this.springIdle = moving || this.motions.size ? 0 : this.springIdle + 1;
       this.springFrame = this.renderer && this.springIdle < 30 ? requestAnimationFrame(tick) : 0;
     };
     this.springFrame = requestAnimationFrame(tick);
@@ -238,6 +278,8 @@ export class ThreeRenderer implements CharacterRenderer {
     this.token++;
     if (this.springFrame) cancelAnimationFrame(this.springFrame);
     this.springFrame = 0;
+    for (const motion of this.motions) motion.done();
+    this.motions.clear();
     this.observer?.disconnect();
     this.controls?.dispose();
     for (const entry of this.slots.values()) disposeObject(entry.object);
@@ -347,13 +389,15 @@ export class ThreeRenderer implements CharacterRenderer {
       channels.map((c) => character.tints[c] ?? null),
       expression ?? null,
       paint ? paint.length + paint.slice(-64) : null,
+      this.faceState.mouth ?? null,
+      this.faceState.blink ?? 0,
     ]);
     if (key === this.faceKey) return;
     const image = paint ? await this.decodePaint(paint) : null;
     if (token !== this.token) return;
     this.faceKey = key;
     ctx.clearRect(0, 0, face.size, face.size);
-    face.draw(ctx, character, { expression, paint: image });
+    face.draw(ctx, character, { expression, paint: image, mouth: this.faceState.mouth ?? null, blink: this.faceState.blink ?? 0 });
     this.faceTexture.needsUpdate = true;
     const body = this.bodyCanvas?.getContext('2d');
     if (this.pack.texture && body && this.bodyTexture) {

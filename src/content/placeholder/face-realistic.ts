@@ -444,7 +444,7 @@ function drawLips(ctx: CanvasRenderingContext2D, input: RealisticFaceInput, mx: 
 // Helpers.
 
 /** A soft elliptical spot of `color` fading out from `alpha` at its center. */
-function glow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, color: string, alpha: number): void {
+export function glow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, color: string, alpha: number): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(1, ry / rx);
@@ -456,7 +456,7 @@ function glow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, r
   ctx.restore();
 }
 
-function quad(a: Point, b: Point, c: Point, t: number): Point {
+export function quad(a: Point, b: Point, c: Point, t: number): Point {
   const s = 1 - t;
   return { x: s * s * a.x + 2 * s * t * b.x + t * t * c.x, y: s * s * a.y + 2 * s * t * b.y + t * t * c.y };
 }
@@ -472,12 +472,12 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function withAlpha(hex: string, alpha: number): string {
+export function withAlpha(hex: string, alpha: number): string {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
-function mix(a: string, b: string, t: number): string {
+export function mix(a: string, b: string, t: number): string {
   const pa = parseInt(a.slice(1), 16);
   const pb = parseInt(b.slice(1), 16);
   const ch = (shift: number) => Math.round(((pa >> shift) & 255) * (1 - t) + ((pb >> shift) & 255) * t);

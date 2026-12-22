@@ -135,7 +135,7 @@ describe('Humanoid pack springs and face', () => {
     expect(placeholderPackThree.springColliders?.length).toBeGreaterThan(0);
   });
 
-  it('uses realistic face decals on the Humanoid', () => {
-    expect(HUMANOID_FACE_LAYOUT.style).toBe('realistic');
+  it('uses anime face decals on the Humanoid', () => {
+    expect(HUMANOID_FACE_LAYOUT.style).toBe('anime');
   });
 });

@@ -13,10 +13,14 @@
  * head center and its edges are the head's silhouette (see `FACE_LAYOUT`).
  */
 import type { CharacterData, ExpressionDef, PartId } from '../../core';
+import { drawAnimeFace } from './face-anime';
 import { drawRealisticFace } from './face-realistic';
 
-/** `cartoon`: thick outlines, pill eyes. `realistic`: shaded eyes, hair-stroke brows, nose, lips. */
-export type FaceStyle = 'cartoon' | 'realistic';
+/**
+ * `cartoon`: thick outlines, pill eyes. `anime`: large glossy eyes, bold lashes, small nose and mouth, soft shading.
+ * `realistic`: shaded eyes, hair-stroke brows, nose, lips.
+ */
+export type FaceStyle = 'cartoon' | 'anime' | 'realistic';
 
 export const PLACEHOLDER_EXPRESSIONS: ExpressionDef[] = [
   { id: 'neutral', label: 'Neutral' },
@@ -150,6 +154,24 @@ export interface DrawFaceOptions {
   layout?: FaceLayout;
   /** Overrides `layout.style`. */
   style?: FaceStyle;
+  /** Talking: a viseme (`closed`, `a`, `e`, `o`) or a mouth shape that replaces the expression's mouth. `rest` or none keeps it. */
+  mouth?: string | null;
+  /** Blink amount, 0 (open) to 1 (shut). */
+  blink?: number;
+}
+
+/** Mouth shape for each viseme the face animator sends. */
+const VISEME_MOUTH: Record<string, MouthKind> = { closed: 'line', a: 'open', e: 'grin', o: 'o' };
+const MOUTH_KINDS = new Set<string>(['line', 'smile', 'frown', 'smirk', 'o', 'open', 'laugh', 'grin', 'grit', 'shout']);
+
+/** The expression's decals with talking and blinking applied. */
+function animated(expression: ExpressionDecals, options: DrawFaceOptions): ExpressionDecals {
+  const blink = options.blink ?? 0;
+  const mouth = options.mouth && options.mouth !== 'rest' ? (VISEME_MOUTH[options.mouth] ?? (MOUTH_KINDS.has(options.mouth) ? (options.mouth as MouthKind) : null)) : null;
+  const eyes = expression.eyes.map((eye) =>
+    eye === 'closedUp' || eye === 'closedDown' || eye === 'wink' ? eye : blink >= 0.6 ? 'closedDown' : blink >= 0.25 ? 'half' : eye,
+  ) as [EyeKind, EyeKind];
+  return { ...expression, eyes, mouth: mouth ?? expression.mouth };
 }
 
 /** Draws the face decals for `character` over the whole of `ctx`'s canvas. */
@@ -161,7 +183,7 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
   const f = u * (layout.featureScale ?? 1);
   const c = size / 2;
   const tints = character.tints;
-  const expression = EXPRESSIONS[options.expression ?? character.face?.expression ?? 'neutral'] ?? EXPRESSIONS.neutral!;
+  const expression = animated(EXPRESSIONS[options.expression ?? character.face?.expression ?? 'neutral'] ?? EXPRESSIONS.neutral!, options);
   const features = new Set<'eyes' | 'brows' | 'mouth'>(options.features ?? ['eyes', 'brows', 'mouth']);
 
   ctx.save();
@@ -170,8 +192,8 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
   const style = options.style ?? layout.style ?? 'cartoon';
   if (options.background) {
     ctx.fillStyle = tints.skin ?? '#f2d0b5';
-    ctx.strokeStyle = style === 'realistic' ? mix(tints.skin ?? '#f2d0b5', INK, 0.4) : INK;
-    ctx.lineWidth = (style === 'realistic' ? 1.5 : 4) * u;
+    ctx.strokeStyle = style !== 'cartoon' ? mix(tints.skin ?? '#f2d0b5', INK, 0.4) : INK;
+    ctx.lineWidth = (style !== 'cartoon' ? 1.5 : 4) * u;
     ctx.beginPath();
     const head = layout.head;
     if (head) ctx.ellipse(head.cx * u, head.cy * u, head.rx * u, head.ry * u, 0, 0, Math.PI * 2);
@@ -186,8 +208,8 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
   const eyeColor = mix(tints.eyes ?? '#5a7fb0', INK, 0.55);
   const browColor = mix(tints.hair ?? '#3b2a2a', INK, 0.5);
 
-  if (style === 'realistic') {
-    drawRealisticFace(ctx, {
+  if (style !== 'cartoon') {
+    (style === 'anime' ? drawAnimeFace : drawRealisticFace)(ctx, {
       c,
       u,
       f,

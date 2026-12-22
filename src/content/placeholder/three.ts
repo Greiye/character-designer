@@ -20,7 +20,7 @@ import { drawFace } from './face';
 import {
   HUMANOID_FACE_LAYOUT,
   HUMANOID_TEXTURE_CHANNELS,
-  drawHumanoidTexture,
+  cachedHumanoidTexture,
   humanoidData,
   type UvLayout,
 } from '../humanoid';
@@ -511,6 +511,7 @@ const FACE_SIZE = 512;
 
 /** The pack for one UV layout of the Humanoid. */
 export function humanoidPack(layout: UvLayout = 'nonOverlapping'): ThreePack {
+  const paintTexture = cachedHumanoidTexture(layout);
   return {
     registry: 'placeholder',
     renderer: 'three',
@@ -534,7 +535,7 @@ export function humanoidPack(layout: UvLayout = 'nonOverlapping'): ThreePack {
     ],
     texture: {
       size: 2048,
-      draw: (ctx, character, { face, faceSize }) => drawHumanoidTexture(ctx, character, { layout, face, faceSize }),
+      draw: (ctx, character, { face, faceSize }) => paintTexture(ctx, character, face ?? null, faceSize ?? FACE_SIZE),
       tintChannels: HUMANOID_TEXTURE_CHANNELS,
     },
     parts: buildParts(layout),
