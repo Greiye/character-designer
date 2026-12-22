@@ -11,7 +11,6 @@ import type { BuildContext } from '../src/renderers/three';
 const registry = new PartRegistry(placeholderRegistry);
 const ctx = (): BuildContext => ({
   character: createCharacter(registry),
-  registry,
   faceMaterial: () => new THREE.MeshBasicMaterial(),
   textureMaterial: () => new THREE.MeshBasicMaterial(),
   material: () => new THREE.MeshBasicMaterial(),
