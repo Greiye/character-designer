@@ -41,12 +41,17 @@ interface BodyShape {
   sw: number;
   /** Half the neck width. */
   nw: number;
+  /** How far the sides stand out past the shoulders at chest, waist and bottom edge (default FLARE). */
+  sides?: readonly [number, number, number];
 }
+
+const FLARE = [14, 20, 24] as const;
 
 export const BODY_SHAPES: Record<string, BodyShape> = {
   'body.slim': { sw: 118, nw: 24 },
   'body.average': { sw: 146, nw: 28 },
   'body.broad': { sw: 180, nw: 34 },
+  'body.female': { sw: 126, nw: 24, sides: [4, -10, -6] },
 };
 
 const HEAD =
@@ -55,15 +60,16 @@ const HEAD =
   'C 182 335 164 300 164 250 Z';
 
 /** Shoulders and chest, from the neck base down to the bottom edge. `grow` widens it for clothes. */
-function torsoPath({ sw, nw }: BodyShape, grow = 0, neckY = 400, dipY = neckY): string {
+function torsoPath({ sw, nw, sides = FLARE }: BodyShape, grow = 0, neckY = 400, dipY = neckY): string {
   const l = CX - nw - grow;
   const r = CX + nw + grow;
   const sl = CX - sw - grow;
   const sr = CX + sw + grow;
+  const [chest, waist, hem] = sides;
   return (
     `M ${l} ${neckY} C ${l - 30} ${neckY + 12} ${sl + 18} ${neckY + 18} ${sl - 2} 448 ` +
-    `C ${sl - 14} 500 ${sl - 20} 640 ${sl - 24} 768 L ${sr + 24} 768 ` +
-    `C ${sr + 20} 640 ${sr + 14} 500 ${sr + 2} 448 C ${sr - 18} ${neckY + 18} ${r + 30} ${neckY + 12} ${r} ${neckY} ` +
+    `C ${sl - chest} 500 ${sl - waist} 640 ${sl - hem} 768 L ${sr + hem} 768 ` +
+    `C ${sr + waist} 640 ${sr + chest} 500 ${sr + 2} 448 C ${sr - 18} ${neckY + 18} ${r + 30} ${neckY + 12} ${r} ${neckY} ` +
     `Q ${CX} ${dipY} ${l} ${neckY} Z`
   );
 }
@@ -310,12 +316,13 @@ const OUTFITS: Record<string, OutfitDraw> = {
   'outfit.jacket': (shape) => {
     const l = CX - shape.nw - 6;
     const r = CX + shape.nw + 6;
+    const [chest, waist, hem] = shape.sides ?? FLARE;
     const panel = (side: 1 | -1) => {
       const x = (v: number) => CX + side * v;
       const sw = shape.sw + 8;
       return (
         `<path d="M ${x(shape.nw + 6)} 400 C ${x(shape.nw + 36)} 412 ${x(sw - 18)} 418 ${x(sw + 2)} 448 ` +
-        `C ${x(sw + 14)} 500 ${x(sw + 20)} 640 ${x(sw + 24)} 768 L ${x(18)} 768 L ${x(26)} 540 L ${x(shape.nw - 2)} 412 Z" ` +
+        `C ${x(sw + chest)} 500 ${x(sw + waist)} 640 ${x(sw + hem)} 768 L ${x(18)} 768 L ${x(26)} 540 L ${x(shape.nw - 2)} 412 Z" ` +
         `fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
         `<path d="M ${x(shape.nw + 6)} 402 L ${x(shape.nw + 34)} 470 L ${x(26)} 540 L ${x(shape.nw - 2)} 412 Z" fill="${SHADE}" stroke="${LINE}" stroke-width="3" stroke-linejoin="round"/>`
       );
@@ -337,6 +344,9 @@ const OUTFITS: Record<string, OutfitDraw> = {
   'outfit.robe': (shape) => {
     const l = CX - shape.nw - 8;
     const r = CX + shape.nw + 8;
+    const [, waist, hem] = shape.sides ?? FLARE;
+    const top = shape.sw + waist - 6;
+    const bottom = shape.sw + hem - 8;
     return [
       layer(
         `<path d="${torsoPath(shape, 8, 402, 402)}" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
@@ -348,7 +358,7 @@ const OUTFITS: Record<string, OutfitDraw> = {
       layer(
         `<path d="M ${r} 400 L ${r + 14} 402 L ${CX - 6} 590 L ${CX - 24} 572 Z" fill="${BASE}" stroke="${LINE}" stroke-width="3" stroke-linejoin="round"/>` +
           `<path d="M ${l} 400 L ${l - 14} 402 L ${CX + 30} 612 L ${CX + 44} 590 Z" fill="${BASE}" stroke="${LINE}" stroke-width="3" stroke-linejoin="round"/>` +
-          `<path d="M ${CX - shape.sw - 14} 640 L ${CX + shape.sw + 14} 640 L ${CX + shape.sw + 16} 684 L ${CX - shape.sw - 16} 684 Z" fill="${LIGHT}" stroke="${LINE}" stroke-width="3"/>`,
+          `<path d="M ${CX - top} 640 L ${CX + top} 640 L ${CX + bottom} 684 L ${CX - bottom} 684 Z" fill="${LIGHT}" stroke="${LINE}" stroke-width="3"/>`,
         Z.OUTFIT_TRIM,
         'outfitSecondary',
       ),
@@ -367,7 +377,7 @@ const OUTFITS: Record<string, OutfitDraw> = {
       mirrored(
         `<path d="M ${CX - shape.sw - 26} 476 C ${CX - shape.sw - 30} 430 ${CX - shape.sw + 10} 404 ${CX - shape.sw + 60} 414 C ${CX - shape.sw + 40} 440 ${CX - shape.sw + 30} 470 ${CX - shape.sw + 30} 500 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>`,
       ) +
-        `<path d="M ${CX - shape.sw - 4} 690 L ${CX + shape.sw + 4} 690 L ${CX + shape.sw + 8} 724 L ${CX - shape.sw - 8} 724 Z" fill="${SHADE}" stroke="${LINE}" stroke-width="3"/>`,
+        `<path d="M ${CX - (shape.sw + (shape.sides ?? FLARE)[1] - 16)} 690 L ${CX + (shape.sw + (shape.sides ?? FLARE)[1] - 16)} 690 L ${CX + (shape.sw + (shape.sides ?? FLARE)[2] - 16)} 724 L ${CX - (shape.sw + (shape.sides ?? FLARE)[2] - 16)} 724 Z" fill="${SHADE}" stroke="${LINE}" stroke-width="3"/>`,
       Z.OUTFIT_TRIM,
       'outfitSecondary',
     ),

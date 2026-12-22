@@ -65,6 +65,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'body.slim', slot: 'body', label: 'Slim' },
     { id: 'body.average', slot: 'body', label: 'Average' },
     { id: 'body.broad', slot: 'body', label: 'Broad' },
+    { id: 'body.female', slot: 'body', label: 'Female' },
 
     // Ids from v1's single accessory slot are kept so old files still load.
     { id: 'acc.headband', slot: 'hat', label: 'Headband' },
