@@ -15,7 +15,7 @@ import { Designer } from '../ui';
 const registry = new PartRegistry(placeholderRegistry);
 const cache = new ImageCache();
 // Option thumbnails: face parts drawn as the 3D face decals, everything else from the 2D art.
-const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPack2D, { cache }));
+const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPack2D, { cache }), HUMANOID_FACE_LAYOUT);
 
 const designer = new Designer(document.getElementById('app')!, {
   registry,

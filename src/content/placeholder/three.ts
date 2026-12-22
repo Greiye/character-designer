@@ -9,8 +9,12 @@
  *   square, which is warped onto the head's UVs.
  * - Hair and accessories are built in a roomy "design head" space below and
  *   fitted onto the Humanoid head; accessories hang off attach points.
+ * - Hair is made of locks, each a chain of spring joints (bangs, sides,
+ *   back, tails), so they sway and settle; hoops, pendants and scarf tails
+ *   hang from spring joints too. Head and shoulder colliders keep them out.
  */
 import * as THREE from 'three';
+import { springJoint, type SpringParams } from '../../renderers/three/springs';
 import type { BuildContext, ProceduralBinding, ThreeBinding, ThreePack } from '../../renderers/three/types';
 import { drawFace } from './face';
 import {
@@ -201,59 +205,125 @@ function hairCap(ctx: BuildContext, coverage = 0.42): THREE.Mesh {
   return cap;
 }
 
+interface LockOptions {
+  /** Segment count and length (design units). */
+  segments: number;
+  length: number;
+  /** Half-width at the root and at the tip. */
+  width: number;
+  tip?: number;
+  /** Depth relative to width (flat locks < 1). */
+  depth?: number;
+  /** Sides of each segment's cross-section. */
+  sides?: number;
+  spring?: SpringParams;
+  /** Stiffness multiplier from root to tip (tips are looser). */
+  looser?: number;
+}
+
+/**
+ * A hair lock: a chain of spring joints, each holding one tapered segment.
+ * It hangs along the root joint's local -Y; set the root's position and
+ * rotation to place it.
+ */
+function lock(ctx: BuildContext, o: LockOptions): THREE.Group {
+  const seg = o.length / o.segments;
+  const tip = o.tip ?? o.width * 0.15;
+  let root: THREE.Group | null = null;
+  let parent: THREE.Group | null = null;
+  for (let i = 0; i < o.segments; i++) {
+    const r0 = o.width + (tip - o.width) * (i / o.segments);
+    const r1 = o.width + (tip - o.width) * ((i + 1) / o.segments);
+    const stiffness = (o.spring?.stiffness ?? 6) * Math.pow(o.looser ?? 0.75, i);
+    const joint = springJoint(seg, { hitRadius: r1 * 0.3, ...o.spring, stiffness });
+    const geometry = new THREE.CylinderGeometry(r0, r1, seg * 1.04, o.sides ?? 5, 1);
+    geometry.translate(0, -seg / 2, 0);
+    const piece = mesh(geometry, ctx.material('hair'));
+    piece.scale.z = o.depth ?? 0.45;
+    joint.add(piece);
+    if (parent) {
+      joint.position.y = -seg;
+      parent.add(joint);
+    } else root = joint;
+    parent = joint;
+  }
+  return root!;
+}
+
+/** A lock rooted on the head at `angle` around it (0 = front, +x = character's left), hanging down. */
+function headLock(ctx: BuildContext, angle: number, dy: number, tilt: number, o: LockOptions, out = 1.06): THREE.Group {
+  const l = lock(ctx, o);
+  l.position.set(Math.sin(angle) * HEAD_R * HEAD_SCALE.x * out, HEAD_Y + dy, Math.cos(angle) * HEAD_R * HEAD_SCALE.z * out);
+  l.rotation.set(-tilt, angle, 0, 'YXZ');
+  return l;
+}
+
+/** Bangs across the forehead: short chains that brush aside when the head turns. */
 function fringe(ctx: BuildContext, count: number, length: number): THREE.Group {
   const g = new THREE.Group();
   for (let i = 0; i < count; i++) {
     const x = (i / (count - 1) - 0.5) * 0.5;
-    const tuft = mesh(new THREE.ConeGeometry(0.05, length, SEG.cone), ctx.material('hair'));
-    const { position, normal } = onFace(x, 0.17, 0.02);
-    tuft.position.copy(position);
-    tuft.rotation.x = Math.PI + 0.25;
-    tuft.position.addScaledVector(normal, 0.01);
-    g.add(tuft);
+    const { position } = onFace(x, 0.17, 0.03);
+    const bang = lock(ctx, { segments: 2, length, width: 0.055, tip: 0.008, depth: 0.6, spring: { stiffness: 12, gravity: 0.2 } });
+    bang.position.copy(position);
+    bang.rotation.set(-0.3, x * 0.6, 0, 'YXZ');
+    g.add(bang);
   }
   return g;
 }
 
-/** Open-front tube of hair around the head (bob, long). */
-function hairShell(ctx: BuildContext, height: number, flare: number): THREE.Mesh {
-  const shell = mesh(
-    new THREE.CylinderGeometry(HEAD_R * 1.08, HEAD_R * 1.08 + flare, height, 10, 1, true, Math.PI * 0.22, Math.PI * 1.56),
-    ctx.material('hair'),
-  );
-  shell.position.y = HEAD_Y - height / 2 + 0.08;
-  return shell;
+/** Locks around the sides and back, leaving the face open. */
+function curtain(ctx: BuildContext, count: number, from: number, o: LockOptions, flare: number, dy = 0.06): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < count; i++) {
+    const angle = from + ((Math.PI * 2 - from * 2) * i) / (count - 1);
+    g.add(headLock(ctx, angle, dy, flare, o));
+  }
+  return g;
 }
 
 const HAIR: Record<string, ThreeBinding> = {
   'hair.crop': procedural((ctx) => group(hairCap(ctx), fringe(ctx, 6, 0.12))),
   'hair.spiky': procedural((ctx) => {
     const g = group(hairCap(ctx), fringe(ctx, 5, 0.16));
+    const down = new THREE.Vector3(0, -1, 0);
     for (let i = 0; i < 11; i++) {
       const angle = (i / 11) * Math.PI * 2;
-      const spike = mesh(new THREE.ConeGeometry(0.07, 0.32, SEG.cone), ctx.material('hair'));
       const dir = new THREE.Vector3(Math.cos(angle) * 0.75, 0.75, Math.sin(angle) * 0.75 - 0.25).normalize();
-      spike.position.set(0, HEAD_Y + 0.05, 0).addScaledVector(dir, HEAD_R * 1.05);
-      spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      // Spikes are stiff springs pointing out: they only jiggle.
+      const spike = lock(ctx, { segments: 2, length: 0.32, width: 0.07, tip: 0.004, depth: 1, spring: { stiffness: 30, gravity: 0.05 }, looser: 0.9 });
+      spike.position.set(0, HEAD_Y + 0.05, 0).addScaledVector(dir, HEAD_R * 1.0);
+      spike.quaternion.setFromUnitVectors(down, dir);
       g.add(spike);
     }
     return g;
   }),
-  'hair.bob': procedural((ctx) => group(hairCap(ctx, 0.46), hairShell(ctx, 0.48, 0.04), fringe(ctx, 7, 0.1))),
-  'hair.long': procedural((ctx) => group(hairCap(ctx, 0.46), hairShell(ctx, 1.05, 0.16), fringe(ctx, 5, 0.12))),
+  'hair.bob': procedural((ctx) =>
+    group(
+      hairCap(ctx, 0.46),
+      curtain(ctx, 13, 1.05, { segments: 3, length: 0.5, width: 0.085, tip: 0.05, spring: { stiffness: 7 } }, 0.12),
+      fringe(ctx, 7, 0.11),
+    ),
+  ),
+  'hair.long': procedural((ctx) =>
+    group(
+      hairCap(ctx, 0.46),
+      curtain(ctx, 15, 0.95, { segments: 4, length: 1.08, width: 0.085, tip: 0.04, spring: { stiffness: 5, gravity: 0.5 } }, 0.16),
+      fringe(ctx, 5, 0.13),
+    ),
+  ),
   'hair.twintails': procedural((ctx) =>
     group(
       hairCap(ctx),
       fringe(ctx, 6, 0.11),
       pair((side) => {
-        const lock = mesh(new THREE.CapsuleGeometry(0.1, 0.62, SEG.cap, 6), ctx.material('hair'));
-        lock.position.y = -0.38;
+        const tail = lock(ctx, { segments: 4, length: 0.72, width: 0.1, tip: 0.035, depth: 1, sides: 6, spring: { stiffness: 4, drag: 0.25, gravity: 0.6 } });
         const tie = mesh(new THREE.TorusGeometry(0.07, 0.025, SEG.tube, SEG.ring), ctx.material('accent'));
         tie.rotation.x = Math.PI / 2;
-        const tail = group(lock, tie);
-        tail.position.set(side * HEAD_R * 1.05, HEAD_Y + 0.08, -0.05);
-        tail.rotation.z = side * 0.3;
-        return tail;
+        const g = group(tail, tie);
+        g.position.set(side * HEAD_R * 1.05, HEAD_Y + 0.08, -0.05);
+        g.rotation.z = side * 0.3;
+        return g;
       }),
     ),
   ),
@@ -360,8 +430,12 @@ const EARRINGS: Record<string, ThreeBinding> = {
       earPair(() => {
         const hoop = mesh(new THREE.TorusGeometry(0.035, 0.008, SEG.tube, 10), ctx.material('accent'));
         hoop.rotation.y = Math.PI / 2;
-        hoop.position.y = -0.03;
-        return hoop;
+        hoop.position.y = -0.035;
+        // Swings from the lobe.
+        const joint = springJoint(0.07, { stiffness: 2.5, drag: 0.12, gravity: 0.8 });
+        joint.position.y = 0.005;
+        joint.add(hoop);
+        return joint;
       }),
     undefined,
     'head',
@@ -372,10 +446,19 @@ const NECKWEAR: Record<string, ThreeBinding> = {
   'acc.scarf': procedural((ctx) => {
     const wrap = mesh(new THREE.TorusGeometry(0.15, 0.06, SEG.tube + 1, 9), ctx.material('accent'));
     wrap.rotation.x = Math.PI / 2;
-    const tail = mesh(new THREE.BoxGeometry(0.1, 0.38, 0.04), ctx.material('accent', { shade: 0.9 }));
-    tail.position.set(0.1, -0.22, bodyRadius(ctx) * 0.72 + 0.04);
-    tail.rotation.z = 0.12;
-    return group(wrap, tail);
+    // The tail is a two-joint chain hanging from the knot.
+    const knot = springJoint(0.19, { stiffness: 5, drag: 0.3, gravity: 0.6 });
+    const lower = springJoint(0.19, { stiffness: 3.5, drag: 0.3, gravity: 0.6 });
+    for (const [joint, shade] of [[knot, 0.9], [lower, 0.82]] as const) {
+      const piece = mesh(new THREE.BoxGeometry(0.1, 0.2, 0.04), ctx.material('accent', { shade }));
+      piece.position.y = -0.095;
+      joint.add(piece);
+    }
+    lower.position.y = -0.19;
+    knot.add(lower);
+    knot.position.set(0.1, -0.03, bodyRadius(ctx) * 0.72 + 0.04);
+    knot.rotation.z = 0.12;
+    return group(wrap, knot);
   }, 'body', 'neck'),
   'neck.pendant': procedural((ctx) => {
     const chain = mesh(new THREE.TorusGeometry(0.15, 0.007, 3, 12), ctx.material(null, { color: '#b9b2a0' }));
@@ -383,8 +466,11 @@ const NECKWEAR: Record<string, ThreeBinding> = {
     chain.position.set(0, -0.08, 0.06);
     const gem = mesh(new THREE.OctahedronGeometry(0.04, 0), ctx.material('accent'));
     gem.scale.set(0.8, 1.2, 0.5);
-    gem.position.set(0, -0.15, bodyRadius(ctx) * 0.72 * 0.55 + 0.06);
-    return group(chain, gem);
+    gem.position.y = -0.05;
+    const drop = springJoint(0.06, { stiffness: 3, drag: 0.15, gravity: 0.8 });
+    drop.position.set(0, -0.1, bodyRadius(ctx) * 0.72 * 0.55 + 0.06);
+    drop.add(gem);
+    return group(chain, drop);
   }, 'body', 'neck'),
   'neck.choker': procedural((ctx) => {
     const choker = mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.045, 7, 1, true), ctx.material('accent'));
@@ -439,6 +525,13 @@ export function humanoidPack(layout: UvLayout = 'nonOverlapping'): ThreePack {
       slots: ['eyes', 'brows', 'mouth'],
       tintChannels: ['eyes', 'hair', 'skin'],
     },
+    // Head and shoulders, for hair locks and dangling accessories (meters).
+    springColliders: [
+      { position: HUMANOID_HEAD.center.toArray(), radius: 0.075 },
+      { position: [0, 1.36, -0.005], radius: 0.11 },
+      { position: [0.13, 1.43, -0.005], radius: 0.065 },
+      { position: [-0.13, 1.43, -0.005], radius: 0.065 },
+    ],
     texture: {
       size: 2048,
       draw: (ctx, character, { face, faceSize }) => drawHumanoidTexture(ctx, character, { layout, face, faceSize }),

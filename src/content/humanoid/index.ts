@@ -106,6 +106,7 @@ export const HUMANOID_FACE_LAYOUT: FaceLayout = {
   mouthY: 163,
   featureScale: 0.5,
   head: { cx: 128, cy: 136, rx: 66, ry: 118 },
+  style: 'realistic',
 };
 
 /** Face units -> centimeters on the front of the head (x, y). */

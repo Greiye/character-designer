@@ -4,6 +4,8 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { SpringBones, markSpringBones } from './springs';
 import type { BuildContext, GltfBinding, MaterialOptions, ThreeBinding, ThreePack } from './types';
 
 export interface ThreeRendererOptions {
@@ -11,6 +13,14 @@ export interface ThreeRendererOptions {
   controls?: boolean;
   /** Scene background color; omit for transparent. */
   background?: string;
+  /**
+   * Spring physics on hair and dangling accessories (default true). With
+   * 'camera', orbiting the camera swings them as if the character turned
+   * (the maker); with 'world', they react to the character moving in the
+   * scene (games: call `updateSprings` from your own loop when the
+   * character lives in your scene).
+   */
+  springs?: boolean | 'camera' | 'world';
 }
 
 interface SlotEntry {
@@ -49,6 +59,11 @@ export class ThreeRenderer implements CharacterRenderer {
   private readonly paintCache = new Map<string, Promise<CanvasImageSource | null>>();
   private expressionOverride: string | null = null;
   private last: CharacterData | null = null;
+  /** Spring bones under the character root. */
+  readonly springs: SpringBones;
+  private springFrame = 0;
+  private springIdle = 0;
+  private springTime = 0;
 
   constructor(
     readonly registry: PartRegistry,
@@ -66,6 +81,8 @@ export class ThreeRenderer implements CharacterRenderer {
     this.scene.add(key);
     if (options.background) this.scene.background = new THREE.Color(options.background);
     this.cameraTarget = new THREE.Vector3(...cam.target);
+    this.springs = new SpringBones(this.root);
+    this.springs.colliders = pack.springColliders ?? [];
     for (const [name, def] of Object.entries(pack.anchors ?? {})) {
       const anchor = new THREE.Group();
       anchor.name = `anchor:${name}`;
@@ -111,7 +128,10 @@ export class ThreeRenderer implements CharacterRenderer {
       controls.enablePan = false;
       controls.minDistance = 1.5;
       controls.maxDistance = 8;
-      controls.addEventListener('change', () => this.requestFrame());
+      controls.addEventListener('change', () => {
+        this.requestFrame();
+        this.kickSprings();
+      });
       controls.update();
       this.controls = controls;
     }
@@ -170,9 +190,40 @@ export class ThreeRenderer implements CharacterRenderer {
       this.slots.set(slot, { key: entry.key, object: entry.object });
     }
 
+    if (built.size) {
+      this.springs.rebuild();
+      this.kickSprings();
+    }
     this.applyTints(character);
     await this.updateFace(character, token);
     this.requestFrame();
+  }
+
+  /**
+   * Steps the spring bones by `dt` seconds, for games that put `object` in
+   * their own scene and render it themselves. Inertia is measured in world
+   * space unless you pass another `frame`.
+   */
+  updateSprings(dt: number, frame?: THREE.Object3D): boolean {
+    return this.springs.update(dt, frame);
+  }
+
+  /** Runs the spring loop until hair and accessories settle. */
+  private kickSprings(): void {
+    if (this.options.springs === false || !this.renderer || !this.springs.count) return;
+    this.springIdle = 0;
+    if (this.springFrame) return;
+    this.springTime = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - this.springTime) / 1000);
+      this.springTime = now;
+      const frame = this.options.springs === 'world' ? undefined : this.camera;
+      const moving = this.springs.update(dt, frame);
+      this.renderer?.render(this.scene, this.camera);
+      this.springIdle = moving ? 0 : this.springIdle + 1;
+      this.springFrame = this.renderer && this.springIdle < 30 ? requestAnimationFrame(tick) : 0;
+    };
+    this.springFrame = requestAnimationFrame(tick);
   }
 
   exportImage(): Promise<Blob> {
@@ -185,6 +236,8 @@ export class ThreeRenderer implements CharacterRenderer {
 
   dispose(): void {
     this.token++;
+    if (this.springFrame) cancelAnimationFrame(this.springFrame);
+    this.springFrame = 0;
     this.observer?.disconnect();
     this.controls?.dispose();
     for (const entry of this.slots.values()) disposeObject(entry.object);
@@ -363,7 +416,8 @@ export class ThreeRenderer implements CharacterRenderer {
     const gltf = await pending;
     const template = source.node ? gltf.scene.getObjectByName(source.node) : gltf.scene;
     if (!template) throw new Error(`Node "${source.node}" not found in ${source.url}`);
-    const object = template.clone(true);
+    // SkeletonUtils keeps skinned meshes bound to the cloned bones.
+    const object = cloneSkinned(template);
     // Clones share geometry with the cached file, so disposeObject must leave it alone.
     object.userData.sharedGeometry = true;
     object.traverse((node) => {
@@ -377,6 +431,7 @@ export class ThreeRenderer implements CharacterRenderer {
       });
       mesh.material = Array.isArray(mesh.material) ? materials : materials[0]!;
     });
+    if (binding.springs) markSpringBones(object, new RegExp(binding.springs.match), binding.springs);
     return object;
   }
 }

@@ -213,6 +213,9 @@ The 3D view is the default. It is built on the **Humanoid base mesh** (`assets-s
 - Body types widen or slim the torso and legs; the head stays as modeled.
 - Hair and accessories are modeled in a roomy design-head space and fitted onto the Humanoid head and neck; their attach points (`crown`, `eyes`, `head`, `earL`, `earR`, `neck`) are exported fitted.
 
+- Faces on the Humanoid use the **realistic** decal style (`FaceLayout.style`): shaded eyes with iris, lids and lashes, hair-stroke brows, a nose, lips with teeth and tongue, and soft shading, for every expression. The cartoon style is still there (`style: 'cartoon'`).
+- **Spring physics:** hair is built from locks, each a chain of spring joints (`springJoint`, `SpringBones`), and hoop earrings, the pendant and the scarf tail hang from spring joints, so they sway and settle. Head and shoulder spheres (`pack.springColliders`) keep them out of the body. In the maker, orbiting the camera swings them as if the character turned (`springs: 'camera'`, the default). Games that put `renderer.object` in their own scene call `renderer.updateSprings(dt)` each frame. A glTF part can bring its own hair armature: `springs: { match: '^Hair' }` turns the matching bones into spring chains.
+
 The 3D path reuses everything except the asset pack:
 
 - **Same registry and part ids.** A `ThreePack` maps each part id to a binding. Saved characters load unchanged.

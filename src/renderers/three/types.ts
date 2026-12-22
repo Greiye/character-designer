@@ -1,3 +1,4 @@
+import type { SpringCollider, SpringParams } from './springs';
 import type { Material, Object3D } from 'three';
 import type { AssetPack } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
@@ -74,6 +75,11 @@ export interface GltfBinding {
   variants?: Record<PartId, { url: string; node?: string }>;
   /** Attach point to load this model under, as for procedural parts. */
   anchor?: string;
+  /**
+   * Spring bones in the model, e.g. a hair armature: nodes whose names
+   * match `match` (a regular expression) sway and settle.
+   */
+  springs?: SpringParams & { match: string };
 }
 
 /** A part painted into the character texture instead of being a mesh (e.g. outfits on a UV-mapped body). */
@@ -131,4 +137,6 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   texture?: CharacterTextureDef;
   /** Faceted low-poly look: flat-shaded Lambert materials instead of toon. */
   flatShading?: boolean;
+  /** Spheres that spring bones (hair locks, dangling accessories) can't pass through, in character space. */
+  springColliders?: SpringCollider[];
 }
