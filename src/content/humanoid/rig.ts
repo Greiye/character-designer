@@ -9,6 +9,7 @@
  * are plain THREE.AnimationClips that any AnimationMixer can play.
  */
 import * as THREE from 'three';
+import { springData, type SpringParams } from '../../renderers/three/springs';
 
 export const HUMANOID_BONES = [
   'hips', 'spine', 'chest', 'neck', 'head',
@@ -62,6 +63,22 @@ const CHILD: Partial<Record<HumanoidBone, HumanoidBone>> = {
   leftUpperLeg: 'leftLowerLeg', leftLowerLeg: 'leftFoot', rightUpperLeg: 'rightLowerLeg', rightLowerLeg: 'rightFoot',
 };
 
+/**
+ * An extra bone for secondary motion, e.g. on the female body. It is a spring
+ * joint, so clips leave it alone and SpringBones moves it. Meshes without soft
+ * bones keep exactly the skeleton above.
+ */
+export interface SoftBone {
+  name: string;
+  parent: HumanoidBone;
+  /** Pivot and tail on the reshaped body, centimeters. */
+  joint: THREE.Vector3Tuple;
+  tail: THREE.Vector3Tuple;
+  spring: SpringParams;
+  /** Share (0..1) of a vertex of the original mesh (centimeters) that follows this bone. */
+  weight(x: number, y: number, z: number): number;
+}
+
 type Reshape = (x: number, y: number, z: number) => THREE.Vector3Tuple;
 
 /** Joint positions in meters for a reshaped body (the same reshape as the mesh). */
@@ -72,7 +89,10 @@ export function humanoidJoints(reshape: Reshape): Record<HumanoidBone, THREE.Vec
 }
 
 /** Bones (named, parented, in bind pose) and the skeleton for them. */
-export function buildHumanoidSkeleton(reshape: Reshape): { root: THREE.Bone; bones: Record<HumanoidBone, THREE.Bone>; skeleton: THREE.Skeleton } {
+export function buildHumanoidSkeleton(
+  reshape: Reshape,
+  soft: SoftBone[] = [],
+): { root: THREE.Bone; bones: Record<HumanoidBone, THREE.Bone>; skeleton: THREE.Skeleton } {
   const joints = humanoidJoints(reshape);
   const bones = {} as Record<HumanoidBone, THREE.Bone>;
   for (const name of HUMANOID_BONES) {
@@ -88,7 +108,17 @@ export function buildHumanoidSkeleton(reshape: Reshape): { root: THREE.Bone; bon
       bones[parent].add(bone);
     } else bone.position.copy(joints[name]);
   }
-  return { root: bones.hips, bones, skeleton: new THREE.Skeleton(HUMANOID_BONES.map((b) => bones[b])) };
+  const extra = soft.map((def) => {
+    const bone = new THREE.Bone();
+    bone.name = def.name;
+    const joint = new THREE.Vector3(...def.joint).multiplyScalar(0.01);
+    const along = new THREE.Vector3(...def.tail).multiplyScalar(0.01).sub(joint);
+    bone.position.subVectors(joint, joints[def.parent]);
+    bone.userData.spring = springData(along.length(), { ...def.spring, axis: along.normalize().toArray() });
+    bones[def.parent].add(bone);
+    return bone;
+  });
+  return { root: bones.hips, bones, skeleton: new THREE.Skeleton([...HUMANOID_BONES.map((b) => bones[b]), ...extra]) };
 }
 
 // Skin weights.
@@ -134,20 +164,29 @@ export function humanoidWeights(x: number, y: number, _z: number): [HumanoidBone
   return torso();
 }
 
-/** Adds skinIndex/skinWeight to a Humanoid geometry, from the original (cm) positions. */
-export function skinHumanoid(geometry: THREE.BufferGeometry, originalCm: ArrayLike<number>): void {
+/** Adds skinIndex/skinWeight to a Humanoid geometry, from the original (cm) positions. `soft` as given to the skeleton. */
+export function skinHumanoid(geometry: THREE.BufferGeometry, originalCm: ArrayLike<number>, soft: SoftBone[] = []): void {
   const count = originalCm.length / 3;
   const index = new Uint16Array(count * 4);
   const weight = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
-    const merged = new Map<HumanoidBone, number>();
-    for (const [b, w] of humanoidWeights(originalCm[i * 3]!, originalCm[i * 3 + 1]!, originalCm[i * 3 + 2]!)) {
-      merged.set(b, (merged.get(b) ?? 0) + w);
+    const at = [originalCm[i * 3]!, originalCm[i * 3 + 1]!, originalCm[i * 3 + 2]!] as const;
+    // Bone index -> weight. Soft bones come after the skeleton's own and take their share first.
+    const merged = new Map<number, number>();
+    let left = 1;
+    soft.forEach((def, k) => {
+      const w = Math.min(left, def.weight(...at));
+      merged.set(HUMANOID_BONES.length + k, w);
+      left -= w;
+    });
+    for (const [b, w] of humanoidWeights(...at)) {
+      const bone = HUMANOID_BONES.indexOf(b);
+      merged.set(bone, (merged.get(bone) ?? 0) + w * left);
     }
     const top = [...merged].filter(([, w]) => w > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const total = top.reduce((a, [, w]) => a + w, 0) || 1;
     top.forEach(([b, w], k) => {
-      index[i * 4 + k] = HUMANOID_BONES.indexOf(b);
+      index[i * 4 + k] = b;
       weight[i * 4 + k] = w / total;
     });
   }

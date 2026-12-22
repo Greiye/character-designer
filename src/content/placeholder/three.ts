@@ -20,6 +20,7 @@ import { drawFace } from './face';
 import { HUMANOID_ANIMATIONS, HUMANOID_CLIP_SHOULDERS, humanoidAnimations } from '../humanoid/animations';
 import { HUMANOID_PROPS } from '../humanoid/props';
 import { buildHumanoidSkeleton, skinHumanoid } from '../humanoid/rig';
+import { FEMALE_SOFT_BONES, refineFemale, reshapeFemaleCm } from '../humanoid/female';
 import {
   HUMANOID_FACE_LAYOUT,
   HUMANOID_TEXTURE_CHANNELS,
@@ -45,6 +46,7 @@ const BODY_R: Record<string, number> = {
   'body.slim': 0.3,
   'body.average': 0.36,
   'body.broad': 0.44,
+  'body.female': 0.33,
 };
 
 const bodyRadius = (ctx: BuildContext) => BODY_R[ctx.character.parts.body ?? ''] ?? 0.36;
@@ -166,16 +168,18 @@ const ANCHOR_FIT: Record<keyof typeof ANCHORS, Fit> = {
 
 // ---------------------------------------------------------------- body
 
-/** Torso/leg width and depth per body type. Arms move out with the shoulders. */
+/** Torso/leg width and depth per body type. Arms move out with the shoulders. The female body has its own reshape. */
 const BODY_SHAPE: Record<string, { width: number; depth: number }> = {
   'body.slim': { width: 0.88, depth: 0.9 },
   'body.average': { width: 1, depth: 1 },
   'body.broad': { width: 1.16, depth: 1.12 },
 };
+const FEMALE = 'body.female';
 const SHOULDER_CM = 18;
 
 /** Reshapes a mesh point (centimeters) for a body type: torso and legs widen or slim, arms move with the shoulders, the head stays. */
 function reshapeCm(body: string): (x: number, y: number, z: number) => THREE.Vector3Tuple {
+  if (body === FEMALE) return reshapeFemaleCm;
   const shape = BODY_SHAPE[body] ?? BODY_SHAPE['body.average']!;
   return (x, y, z) => {
     const neckUp = y > 150; // leave the head alone
@@ -185,9 +189,15 @@ function reshapeCm(body: string): (x: number, y: number, z: number) => THREE.Vec
   };
 }
 
-/** The Humanoid mesh in meters with one UV set, reshaped for a body type. */
-export function humanoidGeometry(layout: UvLayout, body = 'body.average'): THREE.BufferGeometry {
+/** Mesh corners before reshaping (centimeters) and their UVs; the female body has more triangles where it curves. */
+function bodySource(layout: UvLayout, body: string): { positions: Float32Array; uvs: Float32Array } {
   const { positions, uv } = humanoidData();
+  return body === FEMALE ? refineFemale(positions, uv[layout]) : { positions, uvs: uv[layout] };
+}
+
+/** The Humanoid mesh in meters with one UV set, reshaped for a body type. */
+export function humanoidGeometry(layout: UvLayout, body = 'body.average', source = bodySource(layout, body)): THREE.BufferGeometry {
+  const { positions, uvs } = source;
   const reshape = reshapeCm(body);
   const out = new Float32Array(positions.length);
   for (let i = 0; i < positions.length; i += 3) {
@@ -198,17 +208,19 @@ export function humanoidGeometry(layout: UvLayout, body = 'body.average'): THREE
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(out, 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uv[layout].slice(), 2));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs.slice(), 2));
   geometry.computeVertexNormals();
   return geometry;
 }
 
 /** The skinned body: Humanoid mesh + skeleton (bones named as in `HUMANOID_BONES`), in bind pose. */
 export function humanoidBody(layout: UvLayout, body: string, material: THREE.Material): THREE.SkinnedMesh {
-  const geometry = humanoidGeometry(layout, body);
-  skinHumanoid(geometry, humanoidData().positions);
+  const source = bodySource(layout, body);
+  const soft = body === FEMALE ? FEMALE_SOFT_BONES : [];
+  const geometry = humanoidGeometry(layout, body, source);
+  skinHumanoid(geometry, source.positions, soft);
   const skinned = new THREE.SkinnedMesh(geometry, material);
-  const { root, skeleton } = buildHumanoidSkeleton(reshapeCm(body));
+  const { root, skeleton } = buildHumanoidSkeleton(reshapeCm(body), soft);
   skinned.add(root);
   skinned.bind(skeleton);
   // Bones move it past its bind-pose bounds.
@@ -523,7 +535,7 @@ const ANCHORED: Record<string, ThreeBinding>[] = [HATS, GLASSES, EARRINGS, NECKW
 
 function buildParts(layout: UvLayout): Record<string, ThreeBinding> {
   const parts: Record<string, ThreeBinding> = {};
-  for (const id of Object.keys(BODY_SHAPE)) parts[id] = buildBody(id, layout);
+  for (const id of [...Object.keys(BODY_SHAPE), FEMALE]) parts[id] = buildBody(id, layout);
   for (const id of FACE_PARTS) parts[id] = { kind: 'face' };
   for (const id of OUTFIT_PARTS) parts[id] = { kind: 'texture' };
   // Hair is built around the head and hangs under the head anchor, so it follows the head bone.

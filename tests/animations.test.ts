@@ -81,7 +81,7 @@ describe('Holding things', () => {
 
   it('keeps the left hand on the rifle for every body type', async () => {
     expect(average).toBeLessThan(0.01);
-    for (const body of ['body.slim', 'body.broad']) expect(await gap(body), body).toBeLessThan(0.015);
+    for (const body of ['body.slim', 'body.broad', 'body.female']) expect(await gap(body), body).toBeLessThan(0.015);
   });
 
   it('points the barrel forward when aiming', async () => {
