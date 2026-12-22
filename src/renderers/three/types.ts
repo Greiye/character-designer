@@ -125,6 +125,43 @@ export interface FaceTextureDef {
   tintChannels?: TintChannelId[];
 }
 
+/** What a menu or a game needs to know about a clip. */
+export interface AnimationInfo {
+  label: string;
+  /** Menu section. */
+  group: string;
+  /** Repeats until something else plays. */
+  loop?: boolean;
+  /** Clip that follows when this one ends (default: the idle clip). */
+  next?: string;
+  /** Stays on its last frame when it ends (a death). */
+  hold?: boolean;
+  /** Props (keys of the pack's `props`) it is made for. */
+  props?: string[];
+  /** Hands hold something together (a rifle, reins): keep them where the clip puts them on wider and narrower bodies too. */
+  placedHands?: boolean;
+}
+
+/** What is playing, for props that move along (a horse's legs, a bow's string). */
+export interface PropMotion {
+  clip: string;
+  /** Seconds into the clip, and the same as 0..1. */
+  time: number;
+  phase: number;
+  bone(name: string): Object3D | undefined;
+}
+
+/** Something to hold, sit on or ride. */
+export interface PropDef {
+  build(ctx: BuildContext): Object3D;
+  /** Bone that carries it; without one it stands at the character's feet. */
+  bone?: string;
+  /** Place relative to the bone's joint (or the feet), in the bind pose. */
+  position?: [number, number, number];
+  quaternion?: [number, number, number, number];
+  animate?(object: Object3D, motion: PropMotion): void;
+}
+
 export interface ThreePack extends AssetPack<ThreeBinding> {
   renderer: 'three';
   camera?: {
@@ -147,6 +184,12 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   springColliders?: SpringCollider[];
   /** Animation clips for the body's bones, played by name (`renderer.play('jump')`). */
   animations?: Record<string, AnimationClip>;
+  /** Loops, follow-ups and props per clip. Clips without an entry play once. */
+  animationInfo?: Record<string, AnimationInfo>;
+  /** Shoulder joints (relative to the chest joint, bind pose) of the body the clips were made on, for `placedHands`. */
+  clipShoulders?: { left: [number, number, number]; right: [number, number, number] };
+  /** Weapons, seats and mounts, shown with `renderer.setProps(['rifle'])`. */
+  props?: Record<string, PropDef>;
   /** Clip that loops when nothing else plays. */
   idleAnimation?: string;
 }

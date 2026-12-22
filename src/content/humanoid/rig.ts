@@ -157,8 +157,12 @@ export function skinHumanoid(geometry: THREE.BufferGeometry, originalCm: ArrayLi
 
 // Poses and clips.
 
-/** Per bone: a direction to point along (character space), and/or an extra local twist/tilt (Euler radians). */
-export type HumanoidPose = Partial<Record<HumanoidBone, { aim?: THREE.Vector3Tuple; turn?: THREE.Vector3Tuple }>> & {
+/**
+ * Per bone: a direction to point along (character space), and/or an extra
+ * local twist/tilt (Euler radians), or `world`: the exact rotation from the
+ * bind pose in character space (hands holding something).
+ */
+export type HumanoidPose = Partial<Record<HumanoidBone, { aim?: THREE.Vector3Tuple; turn?: THREE.Vector3Tuple; world?: THREE.Quaternion }>> & {
   /** Hips offset in meters from the bind position (jumps, crouches, lunges). */
   offset?: THREE.Vector3Tuple;
 };
@@ -184,6 +188,7 @@ export function poseRotations(pose: HumanoidPose): Record<HumanoidBone, THREE.Qu
       const target = new THREE.Vector3(...spec.aim).normalize();
       w = new THREE.Quaternion().setFromUnitVectors(current, target).multiply(wp);
     }
+    if (spec?.world) w = spec.world.clone();
     if (spec?.turn) w.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...spec.turn)));
     world[bone] = w;
     local[bone] = wp.clone().invert().multiply(w);

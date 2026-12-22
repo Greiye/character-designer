@@ -22,7 +22,7 @@ export type HumanoidRegion = (typeof HUMANOID_REGIONS)[number];
 export type UvLayout = 'nonOverlapping' | 'overlapping';
 export { HUMANOID_REGIONS, HUMANOID_TRIANGLES };
 
-function decode(b64: string): Uint8Array {
+export function decodeBase64(b64: string): Uint8Array {
   if (typeof atob === 'function') {
     const bin = atob(b64);
     const out = new Uint8Array(bin.length);
@@ -42,11 +42,11 @@ let cache: { positions: Float32Array; uv: Record<UvLayout, Float32Array>; region
 /** Positions in centimeters, both UV sets, and a region index per triangle. */
 export function humanoidData() {
   if (cache) return cache;
-  const p = view(decode(POSITIONS_CM100), Int16Array, 2);
+  const p = view(decodeBase64(POSITIONS_CM100), Int16Array, 2);
   const positions = new Float32Array(p.length);
   for (let i = 0; i < p.length; i++) positions[i] = p[i]! / 100;
   const uv = (b64: string) => {
-    const raw = view(decode(b64), Uint16Array, 2);
+    const raw = view(decodeBase64(b64), Uint16Array, 2);
     const out = new Float32Array(raw.length);
     for (let i = 0; i < raw.length; i++) out[i] = raw[i]! / 65535;
     return out;
@@ -54,7 +54,7 @@ export function humanoidData() {
   cache = {
     positions,
     uv: { nonOverlapping: uv(UV_NON_OVERLAPPING), overlapping: uv(UV_OVERLAPPING) },
-    regions: decode(TRIANGLE_REGIONS),
+    regions: decodeBase64(TRIANGLE_REGIONS),
   };
   return cache;
 }

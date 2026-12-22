@@ -17,7 +17,9 @@ import * as THREE from 'three';
 import { springJoint, type SpringParams } from '../../renderers/three/springs';
 import type { BuildContext, ProceduralBinding, ThreeBinding, ThreePack } from '../../renderers/three/types';
 import { drawFace } from './face';
-import { buildHumanoidSkeleton, humanoidClips, skinHumanoid } from '../humanoid/rig';
+import { HUMANOID_ANIMATIONS, HUMANOID_CLIP_SHOULDERS, humanoidAnimations } from '../humanoid/animations';
+import { HUMANOID_PROPS } from '../humanoid/props';
+import { buildHumanoidSkeleton, skinHumanoid } from '../humanoid/rig';
 import {
   HUMANOID_FACE_LAYOUT,
   HUMANOID_TEXTURE_CHANNELS,
@@ -535,6 +537,8 @@ function buildParts(layout: UvLayout): Record<string, ThreeBinding> {
   return parts;
 }
 
+export { layerClips } from '../humanoid/actions';
+
 const FACE_SIZE = 512;
 
 /** The pack for one UV layout of the Humanoid. */
@@ -552,7 +556,10 @@ export function humanoidPack(layout: UvLayout = 'nonOverlapping'): ThreePack {
       ]),
     ),
     // Bones from the rig; the renderer plays `idle` and these clips by name.
-    animations: humanoidClips(),
+    animations: humanoidAnimations(),
+    animationInfo: HUMANOID_ANIMATIONS,
+    props: HUMANOID_PROPS,
+    clipShoulders: HUMANOID_CLIP_SHOULDERS,
     idleAnimation: 'idle',
     face: {
       size: FACE_SIZE,

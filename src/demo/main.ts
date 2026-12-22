@@ -48,12 +48,17 @@ const designer = new Designer(document.getElementById('app')!, {
 
 // ---------------------------------------------------------------- animation test panel
 
-/** Test actions: a body clip from the rig, an expression for a moment, and a line. */
-const ACTIONS: Record<string, { clip: string; expression: string; ms: number; line?: string }> = {
-  Jump: { clip: 'jump', expression: 'surprised', ms: 900 },
-  Attack: { clip: 'attack', expression: 'shout', ms: 800, line: 'Hyaa!' },
-  Hit: { clip: 'hit', expression: 'angry', ms: 900, line: 'Ow!' },
-  Cheer: { clip: 'cheer', expression: 'laugh', ms: 1300, line: 'We did it!' },
+/** Faces and lines for clips that have one; the rest keep the character's own expression. */
+const REACTIONS: Record<string, { expression: string; ms: number; line?: string }> = {
+  jump: { expression: 'surprised', ms: 900 },
+  attack: { expression: 'shout', ms: 800, line: 'Hyaa!' },
+  hit: { expression: 'angry', ms: 900, line: 'Ow!' },
+  cheer: { expression: 'laugh', ms: 1300, line: 'We did it!' },
+  swordAttack: { expression: 'shout', ms: 1200, line: 'Hyaa!' },
+  swordHeavy: { expression: 'shout', ms: 3500 },
+  hitBody: { expression: 'angry', ms: 700 },
+  hitHead: { expression: 'angry', ms: 700 },
+  wave: { expression: 'laugh', ms: 1600, line: 'Hey!' },
 };
 
 let animator: FaceAnimator | null = null;
@@ -66,35 +71,64 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
   const wrap = document.querySelector('.cd-stage-wrap');
   if (!wrap) return;
   wrap.querySelector('.anim-test')?.remove();
+  const info = renderer.pack.animationInfo ?? {};
   const panel = document.createElement('div');
   panel.className = 'anim-test';
   panel.style.cssText =
-    'position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:calc(100% - 24px);' +
+    'position:absolute;left:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;max-width:min(620px,calc(100% - 24px));' +
     'background:rgba(16,18,24,.72);padding:8px;border-radius:10px;font:13px system-ui;color:#e8e8ee;z-index:2';
+  const row = (label?: string) => {
+    const r = document.createElement('div');
+    r.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center';
+    if (label) {
+      r.setAttribute('role', 'group');
+      r.setAttribute('aria-label', label);
+    }
+    panel.append(r);
+    return r;
+  };
+  const field = 'padding:6px 8px;border-radius:6px;border:1px solid #444;background:#1c1f26;color:inherit;font:inherit';
   const input = document.createElement('input');
   input.value = 'Hey! Ready to fly? Let’s go.';
-  input.style.cssText = 'flex:1;min-width:160px;padding:6px 8px;border-radius:6px;border:1px solid #444;background:#1c1f26;color:inherit';
+  input.setAttribute('aria-label', 'Line to say');
+  input.style.cssText = `flex:1;min-width:160px;${field}`;
   const btn = (label: string, run: () => void) => {
     const b = document.createElement('button');
+    b.type = 'button';
     b.textContent = label;
     b.style.cssText = 'padding:6px 10px;border-radius:6px;border:0;background:#f0a63a;color:#1a1a1a;font-weight:600;cursor:pointer';
     b.onclick = run;
     return b;
   };
-  panel.append(
-    input,
-    btn('Talk', talk),
-    ...Object.entries(ACTIONS).map(([label, a]) =>
-      btn(label, () => {
-        void current.react(a.expression, a.ms);
-        if (a.line) void current.talk(a.line);
-        void renderer.play(a.clip);
-      }),
-    ),
-  );
+
+  const groups = [...new Set(Object.values(info).map((i) => i.group))];
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', 'Animation group');
+  select.style.cssText = field;
+  select.append(...groups.map((g) => new Option(g, g)));
+  const clips = row('Animations');
+  const showGroup = () =>
+    clips.replaceChildren(
+      ...Object.entries(info)
+        .filter(([name, i]) => i.group === select.value && name !== 'talk')
+        .map(([name, i]) => btn(i.label, () => playClip(name))),
+    );
+  select.onchange = showGroup;
+  showGroup();
+  row().append(select, btn('Stop', () => playClip('idle')), input, btn('Talk', talk));
+
+  function playClip(name: string) {
+    renderer.setProps(info[name]?.props ?? []);
+    void renderer.play(name);
+    const reaction = REACTIONS[name];
+    if (!reaction) return;
+    void current.react(reaction.expression, reaction.ms);
+    if (reaction.line) void current.talk(reaction.line);
+  }
   function talk() {
     void current.talk(input.value);
-    void renderer.play('talk');
+    // Mid-ride or aiming, only the face talks.
+    if (renderer.playing === 'idle') void renderer.play('talk');
   }
   input.addEventListener('keydown', (e) => e.key === 'Enter' && talk());
   wrap.appendChild(panel);
