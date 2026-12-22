@@ -1,5 +1,5 @@
 import type { SpringCollider, SpringParams } from './springs';
-import type { Material, Object3D } from 'three';
+import type { AnimationClip, Material, Object3D } from 'three';
 import type { AssetPack } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 
@@ -93,6 +93,8 @@ export type ThreeBinding = ProceduralBinding | GltfBinding | FaceBinding | Textu
 /** A named attach point on the character (crown, ears, neck...). */
 export interface AnchorDef {
   position: [number, number, number];
+  /** Bone (by name, in a skinned body part) the anchor follows. Positions are given in the bind pose. */
+  bone?: string;
   /** Euler angles in radians. */
   rotation?: [number, number, number];
 }
@@ -143,4 +145,8 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   flatShading?: boolean;
   /** Spheres that spring bones (hair locks, dangling accessories) can't pass through, in character space. */
   springColliders?: SpringCollider[];
+  /** Animation clips for the body's bones, played by name (`renderer.play('jump')`). */
+  animations?: Record<string, AnimationClip>;
+  /** Clip that loops when nothing else plays. */
+  idleAnimation?: string;
 }

@@ -48,51 +48,12 @@ const designer = new Designer(document.getElementById('app')!, {
 
 // ---------------------------------------------------------------- animation test panel
 
-/** Whole-body moves for testing (the Humanoid has no rig yet): `object` moves, hair springs react. */
-const MOTIONS: Record<string, { expression: string; ms: number; line?: string; move: (t: number, o: import('three').Object3D) => boolean }> = {
-  Jump: {
-    expression: 'surprised',
-    ms: 700,
-    move: (t, o) => {
-      o.position.y = t < 0.55 ? 0.28 * Math.sin((Math.PI * t) / 0.55) : 0;
-      return t < 0.55;
-    },
-  },
-  Attack: {
-    expression: 'shout',
-    ms: 800,
-    line: 'Hyaa!',
-    move: (t, o) => {
-      const k = t < 0.45 ? Math.sin((Math.PI * t) / 0.45) : 0;
-      o.position.z = 0.3 * k;
-      o.rotation.x = 0.18 * k;
-      o.rotation.y = -0.35 * k;
-      return t < 0.45;
-    },
-  },
-  Hit: {
-    expression: 'angry',
-    ms: 900,
-    line: 'Ow!',
-    move: (t, o) => {
-      const k = t < 0.5 ? 1 - t / 0.5 : 0;
-      o.position.z = -0.14 * Math.sin(Math.min(1, t / 0.12) * Math.PI * 0.5) * k;
-      o.position.x = 0.035 * Math.sin(t * 55) * k;
-      o.rotation.x = -0.12 * k;
-      return t < 0.5;
-    },
-  },
-  Cheer: {
-    expression: 'laugh',
-    ms: 1300,
-    line: 'We did it!',
-    move: (t, o) => {
-      const hop = (t % 0.45) / 0.45;
-      o.position.y = t < 0.9 ? 0.16 * Math.sin(Math.PI * hop) : 0;
-      o.rotation.y = t < 0.9 ? (Math.PI * 2 * t) / 0.9 : 0;
-      return t < 0.9;
-    },
-  },
+/** Test actions: a body clip from the rig, an expression for a moment, and a line. */
+const ACTIONS: Record<string, { clip: string; expression: string; ms: number; line?: string }> = {
+  Jump: { clip: 'jump', expression: 'surprised', ms: 900 },
+  Attack: { clip: 'attack', expression: 'shout', ms: 800, line: 'Hyaa!' },
+  Hit: { clip: 'hit', expression: 'angry', ms: 900, line: 'Ow!' },
+  Cheer: { clip: 'cheer', expression: 'laugh', ms: 1300, line: 'We did it!' },
 };
 
 let animator: FaceAnimator | null = null;
@@ -122,20 +83,20 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
   };
   panel.append(
     input,
-    btn('Talk', () => void current.talk(input.value)),
-    ...Object.entries(MOTIONS).map(([label, m]) =>
+    btn('Talk', talk),
+    ...Object.entries(ACTIONS).map(([label, a]) =>
       btn(label, () => {
-        void current.react(m.expression, m.ms);
-        if (m.line) void current.talk(m.line);
-        const o = renderer.object;
-        void renderer.animate((_, t) => m.move(t, o)).then(() => {
-          o.position.set(0, 0, 0);
-          o.rotation.set(0, 0, 0);
-        });
+        void current.react(a.expression, a.ms);
+        if (a.line) void current.talk(a.line);
+        void renderer.play(a.clip);
       }),
     ),
   );
-  input.addEventListener('keydown', (e) => e.key === 'Enter' && void current.talk(input.value));
+  function talk() {
+    void current.talk(input.value);
+    void renderer.play('talk');
+  }
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && talk());
   wrap.appendChild(panel);
   // Gone with the 3D view.
   const dispose = renderer.dispose.bind(renderer);

@@ -64,6 +64,10 @@ export class ThreeRenderer implements CharacterRenderer {
   private springFrame = 0;
   private springIdle = 0;
   private springTime = 0;
+  /** Plays the pack's clips on the body's bones. */
+  readonly mixer: THREE.AnimationMixer;
+  private idleAction: THREE.AnimationAction | null = null;
+  private currentAction: THREE.AnimationAction | null = null;
   private readonly motions = new Set<{ step: (dt: number, elapsed: number) => boolean; elapsed: number; done: () => void }>();
   private faceState: { mouth?: string | null; blink?: number } = {};
 
@@ -84,12 +88,14 @@ export class ThreeRenderer implements CharacterRenderer {
     if (options.background) this.scene.background = new THREE.Color(options.background);
     this.cameraTarget = new THREE.Vector3(...cam.target);
     this.springs = new SpringBones(this.root);
+    this.mixer = new THREE.AnimationMixer(this.root);
     this.springs.colliders = pack.springColliders ?? [];
     for (const [name, def] of Object.entries(pack.anchors ?? {})) {
       const anchor = new THREE.Group();
       anchor.name = `anchor:${name}`;
       anchor.position.set(...def.position);
       if (def.rotation) anchor.rotation.set(...def.rotation);
+      anchor.userData.rest = { position: anchor.position.clone(), quaternion: anchor.quaternion.clone(), bone: def.bone };
       this.root.add(anchor);
       this.anchors.set(name, anchor);
     }
@@ -190,6 +196,15 @@ export class ThreeRenderer implements CharacterRenderer {
       built.set(slot, { key: want.key, object, binding: want.binding });
     }
 
+    // Anchors on bones of a body that is going away go back to the root first.
+    const leaving = [...this.slots].filter(([slot]) => !wanted.has(slot) || built.has(slot)).map(([, e]) => e.object);
+    let rigChanged = false;
+    for (const anchor of this.anchors.values()) {
+      if (leaving.some((object) => isInside(anchor, object))) {
+        this.restAnchor(anchor);
+        rigChanged = true;
+      }
+    }
     for (const [slot, entry] of this.slots) {
       if (!wanted.has(slot) || built.has(slot)) {
         entry.object.parent?.remove(entry.object);
@@ -203,6 +218,8 @@ export class ThreeRenderer implements CharacterRenderer {
       this.slots.set(slot, { key: entry.key, object: entry.object });
     }
 
+    if ([...built.values()].some((e) => e.object.getObjectByProperty('isBone', true))) rigChanged = true;
+    if (rigChanged) this.bindRig();
     if (built.size) {
       this.springs.rebuild();
       this.kickSprings();
@@ -210,6 +227,83 @@ export class ThreeRenderer implements CharacterRenderer {
     this.applyTints(character);
     await this.updateFace(character, token);
     this.requestFrame();
+  }
+
+  /**
+   * Plays one of the pack's clips (`jump`, `attack`, `hit`, `cheer`,
+   * `talk`...) once, blending in and back to the idle clip. Resolves when
+   * it ends. Unknown names resolve at once.
+   */
+  play(name: string, fade = 0.15): Promise<void> {
+    const clip = this.pack.animations?.[name];
+    if (!clip || !this.root.getObjectByName('hips')) return Promise.resolve();
+    const action = this.mixer.clipAction(clip);
+    const previous = this.currentAction ?? this.idleAction;
+    action.reset().setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.play();
+    if (previous && previous !== action) previous.crossFadeTo(action, fade, false);
+    this.currentAction = action;
+    this.loop();
+    return new Promise((resolve) => {
+      const onFinish = (event: { action: THREE.AnimationAction }) => {
+        if (event.action !== action) return;
+        this.mixer.removeEventListener('finished', onFinish);
+        if (this.currentAction === action) {
+          this.currentAction = null;
+          if (this.idleAction) {
+            this.idleAction.reset().play();
+            action.crossFadeTo(this.idleAction, fade, false);
+          } else action.fadeOut(fade);
+        }
+        resolve();
+      };
+      this.mixer.addEventListener('finished', onFinish);
+    });
+  }
+
+  /**
+   * Advances animation and springs by `dt` seconds, for games that put
+   * `object` in their own scene and render it themselves.
+   */
+  update(dt: number, frame?: THREE.Object3D): void {
+    this.mixer.update(dt);
+    this.springs.update(dt, frame);
+  }
+
+  /** Puts an anchor back on the root at its pack position. */
+  private restAnchor(anchor: THREE.Object3D): void {
+    const rest = anchor.userData.rest as { position: THREE.Vector3; quaternion: THREE.Quaternion } | undefined;
+    this.root.add(anchor);
+    if (rest) {
+      anchor.position.copy(rest.position);
+      anchor.quaternion.copy(rest.quaternion);
+    }
+  }
+
+  /** New body: hang anchors on its bones (it is in its bind pose now) and start the idle clip. */
+  private bindRig(): void {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.root);
+    this.idleAction = null;
+    this.currentAction = null;
+    this.root.updateMatrixWorld(true);
+    for (const anchor of this.anchors.values()) {
+      const boneName = (anchor.userData.rest as { bone?: string } | undefined)?.bone;
+      if (!boneName) continue;
+      if (anchor.parent !== this.root) this.restAnchor(anchor);
+      const bone = this.root.getObjectByName(boneName);
+      if (bone && (bone as THREE.Bone).isBone) {
+        this.root.updateMatrixWorld(true);
+        bone.attach(anchor);
+      }
+    }
+    const idle = this.pack.idleAnimation ? this.pack.animations?.[this.pack.idleAnimation] : undefined;
+    if (idle && this.root.getObjectByName('hips')) {
+      this.idleAction = this.mixer.clipAction(idle);
+      this.idleAction.play();
+      this.loop();
+    }
   }
 
   /**
@@ -235,7 +329,7 @@ export class ThreeRenderer implements CharacterRenderer {
 
   /** Runs the frame loop while motions play and until hair and accessories settle. */
   private kickSprings(): void {
-    if (this.options.springs === false || !this.springs.count) return;
+    if ((this.options.springs === false || !this.springs.count) && !this.idleAction) return;
     this.loop();
   }
 
@@ -254,10 +348,12 @@ export class ThreeRenderer implements CharacterRenderer {
           motion.done();
         }
       }
-      let moving = false;
+      const animating = !!this.idleAction || !!this.currentAction;
+      if (animating) this.mixer.update(dt);
+      let moving = animating;
       if (this.options.springs !== false && this.springs.count) {
         const frame = this.options.springs === 'world' ? undefined : this.camera;
-        moving = this.springs.update(dt, frame);
+        moving = this.springs.update(dt, frame) || moving;
       }
       this.renderer?.render(this.scene, this.camera);
       this.springIdle = moving || this.motions.size ? 0 : this.springIdle + 1;
@@ -280,6 +376,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.springFrame = 0;
     for (const motion of this.motions) motion.done();
     this.motions.clear();
+    this.mixer.stopAllAction();
     this.observer?.disconnect();
     this.controls?.dispose();
     for (const entry of this.slots.values()) disposeObject(entry.object);
@@ -482,6 +579,11 @@ export class ThreeRenderer implements CharacterRenderer {
 
 function asArray<T>(value: T | T[]): T[] {
   return Array.isArray(value) ? value : [value];
+}
+
+function isInside(node: THREE.Object3D, ancestor: THREE.Object3D): boolean {
+  for (let n: THREE.Object3D | null = node.parent; n; n = n.parent) if (n === ancestor) return true;
+  return false;
 }
 
 function disposeObject(object: THREE.Object3D): void {

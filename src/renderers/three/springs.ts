@@ -11,9 +11,9 @@ import * as THREE from 'three';
  * the joint then rotates to point at it. Same idea as VRM spring bones.
  */
 export interface SpringParams {
-  /** Pull back toward the rest pose, per second (default 6). Higher is stiffer. */
+  /** Pull back toward the rest pose, per second (default 12). Higher is stiffer and quicker. */
   stiffness?: number;
-  /** Fraction of velocity lost per step (default 0.35). */
+  /** Fraction of velocity lost per 1/60 s step (default 0.25). Lower bounces more. */
   drag?: number;
   /** Gravity pull in g (9.8 m/s²) (default 0.4). A lock sags a little below its modeled pose under it. */
   gravity?: number;
@@ -33,8 +33,8 @@ export function springJoint(length: number, params: SpringParams = {}): THREE.Gr
   const joint = new THREE.Group();
   joint.userData.spring = {
     length,
-    stiffness: params.stiffness ?? 6,
-    drag: params.drag ?? 0.35,
+    stiffness: params.stiffness ?? 12,
+    drag: params.drag ?? 0.25,
     gravity: params.gravity ?? 0.4,
     hitRadius: params.hitRadius ?? 0,
   } satisfies SpringJointData;
@@ -42,8 +42,20 @@ export function springJoint(length: number, params: SpringParams = {}): THREE.Gr
 }
 
 export interface SpringCollider {
-  /** Center in the simulated root's local space. */
+  /** Center in the simulated root's local space (in the bind pose, if it follows a bone). */
   position: THREE.Vector3Tuple;
+  radius: number;
+  /** Bone (by name, under the root) the collider moves with, e.g. `head`. */
+  bone?: string;
+}
+
+interface ColliderState {
+  def: SpringCollider;
+  /** Its node and the center in that node's space. */
+  node: THREE.Object3D;
+  local: THREE.Vector3;
+  /** Center and radius in frame space, refreshed each step. */
+  center: THREE.Vector3;
   radius: number;
 }
 
@@ -59,10 +71,13 @@ interface JointState {
 
 const AXIS = new THREE.Vector3(0, -1, 0);
 const STEP = 1 / 60;
+/** Most time simulated per update: slow frames (phones) still run at full speed up to ~10 fps. */
+const MAX_LAG = 0.1;
 
 export class SpringBones {
   colliders: SpringCollider[] = [];
   private joints: JointState[] = [];
+  private colliderStates: ColliderState[] = [];
   private needsReset = true;
   private accumulator = 0;
   private readonly tmp = {
@@ -76,6 +91,8 @@ export class SpringBones {
     q: new THREE.Quaternion(),
     restDir: new THREE.Vector3(),
     inv: new THREE.Matrix4(),
+    fromFrame: new THREE.Matrix4(),
+    m3: new THREE.Matrix3(),
   };
 
   constructor(readonly root: THREE.Object3D) {}
@@ -97,6 +114,14 @@ export class SpringBones {
           prev: new THREE.Vector3(),
         },
       );
+    });
+    this.root.updateWorldMatrix(true, true);
+    this.colliderStates = this.colliders.map((def) => {
+      const bone = def.bone ? this.root.getObjectByName(def.bone) : undefined;
+      const node = bone ?? this.root;
+      const local = new THREE.Vector3(...def.position);
+      if (bone) node.worldToLocal(this.root.localToWorld(local));
+      return { def, node, local, center: new THREE.Vector3(), radius: def.radius };
     });
     this.needsReset = true;
   }
@@ -123,7 +148,7 @@ export class SpringBones {
       this.reset(toFrame);
       return false;
     }
-    this.accumulator = Math.min(this.accumulator + dt, STEP * 4);
+    this.accumulator = Math.min(this.accumulator + dt, MAX_LAG);
     let moving = false;
     while (this.accumulator >= STEP) {
       this.accumulator -= STEP;
@@ -146,9 +171,15 @@ export class SpringBones {
 
   private step(toFrame: THREE.Matrix4): boolean {
     const { head, restTail, next, vel, gravity, c, d, q, restDir } = this.tmp;
-    const fromFrame = new THREE.Matrix4().copy(toFrame).invert();
+    const fromFrame = this.tmp.fromFrame.copy(toFrame).invert();
     // World down, in frame space.
     gravity.set(0, -1, 0).transformDirection(toFrame);
+    const rootScale = this.rootScale();
+    for (const col of this.colliderStates) {
+      col.node.updateWorldMatrix(true, false);
+      col.center.copy(col.local).applyMatrix4(col.node.matrixWorld).applyMatrix4(toFrame);
+      col.radius = col.def.radius * rootScale;
+    }
     let moving = false;
     for (const s of this.joints) {
       const { joint, data } = s;
@@ -168,13 +199,11 @@ export class SpringBones {
       // Keep the bone length, then push out of colliders.
       next.sub(head).setLength(length).add(head);
       const hit = data.hitRadius * scale;
-      for (const collider of this.colliders) {
-        c.set(...collider.position);
-        this.root.localToWorld(c).applyMatrix4(toFrame);
-        const r = collider.radius * this.rootScale() + hit;
-        d.subVectors(next, c);
+      for (const col of this.colliderStates) {
+        const r = col.radius + hit;
+        d.subVectors(next, col.center);
         if (d.lengthSq() < r * r) {
-          next.copy(c).addScaledVector(d.normalize(), r);
+          next.copy(col.center).addScaledVector(d.normalize(), r);
           next.sub(head).setLength(length).add(head);
         }
       }
@@ -197,8 +226,7 @@ export class SpringBones {
   }
 
   private rootScale(): number {
-    const e = this.root.matrixWorld.elements;
-    return Math.cbrt(Math.abs(new THREE.Matrix3().setFromMatrix4(this.root.matrixWorld).determinant())) || Math.hypot(e[0]!, e[1]!, e[2]!);
+    return Math.cbrt(Math.abs(this.tmp.m3.setFromMatrix4(this.root.matrixWorld).determinant())) || 1;
   }
 }
 
@@ -225,8 +253,8 @@ export function markSpringBones(root: THREE.Object3D, match: RegExp, params: Spr
     node.userData.spring = {
       length: dir.length(),
       axis: dir.normalize().toArray(),
-      stiffness: params.stiffness ?? 6,
-      drag: params.drag ?? 0.35,
+      stiffness: params.stiffness ?? 12,
+      drag: params.drag ?? 0.25,
       gravity: params.gravity ?? 0.4,
       hitRadius: params.hitRadius ?? 0,
     } satisfies SpringJointData;
