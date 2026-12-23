@@ -1,6 +1,7 @@
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
+import { defaultViewOptions, hiddenSlots, mergeViewOptions, visibleCharacter, type ViewOptionGroupId, type ViewOptionsPatch } from '../../core/view-options';
 import { planLayers, type PlannedLayer } from './plan';
 import type { LayerMove, Layered2DPack, Rect } from './types';
 
@@ -39,6 +40,7 @@ export interface Layered2DOptions {
  */
 export class Layered2DRenderer implements CharacterRenderer {
   readonly kind = '2d';
+  readonly optionGroups: readonly ViewOptionGroupId[] = ['show', 'background'];
   readonly canvas: HTMLCanvasElement;
   private readonly cache: ImageCache;
   private readonly scratch: HTMLCanvasElement;
@@ -47,6 +49,8 @@ export class Layered2DRenderer implements CharacterRenderer {
   private maskBuffer: HTMLCanvasElement | null = null;
   private container: HTMLElement | null = null;
   private token = 0;
+  private view = defaultViewOptions();
+  private last: CharacterData | null = null;
 
   constructor(
     readonly registry: PartRegistry,
@@ -66,14 +70,24 @@ export class Layered2DRenderer implements CharacterRenderer {
     container.appendChild(this.canvas);
   }
 
+  /** Hides slots and sets the background of the main view. Thumbnails keep showing everything. */
+  setOptions(options: ViewOptionsPatch): void {
+    const before = JSON.stringify([this.view.show, this.view.background]);
+    this.view = mergeViewOptions(this.view, options);
+    if (!this.last || JSON.stringify([this.view.show, this.view.background]) === before) return;
+    this.render(this.last).catch(() => {}); // the images were loaded for the last render
+  }
+
   async render(character: CharacterData): Promise<void> {
     const token = ++this.token;
+    this.last = character;
     const ctx = this.buffer.getContext('2d');
     if (!ctx) return;
-    const layers = planLayers(this.registry, this.pack, character);
+    const layers = planLayers(this.registry, this.pack, visibleCharacter(character, hiddenSlots(this.registry, this.view.show)));
     const images = await this.loadAll(layers);
     if (token !== this.token) return; // a newer render started while images loaded
-    this.compose(ctx, layers, images, { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height });
+    const { custom, color } = this.view.background;
+    this.compose(ctx, layers, images, { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height }, custom ? color : undefined);
     const out = this.canvas.getContext('2d');
     if (!out) return;
     out.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -127,11 +141,11 @@ export class Layered2DRenderer implements CharacterRenderer {
     return Promise.all(layers.map((layer) => this.cache.load(layer.src)));
   }
 
-  private compose(ctx: Ctx2D, layers: PlannedLayer[], images: HTMLImageElement[], area: Rect): void {
+  private compose(ctx: Ctx2D, layers: PlannedLayer[], images: HTMLImageElement[], area: Rect, background = this.options.background): void {
     const { width, height } = this.pack.canvas;
     ctx.clearRect(area.x, area.y, area.w, area.h);
-    if (this.options.background) {
-      ctx.fillStyle = this.options.background;
+    if (background) {
+      ctx.fillStyle = background;
       ctx.fillRect(0, 0, width, height);
     }
     layers.forEach((layer, i) => {

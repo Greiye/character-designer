@@ -86,6 +86,51 @@ describe('spring bones', () => {
     expect(tail.distanceTo(new THREE.Vector3(0, -0.2, 0))).toBeGreaterThan(0.115);
   });
 
+  it('hold still when their group is off, and swing further with more bounce', () => {
+    const swing = (tuning?: { enabled: boolean; bounce: number }) => {
+      const root = new THREE.Group();
+      const joints = chain(root);
+      const springs = new SpringBones(root);
+      springs.groupOf = () => 'hair';
+      if (tuning) springs.tuning.set('hair', tuning);
+      springs.rebuild();
+      springs.update(1 / 60);
+      const rest = tip(root, joints).clone();
+      let total = 0;
+      for (let i = 0; i < 60; i++) {
+        root.rotation.y = Math.min(1, i / 8);
+        springs.update(1 / 60);
+        const turned = rest.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), root.rotation.y);
+        total += tip(root, joints).distanceTo(turned);
+      }
+      return total;
+    };
+    expect(swing({ enabled: false, bounce: 1 })).toBeLessThan(1e-6);
+    expect(swing({ enabled: true, bounce: 1 })).toBeCloseTo(swing(), 9);
+    expect(swing({ enabled: true, bounce: 0 })).toBeLessThan(swing() * 0.7);
+    expect(swing({ enabled: true, bounce: 2 })).toBeGreaterThan(swing());
+  });
+
+  it('lean with the wind and come back when it drops', () => {
+    const root = new THREE.Group();
+    root.rotation.y = 1; // the wind is in world space, whichever way the character faces
+    const joints = chain(root);
+    const springs = new SpringBones(root);
+    springs.rebuild();
+    for (let i = 0; i < 300; i++) springs.update(1 / 60);
+    const calm = tip(root, joints).clone();
+    springs.wind.set(-10, 0, 0);
+    let lean = 0;
+    for (let i = 0; i < 300; i++) {
+      expect(springs.update(1 / 60)).toBe(true);
+      if (i >= 100) lean += (tip(root, joints).x - calm.x) / 200;
+    }
+    expect(lean).toBeLessThan(-0.01);
+    springs.wind.set(0, 0, 0);
+    for (let i = 0; i < 600; i++) springs.update(1 / 60);
+    expect(tip(root, joints).distanceTo(calm)).toBeLessThan(0.002);
+  });
+
   it('marks a hair armature from a model (bones point along +Y)', () => {
     const root = new THREE.Group();
     let parent: THREE.Object3D = root;

@@ -1,7 +1,8 @@
 import type { SpringCollider, SpringParams } from './springs';
-import type { AnimationClip, Material, Object3D, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import type { AnimationClip, Material, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { AssetPack } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
+import type { ViewOptionGroupId, ViewOptions } from '../../core/view-options';
 
 export interface MaterialOptions {
   /** Color for untinted materials, or the base when there's no tint. */
@@ -130,6 +131,15 @@ export interface LiveState {
   expression: string | null;
   mouth: string | null;
   blink: number;
+  /** Slots the view options hide; the character passed along already has them empty. */
+  hidden: readonly SlotId[];
+}
+
+/** What a pack needs to follow the view options. */
+export interface PackView {
+  options: ViewOptions;
+  /** Wind as an acceleration in world space, m/s². Zero when it is off. */
+  wind: Vector3;
 }
 
 /** A body's own attach points and clips, for packs whose bodies differ in height and build. */
@@ -180,6 +190,14 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
    * bones. Returns true while something still moves.
    */
   simulate?(root: Object3D, dt: number, frame?: Object3D): boolean;
+  /** Groups of view options this pack has a use for. Default: all but `detail`. */
+  optionGroups?: readonly ViewOptionGroupId[];
+  /**
+   * Follows the view options the pack handles itself (its cloth and material
+   * detail). Called when they change and after every render, so it must be
+   * cheap when nothing changed.
+   */
+  applyOptions?(root: Object3D, view: PackView): void;
   /** Attach points and clips for this character's body, when they depend on it. */
   rig?(character: CharacterData): BodyRig;
   /** Clip that loops when nothing else plays. */

@@ -6,7 +6,7 @@ import { PLACEHOLDER_EXPRESSIONS, PLACEHOLDER_SHAPE, placeholderPack2D, placehol
 import { planLayers } from '../src/renderers/layered2d';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
 import { EXPRESSION_UNITS, HumanAsset, addMorph, faceUnits, type HumanMeta } from '../src/content/realistic/human';
-import { ClothSheet } from '../src/content/realistic/cloth';
+import { ClothSheet, type ClothTuning } from '../src/content/realistic/cloth';
 import { memoryFaceScans, readFaceScan, type FaceScan } from '../src/content/realistic/likeness';
 import { realisticPack, type RealisticAssets } from '../src/content/realistic/pack';
 
@@ -78,6 +78,36 @@ describe('realistic asset', () => {
   });
 });
 
+/** A strip of cloth hanging from one bone: two columns, ten rows, 4 cm apart. */
+const strip = (inward = 1, tuning?: ClothTuning) => {
+  const bone = new THREE.Bone();
+  bone.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton([bone]);
+  const at: number[] = [];
+  const tris: number[] = [];
+  for (let r = 0; r < 10; r++) {
+    at.push(0, 1 - r * 0.04, 0, 0.04, 1 - r * 0.04, 0);
+    if (r) tris.push(r * 2 - 2, r * 2 - 1, r * 2, r * 2 - 1, r * 2 + 1, r * 2);
+  }
+  const n = at.length / 3;
+  const points = Array.from({ length: n }, (_, i) => ({ slack: Math.floor(i / 2) * 0.03, inward }));
+  const skin = { index: new Uint8Array(n * 4), weight: Uint8Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 255)) };
+  const sheet = new ClothSheet(Uint16Array.from({ length: n }, (_, i) => i), Uint16Array.from(tris), points, skin, skeleton, n, [], tuning);
+  sheet.setRest(Float32Array.from(at), Float32Array.from({ length: n * 3 }, (_, i) => (i % 3 === 2 ? 1 : 0)));
+  const world = new THREE.Matrix4();
+  const run = (seconds: number, move?: (t: number) => void) => {
+    let change = 0;
+    for (let f = 0; f < seconds * 60; f++) {
+      move?.(f / 60);
+      bone.updateMatrixWorld(true);
+      change = sheet.update(1 / 60 + 1e-6, world);
+      sheet.markShown();
+    }
+    return change;
+  };
+  return { bone, sheet, run, hem: (n - 1) * 3 };
+};
+
 describe('clothes', () => {
   it('has every garment of every outfit, with folds, shading and stitching', () => {
     for (const { id } of registry.partsFor('outfit')) {
@@ -89,36 +119,6 @@ describe('clothes', () => {
       }
     }
   });
-
-  /** A strip of cloth hanging from one bone: two columns, ten rows, 4 cm apart. */
-  const strip = (inward = 1) => {
-    const bone = new THREE.Bone();
-    bone.updateMatrixWorld(true);
-    const skeleton = new THREE.Skeleton([bone]);
-    const at: number[] = [];
-    const tris: number[] = [];
-    for (let r = 0; r < 10; r++) {
-      at.push(0, 1 - r * 0.04, 0, 0.04, 1 - r * 0.04, 0);
-      if (r) tris.push(r * 2 - 2, r * 2 - 1, r * 2, r * 2 - 1, r * 2 + 1, r * 2);
-    }
-    const n = at.length / 3;
-    const points = Array.from({ length: n }, (_, i) => ({ slack: Math.floor(i / 2) * 0.03, inward }));
-    const skin = { index: new Uint8Array(n * 4), weight: Uint8Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 255)) };
-    const sheet = new ClothSheet(Uint16Array.from({ length: n }, (_, i) => i), Uint16Array.from(tris), points, skin, skeleton, n);
-    sheet.setRest(Float32Array.from(at), Float32Array.from({ length: n * 3 }, (_, i) => (i % 3 === 2 ? 1 : 0)));
-    const world = new THREE.Matrix4();
-    const run = (seconds: number, move?: (t: number) => void) => {
-      let change = 0;
-      for (let f = 0; f < seconds * 60; f++) {
-        move?.(f / 60);
-        bone.updateMatrixWorld(true);
-        change = sheet.update(1 / 60 + 1e-6, world);
-        sheet.markShown();
-      }
-      return change;
-    };
-    return { bone, sheet, run, hem: (n - 1) * 3 };
-  };
 
   it('keeps its shape while the body is still', () => {
     const { sheet, run } = strip();
@@ -144,6 +144,31 @@ describe('clothes', () => {
     run(0.1);
     run(0.3, (t) => (bone.position.z = t * 2));
     for (let i = 2; i < sheet.delta.length; i += 3) expect(sheet.delta[i]).toBeGreaterThan(-0.0055);
+  });
+});
+
+describe('cloth options', () => {
+  const calm = new THREE.Vector3();
+  it('swings as far as its looseness lets it', () => {
+    const lag = (looseness: number) => {
+      const { bone, sheet, run, hem } = strip(1, { looseness, wind: calm });
+      run(0.1);
+      run(0.3, (t) => (bone.position.z = t * 4));
+      return -sheet.delta[hem + 2]!;
+    };
+    expect(lag(0)).toBeCloseTo(0, 9);
+    expect(lag(0.5)).toBeLessThan(lag(1));
+    expect(lag(2)).toBeGreaterThan(lag(1));
+  });
+
+  it('billows in the wind and hangs still again after', () => {
+    const tuning = { looseness: 1, wind: new THREE.Vector3(0, 0, 10) };
+    const { sheet, run, hem } = strip(1, tuning);
+    run(3);
+    expect(sheet.delta[hem + 2]).toBeGreaterThan(0.01);
+    tuning.wind.set(0, 0, 0);
+    run(6);
+    expect(Math.abs(sheet.delta[hem + 2]!)).toBeLessThan(0.003);
   });
 });
 

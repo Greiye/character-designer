@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { PartRegistry, importCharacter, serializeCharacter, type CharacterData, type CharacterRenderer } from '../src/core';
+import {
+  PartRegistry,
+  importCharacter,
+  serializeCharacter,
+  type CharacterData,
+  type CharacterRenderer,
+  type ViewOptionGroupId,
+  type ViewOptionsPatch,
+} from '../src/core';
 import {
   PLACEHOLDER_EXPRESSIONS,
   drawFace,
@@ -324,5 +332,116 @@ describe('Designer', () => {
     hair.dispatchEvent(new Event('change'));
     expect(designer.store.get().likeness?.hair).toBe(false);
     designer.destroy();
+  });
+});
+
+describe('Options panel', () => {
+  class OptionsRenderer extends FakeRenderer {
+    options: ViewOptionsPatch[] = [];
+    constructor(readonly optionGroups: ViewOptionGroupId[]) {
+      super();
+    }
+    setOptions(options: ViewOptionsPatch) {
+      this.options.push(options);
+    }
+  }
+
+  const open = async (extra: { storageKey?: string | null; viewOptionsKey?: string | null } = { storageKey: null }) => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const full = new OptionsRenderer(['hair', 'cloth', 'wind', 'show', 'background']);
+    const flat = new OptionsRenderer(['show', 'background']);
+    const designer = new Designer(document.getElementById('app')!, {
+      registry: new PartRegistry(placeholderRegistry),
+      renderers: [
+        { id: 'full', label: 'Full', create: () => full },
+        { id: 'flat', label: 'Flat', create: () => flat },
+        { id: 'plain', label: 'Plain', create: () => new FakeRenderer() },
+      ],
+      ...extra,
+    });
+    await tick();
+    return { designer, full, flat };
+  };
+  const panel = () => document.querySelector<HTMLElement>('.cd-options')!;
+  const optionsButton = () => [...document.querySelectorAll<HTMLButtonElement>('.cd-close-up')].find((b) => b.textContent === 'Options')!;
+  const input = (option: string) => document.querySelector<HTMLInputElement>(`[data-option="${option}"]`)!;
+  const change = (option: string, value: boolean | string) => {
+    const node = input(option);
+    if (typeof value === 'boolean') node.checked = value;
+    else node.value = value;
+    node.dispatchEvent(new Event(node.type === 'checkbox' ? 'change' : 'input'));
+  };
+  const groups = () => [...document.querySelectorAll<HTMLElement>('.cd-options-group')].filter((g) => !g.hidden).map((g) => g.dataset.group);
+
+  it('opens from its button, closes with Escape, and shows what each look can use', async () => {
+    const { designer } = await open();
+    expect(panel().hidden).toBe(true);
+    optionsButton().click();
+    expect(panel().hidden).toBe(false);
+    expect(groups()).toEqual(['hair', 'cloth', 'wind', 'show', 'background']);
+    await designer.useRenderer('flat');
+    expect(groups()).toEqual(['show', 'background']);
+    panel().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(panel().hidden).toBe(true);
+    await designer.useRenderer('plain');
+    expect(optionsButton().hidden).toBe(true);
+    designer.destroy();
+  });
+
+  it('applies changes at once, carries them to the next look and never edits the character', async () => {
+    const { designer, full, flat } = await open();
+    const before = serializeCharacter(designer.store.get());
+    expect(input('wind.strength').disabled).toBe(true);
+    change('wind.on', true);
+    change('wind.strength', '1.5');
+    change('show.hair', false);
+    expect(input('wind.strength').disabled).toBe(false);
+    expect(full.options.at(-1)).toMatchObject({ wind: { on: true, strength: 1.5 }, show: { hair: false } });
+    await designer.useRenderer('flat');
+    expect(flat.options.at(-1)).toMatchObject({ show: { hair: false } });
+    change('show.hair', true); // named again, or the renderer would keep it hidden
+    expect(flat.options.at(-1)!.show).toEqual({ hair: true });
+    expect(serializeCharacter(designer.store.get())).toBe(before);
+    designer.destroy();
+  });
+
+  it('says why wind does nothing when all physics is off', async () => {
+    const { designer } = await open();
+    const note = document.querySelector<HTMLElement>('.cd-options-note')!;
+    designer.setViewOptions({ wind: { on: true } });
+    expect(note.hidden).toBe(true);
+    designer.setViewOptions({ hair: { physics: false }, cloth: { physics: false } });
+    expect(note.hidden).toBe(false);
+    designer.destroy();
+  });
+
+  it('resets one group or everything', async () => {
+    const { designer, full } = await open();
+    const reset = (group: string) => document.querySelector<HTMLButtonElement>(`[data-group="${group}"] .cd-options-reset`)!;
+    expect(reset('wind').disabled).toBe(true);
+    designer.setViewOptions({ wind: { on: true }, background: { custom: true, color: '#112233' }, show: { hat: false } });
+    reset('wind').click();
+    expect(designer.viewOptions.wind.on).toBe(false);
+    expect(designer.viewOptions.background.color).toBe('#112233');
+    [...panel().querySelectorAll('button')].find((b) => b.textContent === 'Reset all')!.click();
+    expect(designer.viewOptions.background.custom).toBe(false);
+    expect(full.options.at(-1)!.show).toEqual({ hat: true });
+    expect(input('show.hat').checked).toBe(true);
+    designer.destroy();
+  });
+
+  it('remembers settings between visits, and survives a broken save', async () => {
+    const keys = { storageKey: null, viewOptionsKey: 'test:view' };
+    const first = await open(keys);
+    first.designer.setViewOptions({ cloth: { looseness: 1.6 } });
+    first.designer.destroy();
+    const second = await open(keys);
+    expect(second.full.options[0]).toMatchObject({ cloth: { looseness: 1.6 } });
+    second.designer.destroy();
+    localStorage.setItem('test:view', '{oops');
+    const third = await open(keys);
+    expect(third.designer.viewOptions.cloth.looseness).toBe(1);
+    third.designer.destroy();
+    localStorage.removeItem('test:view');
   });
 });

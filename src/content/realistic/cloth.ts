@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gust } from '../../renderers/three/springs';
 
 /**
  * Spring cloth for the realistic look.
@@ -24,6 +25,14 @@ export interface LegCapsule {
   r1: number;
 }
 
+/** Live settings, shared by all of a figure's sheets. */
+export interface ClothTuning {
+  /** Scales how far every point may swing: 1 as designed, 0 stays put. */
+  looseness: number;
+  /** Wind as an acceleration in world space, m/s². */
+  wind: THREE.Vector3;
+}
+
 const STEP = 1 / 60;
 const MAX_LAG = 0.1;
 const ITERATIONS = 4;
@@ -47,6 +56,7 @@ export class ClothSheet {
   private readonly matrices: THREE.Matrix4[];
   private readonly capsules: { a: THREE.Vector3; b: THREE.Vector3; def: LegCapsule }[];
   private accumulator = 0;
+  private time = 0;
   private fresh = true;
 
   constructor(
@@ -57,6 +67,7 @@ export class ClothSheet {
     private readonly skeleton: THREE.Skeleton,
     count: number,
     legs: LegCapsule[] = [],
+    private readonly tuning: ClothTuning = { looseness: 1, wind: new THREE.Vector3() },
   ) {
     const n = verts.length;
     const make = (k = 3) => new Float32Array(n * k);
@@ -162,18 +173,23 @@ export class ClothSheet {
     } else {
       this.accumulator = Math.min(this.accumulator + dt, MAX_LAG);
       const down = new THREE.Vector3(0, -1, 0).transformDirection(toFrame);
+      const wind = new THREE.Vector3();
+      const blow = this.tuning.wind.length();
+      if (blow) wind.copy(this.tuning.wind).transformDirection(toFrame);
       while (this.accumulator >= STEP) {
         this.accumulator -= STEP;
-        this.step(scale, down);
+        this.step(scale, down, wind, blow);
       }
     }
     return this.publish(scale);
   }
 
-  private step(scale: number, down: THREE.Vector3): void {
-    const { cur, prev, target, points, turn } = this;
+  /** `wind` is its direction in frame space, `blow` its strength. */
+  private step(scale: number, down: THREE.Vector3, wind: THREE.Vector3, blow: number): void {
+    const { cur, prev, target, points, turn, normal, rest } = this;
+    this.time += STEP;
     for (let i = 0; i < points.length; i++) {
-      const slack = points[i]!.slack;
+      const slack = points[i]!.slack * this.tuning.looseness;
       const j = i * 3;
       if (!slack) {
         for (let k = 0; k < 3; k++) prev[j + k] = cur[j + k] = target[j + k]!;
@@ -182,10 +198,16 @@ export class ClothSheet {
       const loose = Math.min(1, slack / 0.12);
       const pull = 0.32 * (1 - loose) ** 2 + 0.014;
       const keep = 0.86 + 0.1 * loose;
+      let push = 0;
+      if (blow) {
+        // Cloth facing the wind catches it, cloth along it hardly does.
+        const facing = Math.abs(normal[j]! * wind.x + normal[j + 1]! * wind.y + normal[j + 2]! * wind.z);
+        push = blow * (0.25 + 0.75 * facing) * gust(this.time, rest[j]! * 9 + rest[j + 1]! * 7) * STEP * STEP * scale * loose;
+      }
       for (let k = 0; k < 3; k++) {
         const x = cur[j + k]!;
         // The rest shape already hangs, so only a change of "down" counts as gravity.
-        const g = (down.getComponent(k) + turn[i * 9 + 3 + k]! / scale) * GRAVITY * scale * loose;
+        const g = (down.getComponent(k) + turn[i * 9 + 3 + k]! / scale) * GRAVITY * scale * loose + wind.getComponent(k) * push;
         const next = x + (x - prev[j + k]!) * keep + g;
         prev[j + k] = x;
         cur[j + k] = next + (target[j + k]! - next) * pull;
@@ -226,7 +248,7 @@ export class ClothSheet {
         z -= normal[j + 2]! * depth;
       }
       const far = Math.sqrt(x * x + y * y + z * z);
-      const max = slack * scale;
+      const max = slack * this.tuning.looseness * scale;
       if (far > max) {
         x *= max / far;
         y *= max / far;

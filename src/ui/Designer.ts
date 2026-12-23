@@ -7,6 +7,16 @@ import { canSetStat, defaultStats, remainingPoints, type StatsDef } from '../cor
 import { CharacterStore } from '../core/store';
 import type { ShapeSliderDef } from '../core/shape';
 import type { CharacterData, PartId, SlotDef, SlotId, TintChannelId } from '../core/types';
+import {
+  defaultViewOptions,
+  mergeViewOptions,
+  resetViewOptions,
+  type ViewOptionGroupId,
+  type ViewOptions,
+  type ViewOptionsPatch,
+} from '../core/view-options';
+import { button, el } from './dom';
+import { OptionsPanel } from './OptionsPanel';
 import css from './styles.css?inline';
 
 /** Anything that can draw an option preview (the 2D renderer does). */
@@ -69,6 +79,11 @@ export interface DesignerOptions {
   scans?: ScanOptions;
   /** localStorage key for autosave, or null to turn it off. */
   storageKey?: string | null;
+  /**
+   * localStorage key for the view options, shared by every character, or null
+   * to not save them. Default: saved unless `storageKey` is null.
+   */
+  viewOptionsKey?: string | null;
   /** Called after every change, e.g. to sync with another tool. */
   onChange?(character: CharacterData): void;
   /**
@@ -80,6 +95,7 @@ export interface DesignerOptions {
 }
 
 const DEFAULT_STORAGE_KEY = 'character-designer:current';
+const DEFAULT_VIEW_KEY = 'character-designer:view';
 const PERSONALITY_TAB = '__personality';
 const STATS_TAB = '__stats';
 const SHAPE_TAB = '__shape';
@@ -107,7 +123,11 @@ export class Designer {
   private readonly personality: PersonalityDef | undefined;
   private readonly stats: StatsDef | undefined;
   private readonly badge: HTMLElement;
+  private readonly stageWrap: HTMLElement;
   private readonly closeUp: HTMLButtonElement;
+  private readonly optionsButton: HTMLButtonElement;
+  private readonly optionsPanel: OptionsPanel;
+  private view: ViewOptions = defaultViewOptions();
   private readonly scanInput: HTMLInputElement;
   private scanList: ScanInfo[] = [];
   private close = false;
@@ -121,6 +141,7 @@ export class Designer {
   private frame = 0;
   private thumbTimer: ReturnType<typeof setTimeout> | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private viewTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
 
   constructor(
@@ -141,6 +162,7 @@ export class Designer {
     this.personality = this.store.personality;
     this.stats = this.store.stats;
     this.restore();
+    this.restoreView();
     if (this.personality && !this.store.get().personality) this.store.rollPersonality();
 
     this.root = el('div', { class: 'cd-designer' });
@@ -148,7 +170,23 @@ export class Designer {
     this.viewSwitch = el('div', { class: 'cd-view-switch', role: 'group', 'aria-label': 'View' });
     this.closeUp = button('Close-up', () => this.setCloseUp(!this.close), 'cd-close-up');
     this.closeUp.hidden = true;
-    const stageWrap = el('div', { class: 'cd-stage-wrap' }, [this.stage, this.viewSwitch, this.closeUp]);
+    this.optionsButton = button('Options', () => this.setOptionsOpen(!!this.optionsPanel.element.hidden), 'cd-close-up');
+    this.optionsButton.setAttribute('aria-expanded', 'false');
+    this.optionsButton.hidden = true;
+    this.optionsPanel = new OptionsPanel(
+      this.registry,
+      (patch) => this.setViewOptions(patch),
+      (group) => this.resetViewOptions(group),
+    );
+    this.optionsPanel.element.hidden = true;
+    const tools = el('div', { class: 'cd-stage-tools' }, [this.closeUp, this.optionsButton]);
+    this.stageWrap = el('div', { class: 'cd-stage-wrap' }, [this.stage, this.viewSwitch, tools, this.optionsPanel.element]);
+    this.stageWrap.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || this.optionsPanel.element.hidden) return;
+      this.setOptionsOpen(false);
+      this.optionsButton.focus();
+    });
+    this.showView();
     this.scanInput = el('input', { type: 'file', accept: 'application/json,.json', hidden: '', 'aria-label': 'Face scan file' });
     this.scanInput.addEventListener('change', () => void this.importScan());
 
@@ -181,7 +219,7 @@ export class Designer {
       this.scanInput,
     ]);
     const panel = el('div', { class: 'cd-panel' }, [this.nameInput, this.badge, this.summary, this.tabs, this.body, actions, this.status]);
-    this.root.append(stageWrap, panel);
+    this.root.append(this.stageWrap, panel);
     container.appendChild(this.root);
 
     for (const option of options.renderers) {
@@ -244,6 +282,10 @@ export class Designer {
       }
       renderer.mount(this.stage);
       this.renderer = renderer;
+      renderer.setOptions?.(this.view);
+      this.optionsPanel.offer(renderer.optionGroups ?? []);
+      this.optionsButton.hidden = !renderer.setOptions || !renderer.optionGroups?.length;
+      if (this.optionsButton.hidden) this.setOptionsOpen(false);
       await renderer.render(this.store.get());
       this.closeUp.hidden = !renderer.focus;
       if (this.close) renderer.focus?.('head');
@@ -262,6 +304,7 @@ export class Designer {
     cancelAnimationFrame(this.frame);
     clearTimeout(this.thumbTimer);
     clearTimeout(this.saveTimer);
+    if (this.viewTimer) this.saveView();
     this.renderer?.dispose();
     this.root.remove();
   }
@@ -374,6 +417,43 @@ export class Designer {
     this.closeUp.classList.toggle('is-active', on);
     this.closeUp.setAttribute('aria-pressed', String(on));
     this.renderer?.focus?.(on ? 'head' : 'body');
+  }
+
+  /** How characters are shown right now. */
+  get viewOptions(): ViewOptions {
+    return mergeViewOptions(this.view, null);
+  }
+
+  /** Changes view options, in the preview and the Options panel. What the patch leaves out stays as it is. */
+  setViewOptions(patch: ViewOptionsPatch): void {
+    this.applyView(mergeViewOptions(this.view, patch));
+  }
+
+  /** Puts one group of view options, or all of them, back at the defaults. */
+  resetViewOptions(group?: ViewOptionGroupId): void {
+    this.applyView(resetViewOptions(this.view, group));
+  }
+
+  private applyView(view: ViewOptions): void {
+    // A slot that is no longer hidden has to be named: a patch only changes what it mentions.
+    const shown = Object.fromEntries(Object.keys(this.view.show).filter((slot) => !(slot in view.show)).map((slot) => [slot, true]));
+    this.view = view;
+    this.renderer?.setOptions?.({ ...view, show: { ...view.show, ...shown } });
+    this.showView();
+    clearTimeout(this.viewTimer);
+    this.viewTimer = setTimeout(() => this.saveView(), 300);
+  }
+
+  private showView(): void {
+    this.optionsPanel.sync(this.view);
+    const { custom, color } = this.view.background;
+    this.stageWrap.style.background = custom ? color : '';
+  }
+
+  private setOptionsOpen(open: boolean): void {
+    this.optionsPanel.element.hidden = !open;
+    this.optionsButton.classList.toggle('is-active', open);
+    this.optionsButton.setAttribute('aria-expanded', String(open));
   }
 
   private showShape(): void {
@@ -957,6 +1037,32 @@ export class Designer {
     }
   }
 
+  private restoreView(): void {
+    const key = this.viewKey();
+    if (!key) return;
+    try {
+      this.view = mergeViewOptions(this.view, JSON.parse(localStorage.getItem(key) ?? 'null'));
+    } catch {
+      // Unreadable settings: keep the defaults.
+    }
+  }
+
+  private saveView(): void {
+    this.viewTimer = undefined;
+    const key = this.viewKey();
+    if (!key) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(this.view));
+    } catch {
+      // Best effort, like the character autosave.
+    }
+  }
+
+  private viewKey(): string | null {
+    if (this.options.viewOptionsKey !== undefined) return this.options.viewOptionsKey;
+    return this.options.storageKey === null ? null : DEFAULT_VIEW_KEY;
+  }
+
   private storageKey(): string | null {
     return this.options.storageKey === undefined ? DEFAULT_STORAGE_KEY : this.options.storageKey;
   }
@@ -978,23 +1084,6 @@ function injectStyles(): void {
   style.dataset.characterDesigner = '';
   style.textContent = css;
   document.head.appendChild(style);
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string> = {},
-  children: (Node | string)[] = [],
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-  node.append(...children);
-  return node;
-}
-
-function button(label: string, onClick: () => void, className = 'cd-btn'): HTMLButtonElement {
-  const b = el('button', { type: 'button', class: className }, label ? [label] : []);
-  b.addEventListener('click', onClick);
-  return b;
 }
 
 /** Arrow keys move between tiles, so a keyboard or gamepad mapping can drive the grid. */

@@ -1,5 +1,6 @@
 import type { PartRegistry } from './registry';
 import type { CharacterData, PartId } from './types';
+import type { ViewOptionGroupId, ViewOptionsPatch } from './view-options';
 
 /**
  * What every renderer (2D layers today, Three.js meshes later) implements.
@@ -17,6 +18,10 @@ export interface CharacterRenderer {
   resize?(): void;
   /** Close-up of the head, or the whole figure, where the view has a camera. */
   focus?(on: 'head' | 'body'): void;
+  /** Groups of view options this look has a use for; the designer only shows these. */
+  readonly optionGroups?: readonly ViewOptionGroupId[];
+  /** Changes how the character is shown (motion, wind, light...). What the patch leaves out stays as it is. */
+  setOptions?(options: ViewOptionsPatch): void;
   /** PNG of the current view, where the renderer supports it. */
   exportImage?(): Promise<Blob>;
   /** Release GPU/DOM resources. */

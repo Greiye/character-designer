@@ -541,10 +541,120 @@
   width: 90px;
 }
 
-.cd-close-up {
+.cd-stage-tools {
   position: absolute;
   top: 10px;
   left: 10px;
+  display: flex;
+  gap: 6px;
+}
+
+.cd-options {
+  position: absolute;
+  z-index: 3;
+  top: 62px;
+  bottom: 10px;
+  left: 10px;
+  width: min(320px, calc(100% - 20px));
+  height: fit-content;
+  max-height: calc(100% - 72px);
+  padding: 4px 14px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--cd-line);
+  border-radius: var(--cd-radius);
+  background: rgb(29 32 39 / 0.94);
+}
+
+.cd-options-group {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--cd-line);
+}
+
+.cd-options-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.cd-options-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cd-options-reset {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--cd-accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cd-options-reset:disabled {
+  visibility: hidden;
+}
+
+.cd-options-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.cd-options-row.is-slider {
+  grid-template-columns: 104px 1fr 44px;
+}
+
+.cd-options-row input,
+.cd-options-row select {
+  accent-color: var(--cd-accent);
+  min-width: 0;
+}
+
+.cd-options-row input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+.cd-options-row select {
+  padding: 4px 8px;
+  border: 1px solid var(--cd-line);
+  border-radius: 6px;
+  background: var(--cd-panel-2);
+  color: var(--cd-text);
+  font: inherit;
+}
+
+.cd-options-row:has(:disabled) {
+  opacity: 0.45;
+}
+
+.cd-options-value {
+  color: var(--cd-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.cd-options-note {
+  margin: 4px 0 0;
+  color: var(--cd-muted);
+  font-size: 12px;
+}
+
+.cd-options > .cd-btn {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.cd-close-up {
   padding: 10px 16px;
   border: 0;
   border-radius: 999px;
@@ -561,6 +671,8 @@
 }
 
 .cd-close-up[hidden],
+.cd-options[hidden],
+.cd-options-group[hidden],
 .cd-paint-tool[hidden],
 .cd-scan-missing[hidden] {
   display: none;

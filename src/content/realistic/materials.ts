@@ -18,6 +18,37 @@ export function skinMaterial(map: THREE.Texture, detail: THREE.Texture): THREE.M
   return material;
 }
 
+/**
+ * Lets strands sway: every vertex moves by `sway` times its `flex` attribute
+ * (metres of strand between it and the skin), but not into the head or neck.
+ */
+export function swayingHair<T extends THREE.Material>(material: T, sway: { value: THREE.Vector3 }): T {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.hairSway = sway;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float flex;\nuniform vec3 hairSway;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec3 swayBy = hairSway * flex;
+        transformed += swayBy - normal * min(0.0, dot(swayBy, normal)) * 0.8;`,
+      );
+  };
+  material.customProgramCacheKey = () => 'swaying-hair';
+  return material;
+}
+
+/** Makes the shadow of a `swayingHair` mesh sway along. Its depth material is its own, since it cuts out strands. */
+export function swayingShadow(mesh: THREE.Mesh): void {
+  const material = mesh.material as THREE.Material;
+  mesh.onBeforeShadow = (_renderer, _scene, _camera, _shadowCamera, _geometry, depth) => {
+    if (depth.onBeforeCompile === material.onBeforeCompile) return;
+    depth.onBeforeCompile = material.onBeforeCompile;
+    depth.customProgramCacheKey = material.customProgramCacheKey;
+    depth.needsUpdate = true;
+  };
+}
+
 function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;
@@ -212,8 +243,12 @@ function weave(kind: Fabric): THREE.CanvasTexture {
   return t;
 }
 
-/** Clothing material in a tint channel: weave, thread color, seams, hems with stitches, and the garment's baked fold shading. */
-export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE.MeshStandardMaterial {
+/**
+ * Clothing material in a tint channel: weave, thread color, seams, hems with
+ * stitches, and the garment's baked fold shading. `detail` fades all but the
+ * folds and may be shared between garments.
+ */
+export function fabricMaterial(kind: Fabric, tint: string, shade: number, detail: { value: number } = { value: 1 }): THREE.MeshStandardMaterial {
   const f = FABRIC[kind] ?? FABRIC.cloth;
   const bump = weave(kind).clone();
   bump.repeat.set(f.repeat, f.repeat);
@@ -229,7 +264,9 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
   });
   material.userData.tintChannel = tint;
   material.userData.shade = shade;
+  material.userData.bump = f.bump;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.fabricDetail = detail;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float shade;\nattribute vec4 stitch;\nvarying float vShade;\nvarying vec3 vStitch;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade;\nvStitch = stitch.xyz * 63.5;'); // millimetres
@@ -239,16 +276,17 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
         `#include <common>
         varying float vShade;
         varying vec3 vStitch;
+        uniform float fabricDetail;
         // A groove of width w around x = 0, softened to at least a pixel.
         float groove(float x, float w) { float a = max(w, fwidth(x) * 1.2); return exp(-x * x / (a * a)) * min(1.0, w * 1.6 / a); }`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float seams = max(groove(vStitch.y, 0.7), groove(vStitch.z, 0.7)) * ${f.stitch.toFixed(2)};
-        float hem = groove(vStitch.x - 17.0, 0.5) * ${f.stitch.toFixed(2)};
-        float thread = (texture2D(bumpMap, vBumpMapUv).g - 0.5) * ${f.heather.toFixed(2)};
-        float worn = smoothstep(4.0, 0.0, vStitch.x) * ${(0.12 * f.stitch).toFixed(3)};
+        float seams = fabricDetail * max(groove(vStitch.y, 0.7), groove(vStitch.z, 0.7)) * ${f.stitch.toFixed(2)};
+        float hem = fabricDetail * groove(vStitch.x - 17.0, 0.5) * ${f.stitch.toFixed(2)};
+        float thread = fabricDetail * (texture2D(bumpMap, vBumpMapUv).g - 0.5) * ${f.heather.toFixed(2)};
+        float worn = fabricDetail * smoothstep(4.0, 0.0, vStitch.x) * ${(0.12 * f.stitch).toFixed(3)};
         diffuseColor.rgb *= (1.0 + thread * 0.7 + worn) * (1.0 - 0.45 * seams - 0.3 * hem);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(pow(vShade, 1.35)), ${kind === 'metal' ? '0.6' : '0.95'});`,
       )
@@ -256,7 +294,7 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
         #ifdef USE_BUMPMAP
-          float relief = -0.0011 * seams - 0.0006 * hem - 0.0016 * smoothstep(2.5, 0.0, vStitch.x) * ${f.stitch.toFixed(2)};
+          float relief = -0.0011 * seams - 0.0006 * hem - 0.0016 * fabricDetail * smoothstep(2.5, 0.0, vStitch.x) * ${f.stitch.toFixed(2)};
           normal = perturbNormalArb(-vViewPosition, normal, vec2(dFdx(relief), dFdy(relief)), faceDirection);
         #endif`,
       )

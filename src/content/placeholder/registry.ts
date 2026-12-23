@@ -16,7 +16,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'extras', label: 'Accessories' },
   ],
   slots: [
-    { id: 'hair', label: 'Hairstyle', category: 'hair', defaultPart: 'hair.crop', tintChannels: ['hair'] },
+    { id: 'hair', label: 'Hairstyle', category: 'hair', defaultPart: 'hair.crop', hideable: true, tintChannels: ['hair'] },
     { id: 'eyes', label: 'Eyes', category: 'face', defaultPart: 'eyes.round', tintChannels: ['eyes'] },
     { id: 'brows', label: 'Brows', category: 'face', defaultPart: 'brows.soft', tintChannels: ['hair'] },
     { id: 'mouth', label: 'Mouth', category: 'face', defaultPart: 'mouth.smile' },

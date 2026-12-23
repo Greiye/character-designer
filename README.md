@@ -139,6 +139,19 @@ await view.render(character);
 await view.setExpression('laugh'); // null goes back to the default
 ```
 
+## View options
+
+The Options button over the preview changes how a character is shown, never the character: idle movement and speed, blinking, hair and clothing physics, wind, hidden slots, fabric and skin detail, shadows, light, camera, background and quality. Each look lists the groups it can use (`renderer.optionGroups`): 2D has Show and Background, low-poly everything but Detail, realistic everything. Settings are saved in the browser for all characters (`viewOptionsKey`). Body, face and outfit can't be hidden.
+
+Games use the same options; what a patch leaves out stays as it is:
+
+```ts
+renderer.setOptions({ wind: { on: true, strength: 1.5, direction: 90 }, hair: { bounce: 1.4 }, show: { hat: false } });
+designer.setViewOptions({ quality: { level: 'low' } }); // the same, through the editor
+```
+
+`VIEW_OPTION_GROUPS` (`src/core/view-options.ts`) describes every control with its range and default; the panel is built from it. Light, camera, background and quality only apply where the renderer owns the scene (`mount`).
+
 ## Accessories and attach points
 
 Accessories have one slot per area: `hat`, `glasses`, `earrings`, `neck`. Each 3D accessory is built under an attach point from the pack's `anchors` (`crown`, `eyes`, `head`, `neck`; `earL`, `earR` and `back` are there too). Games can parent their own objects to the same points with `renderer.anchor('crown')`, or take the whole figure with `renderer.object`.
@@ -259,7 +272,7 @@ The glTF loading path is written but untested until there's a real model to load
 
 ```
 src/
-  core/                 registry, character model, stats, face, checksum, personality tables, store, schema, renderer interface
+  core/                 registry, character model, stats, face, checksum, personality tables, store, schema, view options, renderer interface
   renderers/layered2d/  2D canvas renderer + pure layer planner
   renderers/three/      Three.js renderer + pack types
   ui/                   Designer panel + CSS

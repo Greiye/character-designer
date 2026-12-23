@@ -58,6 +58,21 @@ export interface SpringCollider {
   bone?: string;
 }
 
+/** Live settings for a group of joints. */
+export interface SpringTuning {
+  /** Off holds the joints in their modeled pose. */
+  enabled: boolean;
+  /** 1 moves as modeled; toward 0 stiffer and calmer, up to 2 softer and longer swinging. */
+  bounce: number;
+  /** Share of the wind the joints catch (default 1). */
+  wind?: number;
+}
+
+/** Strength of a gusting wind over time, around 1. `phase` lets neighbors flutter apart. */
+export function gust(time: number, phase = 0): number {
+  return 0.8 + 0.4 * Math.sin(time * 1.3 + phase * 0.3) * Math.sin(time * 0.47) + 0.25 * Math.sin(time * 6.1 + phase);
+}
+
 interface ColliderState {
   def: SpringCollider;
   /** Its node and the center in that node's space. */
@@ -73,6 +88,7 @@ interface JointState {
   data: SpringJointData;
   axis: THREE.Vector3;
   rest: THREE.Quaternion;
+  group: string;
   /** Tail, in frame space. */
   cur: THREE.Vector3;
   prev: THREE.Vector3;
@@ -85,6 +101,13 @@ const MAX_LAG = 0.1;
 
 export class SpringBones {
   colliders: SpringCollider[] = [];
+  /** Live settings by joint group; joints of a group that isn't listed move as modeled. */
+  readonly tuning = new Map<string, SpringTuning>();
+  /** Which group a joint belongs to, asked once when the joints are collected. */
+  groupOf: (joint: THREE.Object3D) => string = () => '';
+  /** Wind as an acceleration in world space, m/s². */
+  readonly wind = new THREE.Vector3();
+  private time = 0;
   private joints: JointState[] = [];
   private colliderStates: ColliderState[] = [];
   private needsReset = true;
@@ -95,6 +118,7 @@ export class SpringBones {
     next: new THREE.Vector3(),
     vel: new THREE.Vector3(),
     gravity: new THREE.Vector3(),
+    wind: new THREE.Vector3(),
     c: new THREE.Vector3(),
     d: new THREE.Vector3(),
     q: new THREE.Quaternion(),
@@ -119,6 +143,7 @@ export class SpringBones {
           data,
           axis: data.axis ? new THREE.Vector3(...data.axis).normalize() : AXIS.clone(),
           rest: object.quaternion.clone(),
+          group: this.groupOf(object),
           cur: new THREE.Vector3(),
           prev: new THREE.Vector3(),
         },
@@ -179,10 +204,14 @@ export class SpringBones {
   }
 
   private step(toFrame: THREE.Matrix4): boolean {
-    const { head, restTail, next, vel, gravity, c, d, q, restDir } = this.tmp;
+    const { head, restTail, next, vel, gravity, wind, c, d, q, restDir } = this.tmp;
+    this.time += STEP;
     const fromFrame = this.tmp.fromFrame.copy(toFrame).invert();
     // World down, in frame space.
     gravity.set(0, -1, 0).transformDirection(toFrame);
+    const blow = this.wind.length();
+    if (blow) wind.copy(this.wind).transformDirection(toFrame);
+    let phase = 0;
     const rootScale = this.rootScale();
     for (const col of this.colliderStates) {
       col.node.updateWorldMatrix(true, false);
@@ -200,11 +229,25 @@ export class SpringBones {
       const scale = length / data.length;
       head.applyMatrix4(toFrame);
       restTail.applyMatrix4(toFrame);
+      const tuning = this.tuning.get(s.group);
+      if (tuning && !tuning.enabled) {
+        s.cur.copy(restTail);
+        s.prev.copy(restTail);
+        continue;
+      }
+      const soft = (tuning?.bounce ?? 1) - 1;
+      const drag = soft < 0 ? data.drag + (0.85 - data.drag) * -soft : data.drag * (1 - 0.6 * soft);
+      const stiffness = data.stiffness * (soft < 0 ? 1 - 4 * soft : 1 - 0.4 * soft);
 
-      vel.subVectors(s.cur, s.prev).multiplyScalar(1 - data.drag);
+      vel.subVectors(s.cur, s.prev).multiplyScalar(1 - drag);
       next.copy(s.cur).add(vel);
-      next.addScaledVector(c.subVectors(restTail, s.cur), Math.min(1, data.stiffness * STEP));
+      next.addScaledVector(c.subVectors(restTail, s.cur), Math.min(1, stiffness * STEP));
       next.addScaledVector(gravity, data.gravity * 9.8 * STEP * STEP);
+      const catches = blow * (tuning?.wind ?? 1);
+      if (catches) {
+        next.addScaledVector(wind, catches * gust(this.time, (phase += 1.7)) * STEP * STEP);
+        moving = true;
+      }
       // Keep the bone length, then push out of colliders.
       next.sub(head).setLength(length).add(head);
       const hit = data.hitRadius * scale;
