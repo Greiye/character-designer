@@ -484,7 +484,7 @@ export class Designer {
         button('Add scan file', () => this.scanInput.click(), 'cd-btn cd-btn-small'),
         ...(this.scanList.length ? [button('Forget this scan', () => void this.forgetScan(), 'cd-btn cd-btn-small')] : []),
       ]),
-      el('p', { class: 'cd-dialog-hint' }, ['Scans stay in this browser. Exported characters only carry the scan’s name.']),
+      el('p', { class: 'cd-dialog-hint' }, ['Scans you add stay in this browser. Exported characters only carry the scan’s name.']),
     );
     this.syncShape();
   }

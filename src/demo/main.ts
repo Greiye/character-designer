@@ -12,16 +12,17 @@ import {
 } from '../content/placeholder';
 import { HUMANOID_FACE_LAYOUT } from '../content/humanoid';
 import { Layered2DRenderer, ImageCache } from '../renderers/layered2d';
-import { browserFaceScans, readFaceScan } from '../content/realistic/likeness';
+import { readFaceScan } from '../content/realistic/likeness';
 import { Designer } from '../ui';
+import { demoFaceScans } from './faces';
 
 const registry = new PartRegistry(placeholderRegistry);
 const cache = new ImageCache();
 // Option thumbnails: face parts drawn as the 3D face decals, everything else from the 2D art.
 const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPack2D, { cache }), HUMANOID_FACE_LAYOUT);
 
-// Personal face scans: private files, kept in this browser only.
-const scans = browserFaceScans();
+// One face ships with the demo; scans people add are kept in their browser only.
+const scans = demoFaceScans(`${import.meta.env.BASE_URL}faces/my-face.face.json`, 'my-face');
 
 let realisticPack: Promise<ThreePack> | null = null;
 
