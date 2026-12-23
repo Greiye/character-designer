@@ -5,6 +5,7 @@ import type { CharacterRenderer } from '../core/renderer';
 import { importCharacter, serializeCharacter } from '../core/schema';
 import { canSetStat, defaultStats, remainingPoints, type StatsDef } from '../core/stats';
 import { CharacterStore } from '../core/store';
+import type { ShapeSliderDef } from '../core/shape';
 import type { CharacterData, PartId, SlotDef, SlotId, TintChannelId } from '../core/types';
 import css from './styles.css?inline';
 
@@ -28,6 +29,24 @@ export interface FaceOptions {
   category?: string;
 }
 
+/** What the designer needs to know about a stored face scan. */
+export interface ScanInfo {
+  id: string;
+  name: string;
+  /** Parts and colors that suit the scan in the other looks, applied when it is put on. */
+  defaults?: { parts?: Record<SlotId, PartId | null>; tints?: Record<TintChannelId, string> };
+}
+
+/** Personal face scans, kept outside the character file. */
+export interface ScanOptions {
+  /** View that shows scans; the designer switches to it when one is put on. */
+  view?: string;
+  list(): Promise<ScanInfo[]>;
+  /** Reads and stores a scan file. */
+  add(text: string): Promise<ScanInfo>;
+  remove(id: string): Promise<void>;
+}
+
 export interface DesignerOptions {
   registry: PartRegistry;
   /** Views the user can switch between. The first one opens by default. */
@@ -44,6 +63,10 @@ export interface DesignerOptions {
   stats?: StatsDef;
   /** Expressions and face drawing. Ignored for the store when `store` is given. */
   face?: FaceOptions;
+  /** Face sliders. Adds a Face shape tab. Ignored for the store when `store` is given. */
+  shape?: ShapeSliderDef[];
+  /** Lets people put a personal face scan on a character (on the Face shape tab). */
+  scans?: ScanOptions;
   /** localStorage key for autosave, or null to turn it off. */
   storageKey?: string | null;
   /** Called after every change, e.g. to sync with another tool. */
@@ -59,6 +82,7 @@ export interface DesignerOptions {
 const DEFAULT_STORAGE_KEY = 'character-designer:current';
 const PERSONALITY_TAB = '__personality';
 const STATS_TAB = '__stats';
+const SHAPE_TAB = '__shape';
 const THUMB_SIZE = 144;
 /** Paint layer resolution (square). The 3D face texture scales it to fit. */
 const PAINT_SIZE = 256;
@@ -83,6 +107,10 @@ export class Designer {
   private readonly personality: PersonalityDef | undefined;
   private readonly stats: StatsDef | undefined;
   private readonly badge: HTMLElement;
+  private readonly closeUp: HTMLButtonElement;
+  private readonly scanInput: HTMLInputElement;
+  private scanList: ScanInfo[] = [];
+  private close = false;
   private paintCanvas: HTMLCanvasElement | null = null;
   private paintBg: HTMLCanvasElement | null = null;
   private paintCommitted: string | undefined;
@@ -108,6 +136,7 @@ export class Designer {
         personality: options.personality,
         stats: options.stats,
         expressions: options.face?.expressions,
+        shape: options.shape,
       });
     this.personality = this.store.personality;
     this.stats = this.store.stats;
@@ -117,7 +146,11 @@ export class Designer {
     this.root = el('div', { class: 'cd-designer' });
     this.stage = el('div', { class: 'cd-stage' });
     this.viewSwitch = el('div', { class: 'cd-view-switch', role: 'group', 'aria-label': 'View' });
-    const stageWrap = el('div', { class: 'cd-stage-wrap' }, [this.stage, this.viewSwitch]);
+    this.closeUp = button('Close-up', () => this.setCloseUp(!this.close), 'cd-close-up');
+    this.closeUp.hidden = true;
+    const stageWrap = el('div', { class: 'cd-stage-wrap' }, [this.stage, this.viewSwitch, this.closeUp]);
+    this.scanInput = el('input', { type: 'file', accept: 'application/json,.json', hidden: '', 'aria-label': 'Face scan file' });
+    this.scanInput.addEventListener('change', () => void this.importScan());
 
     this.nameInput = el('input', { class: 'cd-name', type: 'text', 'aria-label': 'Character name', maxlength: '60' });
     this.nameInput.addEventListener('change', () => this.store.rename(this.nameInput.value.trim() || 'New character'));
@@ -145,6 +178,7 @@ export class Designer {
         ? button('Save PNG', () => void this.exportPng())
         : button('View PNG', () => void this.viewPng()),
       this.fileInput,
+      this.scanInput,
     ]);
     const panel = el('div', { class: 'cd-panel' }, [this.nameInput, this.badge, this.summary, this.tabs, this.body, actions, this.status]);
     this.root.append(stageWrap, panel);
@@ -163,6 +197,14 @@ export class Designer {
       tab.setAttribute('role', 'tab');
       tab.dataset.category = category.id;
       this.tabs.appendChild(tab);
+    }
+    if (options.shape?.length || options.scans) {
+      const tab = button('Face shape', () => this.showCategory(SHAPE_TAB), 'cd-tab');
+      tab.setAttribute('role', 'tab');
+      tab.dataset.category = SHAPE_TAB;
+      const face = this.tabs.querySelector(`[data-category="${options.face?.category ?? 'face'}"]`);
+      if (face) face.after(tab);
+      else this.tabs.appendChild(tab);
     }
     if (this.stats) {
       const tab = button('Stats', () => this.showCategory(STATS_TAB), 'cd-tab');
@@ -191,6 +233,7 @@ export class Designer {
     const previous = this.rendererId;
     this.renderer?.dispose();
     this.renderer = null;
+    this.closeUp.hidden = true;
     this.rendererId = id;
     this.markView();
     try {
@@ -202,6 +245,9 @@ export class Designer {
       renderer.mount(this.stage);
       this.renderer = renderer;
       await renderer.render(this.store.get());
+      this.closeUp.hidden = !renderer.focus;
+      if (this.close) renderer.focus?.('head');
+      this.markSliders();
       this.setStatus('');
     } catch (error) {
       this.rendererId = null;
@@ -244,6 +290,10 @@ export class Designer {
     this.body.replaceChildren();
     this.paintCanvas = null;
     this.paintBg = null;
+    if (id === SHAPE_TAB) {
+      this.showShape();
+      return;
+    }
     if (id === STATS_TAB && this.stats) {
       this.body.appendChild(this.statsSection(this.stats));
       this.syncSelection();
@@ -316,6 +366,167 @@ export class Designer {
       section.appendChild(row);
     }
     return section;
+  }
+
+  /** Moves the camera to the face, or back to the whole figure. */
+  setCloseUp(on: boolean): void {
+    this.close = on;
+    this.closeUp.classList.toggle('is-active', on);
+    this.closeUp.setAttribute('aria-pressed', String(on));
+    this.renderer?.focus?.(on ? 'head' : 'body');
+  }
+
+  private showShape(): void {
+    if (this.options.scans) {
+      const section = el('section', { class: 'cd-section cd-scans' });
+      this.body.appendChild(section);
+      void this.refreshScans();
+    }
+    const defs = this.options.shape ?? [];
+    if (defs.length) {
+      this.body.appendChild(
+        el('div', { class: 'cd-roll-head cd-shape-head' }, [
+          el('h3', {}, ['Sliders']),
+          button('Reset face', () => this.store.resetShape(), 'cd-btn cd-btn-small'),
+        ]),
+      );
+    }
+    for (const group of [...new Set(defs.map((d) => d.group))]) {
+      const section = el('section', { class: 'cd-section cd-shape' }, [el('h3', {}, [group])]);
+      for (const def of defs.filter((d) => d.group === group)) section.appendChild(this.sliderRow(def));
+      this.body.appendChild(section);
+    }
+    this.syncSelection();
+    this.markSliders();
+  }
+
+  private sliderRow(def: ShapeSliderDef): HTMLElement {
+    const input = el('input', {
+      type: 'range', class: 'cd-shape-slider', min: String(def.min ?? -1), max: '1', step: '0.01', value: '0', 'aria-label': def.label,
+    });
+    input.dataset.shape = def.id;
+    input.addEventListener('input', () => {
+      const value = Number(input.value);
+      this.store.setShape(def.id, Math.abs(value) < 0.03 ? 0 : value); // easy to land on the middle
+    });
+    input.addEventListener('dblclick', () => this.store.setShape(def.id, 0));
+    const row = el('label', { class: 'cd-shape-row' }, [el('span', {}, [def.label]), input]);
+    if (def.looks) row.dataset.looks = def.looks.join(' ');
+    return row;
+  }
+
+  /** Dims sliders the open view can't show. They still save with the character. */
+  private markSliders(): void {
+    const label = (id: string) => this.options.renderers.find((r) => r.id === id)?.label ?? id;
+    for (const row of this.body.querySelectorAll<HTMLElement>('.cd-shape-row[data-looks]')) {
+      const looks = row.dataset.looks!.split(' ');
+      const off = !!this.rendererId && !looks.includes(this.rendererId);
+      row.classList.toggle('is-off', off);
+      row.title = off ? `Shows in ${looks.map(label).join(' and ')}` : '';
+    }
+  }
+
+  private syncShape(): void {
+    const shape = this.store.get().shape ?? {};
+    for (const input of this.body.querySelectorAll<HTMLInputElement>('.cd-shape-slider')) {
+      const value = shape[input.dataset.shape!] ?? 0;
+      if (Math.abs(Number(input.value) - value) > 0.031 || (value === 0 && document.activeElement !== input)) input.value = String(value);
+    }
+    const on = this.store.get().likeness;
+    for (const chip of this.body.querySelectorAll<HTMLElement>('.cd-chip[data-scan]')) {
+      const selected = chip.dataset.scan === (on?.id ?? '');
+      chip.classList.toggle('is-selected', selected);
+      chip.setAttribute('aria-checked', String(selected));
+    }
+    const hair = this.body.querySelector<HTMLInputElement>('.cd-scan-hair');
+    if (hair) {
+      hair.checked = on?.hair !== false;
+      hair.parentElement!.hidden = !on;
+    }
+    const missing = this.body.querySelector<HTMLElement>('.cd-scan-missing');
+    if (missing) {
+      missing.hidden = !on || this.scanList.some((s) => s.id === on.id);
+      missing.textContent = on ? `This character wears “${on.name}”, which is not in this browser. Add its file to see it.` : '';
+    }
+  }
+
+  private async refreshScans(): Promise<void> {
+    const scans = this.options.scans;
+    if (!scans) return;
+    try {
+      this.scanList = await scans.list();
+    } catch (error) {
+      this.setStatus(`Couldn't read face scans: ${message(error)}`, true);
+    }
+    const section = this.body.querySelector<HTMLElement>('.cd-scans');
+    if (!section) return;
+    const row = el('div', { class: 'cd-chips', role: 'radiogroup', 'aria-label': 'Face' });
+    const chip = (id: string, label: string, pick: () => void) => {
+      const c = button(label, pick, 'cd-chip');
+      c.setAttribute('role', 'radio');
+      c.dataset.scan = id;
+      row.appendChild(c);
+    };
+    chip('', 'Sliders only', () => this.store.setLikeness(null));
+    for (const scan of this.scanList) chip(scan.id, scan.name, () => this.wearScan(scan));
+    const hair = el('input', { type: 'checkbox', class: 'cd-scan-hair' });
+    hair.addEventListener('change', () => {
+      const on = this.store.get().likeness;
+      if (on) this.store.setLikeness({ id: on.id, name: on.name, ...(hair.checked ? {} : { hair: false }) });
+    });
+    const missing = el('p', { class: 'cd-dialog-hint cd-scan-missing' });
+    section.replaceChildren(
+      el('h3', {}, ['Face scan']),
+      row,
+      el('label', { class: 'cd-paint-tool' }, [hair, ' Use the scan’s own hair and beard']),
+      missing,
+      el('div', { class: 'cd-actions' }, [
+        button('Add scan file', () => this.scanInput.click(), 'cd-btn cd-btn-small'),
+        ...(this.scanList.length ? [button('Forget this scan', () => void this.forgetScan(), 'cd-btn cd-btn-small')] : []),
+      ]),
+      el('p', { class: 'cd-dialog-hint' }, ['Scans stay in this browser. Exported characters only carry the scan’s name.']),
+    );
+    this.syncShape();
+  }
+
+  /** Puts a scan on, with the parts and colors that suit it in the other views. */
+  private wearScan(scan: ScanInfo): void {
+    const parts = Object.entries(scan.defaults?.parts ?? {}).filter(([slot, part]) => part === null || this.registry.part(part)?.slot === slot);
+    const tints = Object.entries(scan.defaults?.tints ?? {}).filter(([channel, color]) => this.registry.channel(channel) && /^#[0-9a-f]{6}$/i.test(color));
+    const now = this.store.get();
+    this.store.set({
+      ...now,
+      parts: { ...now.parts, ...Object.fromEntries(parts) },
+      tints: { ...now.tints, ...Object.fromEntries(tints) },
+      shape: {},
+      likeness: { id: scan.id, name: scan.name },
+      updated: new Date().toISOString(),
+    });
+    const view = this.options.scans?.view;
+    if (view) void this.useRenderer(view);
+  }
+
+  private async importScan(): Promise<void> {
+    const file = this.scanInput.files?.[0];
+    this.scanInput.value = '';
+    if (!file || !this.options.scans) return;
+    try {
+      const scan = await this.options.scans.add(await file.text());
+      await this.refreshScans();
+      this.wearScan(scan);
+      this.setStatus(`Added ${scan.name}. It stays in this browser.`);
+    } catch (error) {
+      this.setStatus(`Couldn't add the scan: ${message(error)}`, true);
+    }
+  }
+
+  private async forgetScan(): Promise<void> {
+    const on = this.store.get().likeness;
+    if (!on) return this.setStatus('Pick the scan to forget first.');
+    await this.options.scans?.remove(on.id);
+    this.store.setLikeness(null);
+    await this.refreshScans();
+    this.setStatus(`Removed ${on.name} from this browser.`);
   }
 
   private statsSection(def: StatsDef): HTMLElement {
@@ -570,6 +781,7 @@ export class Designer {
   private syncSelection(): void {
     this.syncPersonality();
     this.syncStats();
+    this.syncShape();
     this.syncFace();
     const character = this.store.get();
     for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile')) {
@@ -732,7 +944,7 @@ export class Designer {
   }
 
   private importOptions() {
-    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions };
+    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions, shape: this.store.shape };
   }
 
   private save(): void {

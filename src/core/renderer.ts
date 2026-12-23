@@ -15,6 +15,8 @@ export interface CharacterRenderer {
   render(character: CharacterData): Promise<void>;
   /** Call after the container changes size. */
   resize?(): void;
+  /** Close-up of the head, or the whole figure, where the view has a camera. */
+  focus?(on: 'head' | 'body'): void;
   /** PNG of the current view, where the renderer supports it. */
   exportImage?(): Promise<Blob>;
   /** Release GPU/DOM resources. */

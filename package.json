@@ -2,7 +2,7 @@
   "name": "@greiye/character-designer",
   "version": "0.1.0",
   "private": true,
-  "description": "Layered character designer: renderer-agnostic core, 2D layered renderer, Three.js renderer for later 3D use.",
+  "description": "One character profile, three looks: realistic 3D, low-poly 3D and layered 2D. Renderer-agnostic core, renderers and designer UI.",
   "type": "module",
   "license": "UNLICENSED",
   "exports": {
@@ -29,7 +29,12 @@
     "./content/placeholder/three": {
       "types": "./dist/types/content/placeholder/three.d.ts",
       "import": "./dist/lib/content-placeholder-three.js"
-    }
+    },
+    "./content/realistic": {
+      "types": "./dist/types/content/realistic/index.d.ts",
+      "import": "./dist/lib/content-realistic.js"
+    },
+    "./realistic/*": "./dist/realistic/*"
   },
   "files": [
     "dist"
@@ -37,7 +42,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:lib": "vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json",
+    "build:lib": "vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json && node scripts/copy-realistic.mjs",
     "prepare": "npm run build:lib",
     "preview": "vite preview",
     "test": "vitest run",
@@ -54,6 +59,7 @@
     }
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@types/three": "^0.187.0",
     "jsdom": "^31.0.1",
     "three": "^0.187.0",

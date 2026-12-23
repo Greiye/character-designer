@@ -75,7 +75,7 @@ describe('placeholder content', () => {
       };
       for (const [id, binding] of Object.entries(placeholderPackThree.parts)) {
         const slot = registry.part(id)!.slot;
-        const expected = ['eyes', 'brows', 'mouth'].includes(slot) ? 'face' : slot === 'outfit' ? 'texture' : 'procedural';
+        const expected = ['eyes', 'brows', 'mouth', 'beard'].includes(slot) ? 'face' : slot === 'outfit' ? 'texture' : 'procedural';
         expect(binding.kind, id).toBe(expected);
         if (binding.kind !== 'procedural') continue;
         if (binding.anchor) expect(placeholderPackThree.anchors?.[binding.anchor], id).toBeDefined();

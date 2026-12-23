@@ -6,6 +6,7 @@ export * from './character';
 export * from './personality';
 export * from './stats';
 export * from './face';
+export * from './shape';
 export * from './integrity';
 export * from './store';
 export * from './schema';

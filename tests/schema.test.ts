@@ -7,7 +7,7 @@ import {
   serializeCharacter,
   setPart,
 } from '../src/core';
-import schema from '../schema/character.v2.schema.json';
+import schema from '../schema/character.v3.schema.json';
 import { tiny } from './helpers';
 
 describe('schema', () => {
@@ -77,7 +77,7 @@ describe('JSON Schema file', () => {
   it('matches what the designer writes', () => {
     const c = JSON.parse(serializeCharacter(createCharacter(tiny())));
     expect(Object.keys(c).sort()).toEqual([...schema.required, 'check'].sort());
-    expect(Object.keys(schema.properties).sort()).toEqual([...schema.required, 'personality', 'stats', 'face', 'check'].sort());
+    expect(Object.keys(schema.properties).sort()).toEqual([...schema.required, 'personality', 'stats', 'face', 'shape', 'likeness', 'check'].sort());
     expect(c.check).toMatch(new RegExp(schema.properties.check.pattern));
     const traitShape = schema.properties.personality.properties.traits.additionalProperties;
     expect([...traitShape.required].sort()).toEqual(['entry', 'roll', 'text']);

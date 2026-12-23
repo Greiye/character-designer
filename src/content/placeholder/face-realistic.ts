@@ -31,7 +31,7 @@ export interface RealisticFaceInput {
   skin: string;
   iris: string;
   hair: string;
-  features: Set<'eyes' | 'brows' | 'mouth'>;
+  features: ReadonlySet<string>;
 }
 
 interface Point {

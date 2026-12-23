@@ -2,7 +2,7 @@ import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
 import { planLayers, type PlannedLayer } from './plan';
-import type { Layered2DPack, Rect } from './types';
+import type { LayerMove, Layered2DPack, Rect } from './types';
 
 type Ctx2D = CanvasRenderingContext2D;
 
@@ -44,6 +44,7 @@ export class Layered2DRenderer implements CharacterRenderer {
   private readonly scratch: HTMLCanvasElement;
   private readonly buffer: HTMLCanvasElement;
   private readonly thumbBuffer: HTMLCanvasElement;
+  private maskBuffer: HTMLCanvasElement | null = null;
   private container: HTMLElement | null = null;
   private token = 0;
 
@@ -136,25 +137,50 @@ export class Layered2DRenderer implements CharacterRenderer {
     layers.forEach((layer, i) => {
       const img = images[i];
       if (!img) return;
-      if (layer.tint) this.drawTinted(ctx, img, layer.tint);
-      else ctx.drawImage(img, 0, 0, width, height);
+      if (layer.tint) this.drawTinted(ctx, img, layer.tint, layer.moves);
+      else drawLayer(ctx, img, width, height, layer.moves);
     });
   }
 
-  private drawTinted(ctx: Ctx2D, img: HTMLImageElement, color: string): void {
+  private drawTinted(ctx: Ctx2D, img: HTMLImageElement, color: string, moves?: LayerMove[]): void {
     const { width, height } = this.pack.canvas;
     const s = this.scratch.getContext('2d');
     if (!s) return;
     s.globalCompositeOperation = 'source-over';
     s.clearRect(0, 0, width, height);
-    s.drawImage(img, 0, 0, width, height);
+    drawLayer(s, img, width, height, moves);
     s.globalCompositeOperation = 'multiply';
     s.fillStyle = color;
     s.fillRect(0, 0, width, height);
     s.globalCompositeOperation = 'destination-in';
-    s.drawImage(img, 0, 0, width, height);
+    if (moves) {
+      // Moved pieces can't mask one by one, so mask with a copy.
+      const m = (this.maskBuffer ??= makeCanvas(width, height));
+      const mctx = m.getContext('2d');
+      mctx?.clearRect(0, 0, width, height);
+      if (mctx) drawLayer(mctx, img, width, height, moves);
+      s.drawImage(m, 0, 0);
+    } else s.drawImage(img, 0, 0, width, height);
     s.globalCompositeOperation = 'source-over';
     ctx.drawImage(this.scratch, 0, 0);
+  }
+}
+
+function drawLayer(ctx: Ctx2D, img: HTMLImageElement, width: number, height: number, moves?: LayerMove[]): void {
+  if (!moves) {
+    ctx.drawImage(img, 0, 0, width, height);
+    return;
+  }
+  for (const { area, origin: [ox, oy], offset: [dx, dy] = [0, 0], scale: [sx, sy] = [1, 1] } of moves) {
+    ctx.save();
+    ctx.translate(ox + dx, oy + dy);
+    ctx.scale(sx, sy);
+    ctx.translate(-ox, -oy);
+    ctx.beginPath();
+    ctx.rect(area.x, area.y, area.w, area.h);
+    ctx.clip();
+    ctx.drawImage(img, 0, 0, width, height);
+    ctx.restore();
   }
 }
 

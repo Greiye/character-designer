@@ -1,5 +1,5 @@
 import type { AssetPack } from '../../core/renderer';
-import type { PartId, SlotId, TintChannelId } from '../../core/types';
+import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 
 /**
  * Standard draw order. Lower draws first (further back). Art packs can use
@@ -8,6 +8,7 @@ import type { PartId, SlotId, TintChannelId } from '../../core/types';
 export const Z = {
   HAIR_BACK: 10,
   BODY: 20,
+  BEARD: 25,
   OUTFIT: 30,
   OUTFIT_TRIM: 31,
   OUTFIT_DETAIL: 32,
@@ -54,10 +55,22 @@ export interface Rect {
   h: number;
 }
 
+/** Draws one region of a layer moved and scaled, for the face sliders. */
+export interface LayerMove {
+  /** Part of the canvas this applies to. */
+  area: Rect;
+  /** Point that scaling keeps in place. */
+  origin: [number, number];
+  offset?: [number, number];
+  scale?: [number, number];
+}
+
 export interface Layered2DPack extends AssetPack<Part2DAsset> {
   renderer: '2d';
   /** Pixel size every layer is drawn at. */
   canvas: { width: number; height: number };
+  /** How face sliders move a slot's layers, or null to draw them as they are. */
+  adjust?(slot: SlotId, character: CharacterData): LayerMove[] | null;
   /** Crop used for each slot's option thumbnails (defaults to the whole canvas). */
   focus?: Record<SlotId, Rect>;
 }

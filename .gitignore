@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.log
 .DS_Store
+# Personal face scans never go in the repo
+*.face.json

@@ -1,6 +1,6 @@
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterData, HexColor, PartId, SlotId } from '../../core/types';
-import type { LayerDef, Layered2DPack } from './types';
+import type { LayerDef, LayerMove, Layered2DPack } from './types';
 
 export interface PlannedLayer {
   slot: SlotId;
@@ -9,6 +9,8 @@ export interface PlannedLayer {
   z: number;
   /** Resolved color, or null for untinted art. */
   tint: HexColor | null;
+  /** Set when face sliders move this layer. */
+  moves?: LayerMove[];
 }
 
 /** Layers for one part, picking the variant that matches the character. */
@@ -37,6 +39,7 @@ export function planLayers(
   for (const slot of registry.slots) {
     const partId = character.parts[slot.id];
     if (!partId) continue;
+    const moves = character.shape ? pack.adjust?.(slot.id, character) : null;
     for (const layer of layersForPart(pack, character, partId)) {
       planned.push({
         slot: slot.id,
@@ -44,6 +47,7 @@ export function planLayers(
         src: layer.src,
         z: layer.z,
         tint: layer.tint ? (character.tints[layer.tint] ?? registry.channel(layer.tint)?.default ?? null) : null,
+        ...(moves ? { moves } : {}),
         order: order++,
       });
     }

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 
 // Library build: one ESM file per entry point, three.js left to the host app.
 export default defineConfig({
+  publicDir: false,
   build: {
     outDir: 'dist/lib',
     emptyOutDir: true,
@@ -14,6 +15,7 @@ export default defineConfig({
         'renderer-three': 'src/renderers/three/index.ts',
         ui: 'src/ui/index.ts',
         'content-placeholder': 'src/content/placeholder/index.ts',
+        'content-realistic': 'src/content/realistic/index.ts',
         'content-placeholder-three': 'src/content/placeholder/three.ts',
       },
     },

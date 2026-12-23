@@ -1,7 +1,8 @@
 import { FaceAnimator, PartRegistry } from '../core';
-import type { ThreeRenderer as ThreeRendererType } from '../renderers/three';
+import type { ThreePack, ThreeRenderer as ThreeRendererType } from '../renderers/three';
 import {
   PLACEHOLDER_EXPRESSIONS,
+  PLACEHOLDER_SHAPE,
   drawFace,
   faceThumbnails,
   placeholderPack2D,
@@ -11,12 +12,18 @@ import {
 } from '../content/placeholder';
 import { HUMANOID_FACE_LAYOUT } from '../content/humanoid';
 import { Layered2DRenderer, ImageCache } from '../renderers/layered2d';
+import { browserFaceScans, readFaceScan } from '../content/realistic/likeness';
 import { Designer } from '../ui';
 
 const registry = new PartRegistry(placeholderRegistry);
 const cache = new ImageCache();
 // Option thumbnails: face parts drawn as the 3D face decals, everything else from the 2D art.
 const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPack2D, { cache }), HUMANOID_FACE_LAYOUT);
+
+// Personal face scans: private files, kept in this browser only.
+const scans = browserFaceScans();
+
+let realisticPack: Promise<ThreePack> | null = null;
 
 const designer = new Designer(document.getElementById('app')!, {
   registry,
@@ -25,12 +32,41 @@ const designer = new Designer(document.getElementById('app')!, {
   stats: placeholderStats,
   // Paint in the Humanoid's face space, so strokes land on its head where they were drawn.
   face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: (ctx, c, o) => drawFace(ctx, c, { ...o, layout: HUMANOID_FACE_LAYOUT }) },
+  shape: PLACEHOLDER_SHAPE,
+  scans: {
+    view: 'realistic',
+    list: async () => {
+      const found = await scans.list();
+      return Promise.all(found.map(async ({ id, name }) => ({ id, name, defaults: (await scans.get(id))?.defaults })));
+    },
+    add: async (text) => {
+      const scan = readFaceScan(text);
+      await scans.put(scan);
+      return { id: scan.id, name: scan.name, defaults: scan.defaults };
+    },
+    remove: (id) => scans.remove(id),
+  },
   // Inside a sandboxed iframe downloads are blocked; use copy and in-page views.
   download: window.self === window.top,
   renderers: [
     {
+      id: 'realistic',
+      label: 'Realistic',
+      create: async () => {
+        const [{ ThreeRenderer }, { loadRealisticPack }] = await Promise.all([
+          import('../renderers/three'),
+          import('../content/realistic/pack'),
+        ]);
+        realisticPack ??= loadRealisticPack(`${import.meta.env.BASE_URL}realistic/`, { scans });
+        realisticPack.catch(() => (realisticPack = null)); // try again next time
+        const renderer = new ThreeRenderer(registry, await realisticPack);
+        attachAnimationTest(renderer);
+        return renderer;
+      },
+    },
+    {
       id: 'three',
-      label: '3D',
+      label: 'Low poly',
       // Loaded on demand so a 2D-only page never downloads three.js.
       create: async () => {
         const [{ ThreeRenderer }, { placeholderPackThree }] = await Promise.all([

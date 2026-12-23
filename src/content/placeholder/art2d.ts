@@ -6,6 +6,8 @@
  * - tintable layers are grayscale: white = full tint, grays = shading, dark = lines
  * - full-color layers (eye whites, mouths, glasses) are left untinted
  */
+import type { CharacterData } from '../../core';
+import type { LayerMove } from '../../renderers/layered2d/types';
 import { Z, type LayerDef, type Layered2DPack, type Part2DAsset } from '../../renderers/layered2d/types';
 
 export const CANVAS = { width: 512, height: 768 } as const;
@@ -190,6 +192,48 @@ const MOUTHS: Record<string, string> = {
     `<ellipse cx="256" cy="347" rx="10" ry="5" fill="#d9737f"/>`,
   'mouth.smirk': `<path d="M 238 337 Q 260 339 277 325" fill="none" stroke="#5a2e33" stroke-width="4" stroke-linecap="round"/>`,
 };
+
+// ---------------------------------------------------------------- beards
+
+/** Jaw-hugging shape with a mustache, open around the mouth. `drop` lengthens the chin. */
+const beard = (drop: number) =>
+  `M 167 270 C 170 312 184 340 212 357 C 227 ${368 + drop} 242 ${374 + drop} 256 ${376 + drop} ` +
+  `C 270 ${374 + drop} 285 ${368 + drop} 300 357 C 328 340 342 312 345 270 L 334 276 C 330 306 312 318 292 316 ` +
+  `Q 270 306 256 311 Q 242 306 220 316 C 200 318 182 306 178 276 Z ` +
+  `M 228 332 C 236 322 276 322 284 332 C 280 356 232 356 228 332 Z`;
+const beardLayer = (drop: number, alpha = 1): Part2DAsset => ({
+  layers: [
+    layer(
+      `<path d="${beard(drop)}" fill="${BASE}" fill-rule="evenodd" opacity="${alpha}"${alpha === 1 ? ` stroke="${LINE}" stroke-width="3" stroke-linejoin="round"` : ''}/>`,
+      Z.BEARD,
+      'hair',
+    ),
+  ],
+});
+const BEARDS: Record<string, Part2DAsset> = {
+  'beard.stubble': beardLayer(-3, 0.34),
+  'beard.short': beardLayer(2),
+  'beard.full': beardLayer(26),
+};
+
+/** Face sliders in 2D: each eye and brow moves from its own center, the mouth from its middle. */
+function adjust(slot: string, character: CharacterData): LayerMove[] | null {
+  const s = character.shape ?? {};
+  const { width: w, height: h } = CANVAS;
+  const pair = (cy: number, dy: number, scale: number): LayerMove[] =>
+    ([-1, 1] as const).map((side) => ({
+      area: { x: side < 0 ? 0 : w / 2, y: 0, w: w / 2, h },
+      origin: [w / 2 + side * 43, cy],
+      offset: [side * 7 * (s.eyeSpacing ?? 0), dy],
+      scale: [scale, scale],
+    }));
+  if (slot === 'eyes' && (s.eyeSize || s.eyeSpacing)) return pair(268, 0, 1 + 0.2 * (s.eyeSize ?? 0));
+  if (slot === 'brows' && (s.browHeight || s.eyeSpacing)) return pair(228, -9 * (s.browHeight ?? 0), 1);
+  if (slot === 'mouth' && (s.mouthWidth || s.mouthHeight)) {
+    return [{ area: { x: 0, y: 0, w, h }, origin: [w / 2, 336], offset: [0, -7 * (s.mouthHeight ?? 0)], scale: [1 + 0.3 * (s.mouthWidth ?? 0), 1] }];
+  }
+  return null;
+}
 
 // ---------------------------------------------------------------- hair
 
@@ -517,7 +561,7 @@ function buildParts(): Record<string, Part2DAsset> {
   for (const [id, brow] of Object.entries(BROWS)) parts[id] = browPart(brow);
   for (const [id, body] of Object.entries(MOUTHS)) parts[id] = { layers: [layer(body, Z.MOUTH)] };
   for (const [id, draw] of Object.entries(OUTFITS)) parts[id] = outfitPart(draw);
-  Object.assign(parts, HAIR, ACCESSORIES);
+  Object.assign(parts, HAIR, BEARDS, ACCESSORIES);
   return parts;
 }
 
@@ -527,6 +571,7 @@ export const placeholderPack2D: Layered2DPack = {
   canvas: { width: CANVAS.width, height: CANVAS.height },
   focus: {
     hair: { x: 66, y: 40, w: 380, h: 380 },
+    beard: { x: 146, y: 256, w: 220, h: 160 },
     eyes: { x: 156, y: 216, w: 200, h: 100 },
     brows: { x: 156, y: 196, w: 200, h: 100 },
     mouth: { x: 196, y: 296, w: 120, h: 72 },
@@ -537,5 +582,6 @@ export const placeholderPack2D: Layered2DPack = {
     earrings: { x: 126, y: 226, w: 260, h: 130 },
     neck: { x: 146, y: 330, w: 220, h: 200 },
   },
+  adjust,
   parts: buildParts(),
 };

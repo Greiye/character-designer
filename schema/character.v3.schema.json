@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "greiye.character/v3",
+  "title": "Character (greiye.character v3)",
+  "description": "Portable character saved by the character designer. Part and tint ids refer to the registry named in `registry`. Tools that don't render characters can still read and write `name` and `meta`. v2 adds point-buy `stats` (cosmetic only), `face` (default expression and painted layer) and `check` (export checksum; a mismatch means the file was edited, it still loads). v3 adds `shape` (face sliders shared by every look) and `likeness` (which private face scan the realistic look wears).",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "id",
+    "name",
+    "registry",
+    "parts",
+    "tints",
+    "meta",
+    "created",
+    "updated"
+  ],
+  "properties": {
+    "format": {
+      "const": "greiye.character"
+    },
+    "version": {
+      "const": 3
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string"
+    },
+    "registry": {
+      "type": "string",
+      "description": "Registry id, e.g. \"placeholder\"."
+    },
+    "parts": {
+      "type": "object",
+      "description": "Slot id -> part id, or null for an empty optional slot.",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "tints": {
+      "type": "object",
+      "description": "Tint channel id -> #rrggbb color.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^#[0-9a-f]{6}$"
+      }
+    },
+    "meta": {
+      "type": "object",
+      "description": "Free-form data owned by other tools (lore links, stats). The designer keeps it as is."
+    },
+    "personality": {
+      "type": "object",
+      "description": "Rolled personality. `set` names the roll tables; each trait keeps the die result, entry id and entry text so other tools can use it without the tables.",
+      "required": [
+        "set",
+        "traits"
+      ],
+      "properties": {
+        "set": {
+          "type": "string",
+          "minLength": 1
+        },
+        "traits": {
+          "type": "object",
+          "description": "Roll table id -> rolled trait.",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "roll",
+              "entry",
+              "text"
+            ],
+            "properties": {
+              "roll": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "entry": {
+                "type": "string",
+                "minLength": 1
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "stats": {
+      "type": "object",
+      "description": "Point-buy stats, stat id -> whole number. Cosmetic: flavor only (titles, dialogue, appearance), never gameplay numbers.",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "face": {
+      "type": "object",
+      "description": "Default expression and an optional painted layer drawn over the face decals.",
+      "required": [
+        "expression"
+      ],
+      "properties": {
+        "expression": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paint": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,[A-Za-z0-9+/]*={0,2}$",
+          "maxLength": 200000
+        }
+      },
+      "additionalProperties": false
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "check": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{14}$",
+      "description": "Checksum of every other field (canonical JSON, sorted keys), written on export. Detects hand edits; not a security feature."
+    },
+    "shape": {
+      "type": "object",
+      "description": "Face sliders, slider id -> -1 to 1. Sliders at 0 are left out.",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": -1,
+        "maximum": 1
+      }
+    },
+    "likeness": {
+      "type": "object",
+      "description": "Face scan worn in the realistic look. Only a reference: the scan is a private file that never travels in this JSON. Tools without the file show the slider face.",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "hair": {
+          "type": "boolean",
+          "description": "false: use the hair and beard parts instead of the scan's own."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

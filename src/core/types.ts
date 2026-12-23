@@ -9,6 +9,7 @@
 
 import type { FaceData } from './face';
 import type { Personality } from './personality';
+import type { LikenessData, ShapeData } from './shape';
 import type { Stats } from './stats';
 
 export type SlotId = string;
@@ -88,9 +89,13 @@ export interface CharacterData {
   stats?: Stats;
   /** Default expression and painted face layer. */
   face?: FaceData;
+  /** Face shape sliders, id -> value (-1 to 1, 0 left out). Shared by every look. */
+  shape?: ShapeData;
+  /** Personal face scan worn in the realistic look. Only its id; the scan is a separate private file. */
+  likeness?: LikenessData;
   created: string;
   updated: string;
 }
 
 export const CHARACTER_FORMAT = 'greiye.character' as const;
-export const CHARACTER_VERSION = 2;
+export const CHARACTER_VERSION = 3;

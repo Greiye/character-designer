@@ -13,6 +13,7 @@
  *   back, tails), so they sway and settle; hoops, pendants and scarf tails
  *   hang from spring joints too. Head and shoulder colliders keep them out.
  */
+import type { CharacterData } from '../../core';
 import * as THREE from 'three';
 import { springJoint, type SpringParams } from '../../renderers/three/springs';
 import type { BuildContext, ProceduralBinding, ThreeBinding, ThreePack } from '../../renderers/three/types';
@@ -105,7 +106,8 @@ const HUMANOID_HEAD = { center: new THREE.Vector3(0, 1.69, 0.027), radii: new TH
 /** Humanoid neck base. */
 const HUMANOID_NECK = new THREE.Vector3(0, 1.52, 0.01);
 
-interface Fit {
+/** Moves and scales something modeled in design space onto a head or neck. */
+export interface Fit {
   from: THREE.Vector3;
   to: THREE.Vector3;
   scale: THREE.Vector3;
@@ -527,14 +529,36 @@ const FACE_PARTS = [
   'brows.soft', 'brows.straight', 'brows.stern', 'brows.worried',
   'mouth.smile', 'mouth.neutral', 'mouth.open', 'mouth.smirk',
 ];
+const BEARD_PARTS = ['beard.stubble', 'beard.short', 'beard.full'];
 const OUTFIT_PARTS = ['outfit.tee', 'outfit.jacket', 'outfit.robe', 'outfit.armor'];
 
 const ANCHORED: Record<string, ThreeBinding>[] = [HATS, GLASSES, EARRINGS, NECKWEAR];
+
+/** Design-space measures, for fitting the accessories onto another head. */
+export const DESIGN_HEAD = {
+  center: [0, HEAD_Y, 0] as THREE.Vector3Tuple,
+  radii: [HEAD_R * HEAD_SCALE.x, HEAD_R * HEAD_SCALE.y, HEAD_R * HEAD_SCALE.z] as THREE.Vector3Tuple,
+  neck: [0, NECK_Y, 0] as THREE.Vector3Tuple,
+  anchors: ANCHORS,
+};
+
+/** Hats, glasses, earrings and neckwear, fitted onto a head and neck other than the Humanoid's. */
+export function accessoryParts(head: Fit, neck: Fit): Record<string, ThreeBinding> {
+  const parts: Record<string, ThreeBinding> = {};
+  for (const set of ANCHORED) {
+    for (const [id, binding] of Object.entries(set)) {
+      const anchor = (binding.kind === 'procedural' && binding.anchor) as keyof typeof ANCHORS;
+      parts[id] = fitted(binding, anchor === 'neck' ? neck : head, ANCHORS[anchor]);
+    }
+  }
+  return parts;
+}
 
 function buildParts(layout: UvLayout): Record<string, ThreeBinding> {
   const parts: Record<string, ThreeBinding> = {};
   for (const id of [...Object.keys(BODY_SHAPE), FEMALE]) parts[id] = buildBody(id, layout);
   for (const id of FACE_PARTS) parts[id] = { kind: 'face' };
+  for (const id of BEARD_PARTS) parts[id] = { kind: 'face' };
   for (const id of OUTFIT_PARTS) parts[id] = { kind: 'texture' };
   // Hair is built around the head and hangs under the head anchor, so it follows the head bone.
   for (const [id, binding] of Object.entries(HAIR)) parts[id] = fitted(binding, FIT_HEAD, undefined, 'head');
@@ -547,6 +571,34 @@ function buildParts(layout: UvLayout): Record<string, ThreeBinding> {
   return parts;
 }
 
+/** Face and jaw width sliders: widens the head of the body mesh in place. */
+function shapeHead(root: THREE.Object3D, shape: CharacterData['shape']): void {
+  const width = 0.09 * (shape?.faceWidth ?? 0);
+  const jaw = 0.17 * (shape?.jaw ?? 0);
+  const key = `${width}|${jaw}`;
+  root.traverse((node) => {
+    const mesh = node as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const { geometry } = mesh;
+    const store = geometry.userData as { headKey?: string; restX?: Float32Array };
+    if ((store.headKey ?? '0|0') === key) return;
+    store.headKey = key;
+    const p = geometry.getAttribute('position');
+    const rest = (store.restX ??= Float32Array.from({ length: p.count }, (_, i) => p.getX(i)));
+    const head = mesh.skeleton.bones.findIndex((b) => b.name === 'head');
+    const index = geometry.getAttribute('skinIndex');
+    const weight = geometry.getAttribute('skinWeight');
+    const eyeY = HUMANOID_HEAD.center.y;
+    for (let i = 0; i < p.count; i++) {
+      let w = 0;
+      for (let k = 0; k < 4; k++) if (index.getComponent(i, k) === head) w += weight.getComponent(i, k);
+      const low = Math.min(1, Math.max(0, (eyeY - p.getY(i)) / 0.06));
+      p.setX(i, rest[i]! * (1 + w * (width + jaw * low)));
+    }
+    p.needsUpdate = true;
+  });
+}
+
 const FACE_SIZE = 512;
 
 /** The pack for one UV layout of the Humanoid. */
@@ -555,7 +607,7 @@ export function humanoidPack(layout: UvLayout = 'nonOverlapping'): ThreePack {
   return {
     registry: 'placeholder',
     renderer: 'three',
-    camera: { position: [0, 1.15, 4.6], target: [0, 1.0, 0], fov: 30 },
+    camera: { position: [0, 1.15, 4.6], target: [0, 1.0, 0], fov: 30, minDistance: 0.6, head: { position: [0.18, 1.68, 1.25], target: [0, 1.65, 0] } },
     flatShading: true,
     anchors: Object.fromEntries(
       Object.entries(ANCHORS).map(([k, p]) => [
@@ -569,7 +621,7 @@ export function humanoidPack(layout: UvLayout = 'nonOverlapping'): ThreePack {
     face: {
       size: FACE_SIZE,
       draw: (ctx, character, options) => drawFace(ctx, character, { ...options, layout: HUMANOID_FACE_LAYOUT }),
-      slots: ['eyes', 'brows', 'mouth'],
+      slots: ['eyes', 'brows', 'mouth', 'beard'],
       tintChannels: ['eyes', 'hair', 'skin'],
     },
     // Head and shoulders, for hair locks and dangling accessories (meters).
@@ -585,6 +637,7 @@ export function humanoidPack(layout: UvLayout = 'nonOverlapping'): ThreePack {
       tintChannels: HUMANOID_TEXTURE_CHANNELS,
     },
     parts: buildParts(layout),
+    update: (root, character) => shapeHead(root, character.shape),
   };
 }
 

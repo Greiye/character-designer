@@ -7,7 +7,7 @@ import type { RegistryDef } from '../../core/types';
  */
 export const placeholderRegistry: RegistryDef = {
   id: 'placeholder',
-  version: 3,
+  version: 4,
   categories: [
     { id: 'hair', label: 'Hair' },
     { id: 'face', label: 'Face' },
@@ -20,6 +20,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'eyes', label: 'Eyes', category: 'face', defaultPart: 'eyes.round', tintChannels: ['eyes'] },
     { id: 'brows', label: 'Brows', category: 'face', defaultPart: 'brows.soft', tintChannels: ['hair'] },
     { id: 'mouth', label: 'Mouth', category: 'face', defaultPart: 'mouth.smile' },
+    { id: 'beard', label: 'Facial hair', category: 'hair', optional: true, tintChannels: ['hair'] },
     {
       id: 'outfit',
       label: 'Outfit',
@@ -40,6 +41,10 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'hair.bob', slot: 'hair', label: 'Bob' },
     { id: 'hair.long', slot: 'hair', label: 'Long' },
     { id: 'hair.twintails', slot: 'hair', label: 'Twin tails' },
+
+    { id: 'beard.stubble', slot: 'beard', label: 'Stubble' },
+    { id: 'beard.short', slot: 'beard', label: 'Short beard' },
+    { id: 'beard.full', slot: 'beard', label: 'Full beard' },
 
     { id: 'eyes.round', slot: 'eyes', label: 'Round' },
     { id: 'eyes.sharp', slot: 'eyes', label: 'Sharp' },

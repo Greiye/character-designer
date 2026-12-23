@@ -8,6 +8,7 @@
   --cd-accent: #f0a640;
   --cd-radius: 10px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(320px, 56vh) auto;
   gap: 12px;
   min-height: 100%;
@@ -110,6 +111,10 @@
   font: inherit;
   font-size: 16px;
   font-weight: 600;
+}
+
+.cd-panel > :not(.cd-tab-body) {
+  flex-shrink: 0;
 }
 
 .cd-tabs {
@@ -534,4 +539,58 @@
 
 .cd-paint-size {
   width: 90px;
+}
+
+.cd-close-up {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.45);
+  color: var(--cd-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cd-close-up.is-active {
+  background: var(--cd-accent);
+  color: #1b1408;
+}
+
+.cd-close-up[hidden],
+.cd-paint-tool[hidden],
+.cd-scan-missing[hidden] {
+  display: none;
+}
+
+.cd-scans {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cd-shape-head {
+  margin-top: 14px;
+  border-top: 1px solid var(--cd-line);
+  padding-top: 6px;
+}
+
+.cd-shape-row {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+
+.cd-shape-row.is-off {
+  opacity: 0.45;
+}
+
+.cd-shape-slider {
+  width: 100%;
+  accent-color: var(--cd-accent);
 }

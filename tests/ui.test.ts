@@ -55,7 +55,7 @@ describe('Designer', () => {
     const tabs = [...document.querySelectorAll('.cd-tab')].map((t) => t.textContent);
     expect(tabs).toEqual(['Hair', 'Face', 'Outfit', 'Body Type', 'Accessories']);
     const tiles = [...document.querySelectorAll<HTMLElement>('.cd-tile')].map((t) => t.dataset.part);
-    expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails']);
+    expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', '', 'beard.stubble', 'beard.short', 'beard.full']);
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('hair.crop');
   });
 
@@ -286,5 +286,43 @@ describe('Designer', () => {
     (designer as unknown as { importText(t: string): boolean }).importText(JSON.stringify(file));
     expect(designer.store.get().name).toBe('Hacked');
     expect(badge.hidden).toBe(false);
+  });
+
+  it('edits face sliders and wears a face scan', async () => {
+    document.body.innerHTML = '';
+    const registry = new PartRegistry(placeholderRegistry);
+    const host = document.body.appendChild(document.createElement('div'));
+    const stub = (id: string) => ({ id, label: id, create: () => ({ kind: id, mount() {}, render: async () => {}, dispose() {} }) });
+    const designer = new Designer(host, {
+      registry,
+      storageKey: null,
+      renderers: [stub('2d'), stub('realistic')],
+      shape: [{ id: 'jaw', label: 'Jaw', group: 'Jaw', looks: ['realistic'] }],
+      scans: {
+        view: 'realistic',
+        list: async () => [{ id: 'me', name: 'Me', defaults: { parts: { hair: 'hair.spiky', beard: 'nope' }, tints: { skin: '#906d52' } } }],
+        add: async () => ({ id: 'me', name: 'Me' }),
+        remove: async () => {},
+      },
+    });
+    await tick();
+    [...document.querySelectorAll<HTMLElement>('.cd-tab')].find((t) => t.textContent === 'Face shape')!.click();
+    await tick();
+    expect(document.querySelector('.cd-shape-row')!.classList.contains('is-off')).toBe(true);
+    const slider = document.querySelector<HTMLInputElement>('.cd-shape-slider')!;
+    slider.value = '0.5';
+    slider.dispatchEvent(new Event('input'));
+    expect(designer.store.get().shape).toEqual({ jaw: 0.5 });
+    document.querySelector<HTMLElement>('[data-scan="me"]')!.click();
+    await tick();
+    const c = designer.store.get();
+    expect(c.likeness).toEqual({ id: 'me', name: 'Me' });
+    expect([c.parts.hair, c.parts.beard, c.tints.skin]).toEqual(['hair.spiky', null, '#906d52']);
+    expect(document.querySelector('.cd-shape-row')!.classList.contains('is-off')).toBe(false);
+    const hair = document.querySelector<HTMLInputElement>('.cd-scan-hair')!;
+    hair.checked = false;
+    hair.dispatchEvent(new Event('change'));
+    expect(designer.store.get().likeness?.hair).toBe(false);
+    designer.destroy();
   });
 });
