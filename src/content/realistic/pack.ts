@@ -10,6 +10,7 @@ import { springJoint } from '../../renderers/three/springs';
 import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack } from '../../renderers/three/types';
 import { HUMANOID_BONES, humanoidClips, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
 import { DESIGN_HEAD, accessoryParts, type Fit } from '../placeholder/three';
+import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './cloth';
 import {
   HumanAsset,
   PART_SHAPE,
@@ -89,6 +90,53 @@ interface ScanData {
 }
 
 /** One character's meshes. Rebuilt per body type; everything else swaps in place. */
+interface ClothSpot {
+  /** Height in the bind pose. */
+  y: number;
+  /** Depth in the bind pose, forward. */
+  z: number;
+  /** 0 at the shoulder to 1 at the wrist on the arms, -1 elsewhere. */
+  along: number;
+  hips: number;
+  chest: number;
+  knee: number;
+}
+const ramp = (x: number, from: number, to: number) => {
+  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
+/** Garments that swing together, and how loose they hang where. */
+const CLOTH: { parts: string[]; net: string; legs?: boolean; point(s: ClothSpot): SheetPoint }[] = [
+  {
+    parts: ['tee', 'teeRib'],
+    net: 'drape.idx',
+    point: ({ y, along, hips, chest }) => ({ slack: along >= 0 ? 0.022 * ramp(along, 0.05, 0.32) : 0.035 * ramp(chest + 0.12 - y, 0, chest + 0.12 - hips), inward: 0.003 }),
+  },
+  {
+    parts: ['jacket', 'jacketTrim', 'jacketCuff', 'jacketHem'],
+    net: 'drape.idx',
+    // The open front flaps; the back stays close.
+    point: ({ y, z, along, hips, chest }) => ({ slack: along >= 0 ? 0.012 * ramp(along, 0.1, 0.8) : (0.022 + 0.063 * ramp(z, -0.04, 0.07)) * ramp(chest + 0.16 - y, 0, chest + 0.12 - hips), inward: 0.004 }),
+  },
+  {
+    parts: ['robeTop', 'robeTrim', 'robeCuff'],
+    net: 'drape.idx',
+    // Tucked under the belt; the sleeves are wide and hollow.
+    point: ({ along }) => ({ slack: along >= 0 ? 0.004 + 0.13 * ramp(along, 0.45, 1) : 0, inward: 0.004 + 0.035 * ramp(along, 0.6, 1) }),
+  },
+  {
+    parts: ['robeSkirt'],
+    net: 'skirt.idx',
+    legs: true,
+    point: ({ y, hips }) => ({ slack: 0.42 * ramp(hips + 0.06 - y, 0, hips - 0.05), inward: 0.004 + 0.3 * ramp(hips - 0.2 - y, 0, 0.45) }),
+  },
+  { parts: ['pants'], net: 'drape.idx', point: ({ y, knee }) => ({ slack: 0.012 * ramp(knee + 0.1 - y, 0, 0.35), inward: 0.003 }) },
+];
+const LEGS: LegCapsule[] = ['left', 'right'].flatMap((s) => [
+  { from: `${s}UpperLeg`, to: `${s}LowerLeg`, r0: 0.108, r1: 0.09 },
+  { from: `${s}LowerLeg`, to: `${s}Foot`, r0: 0.09, r1: 0.08 },
+]);
+
 class HumanFigure {
   readonly group = new THREE.Group();
   private readonly positions: Float32Array;
@@ -114,6 +162,10 @@ class HumanFigure {
   private hairKey = '';
   private beardKey = '';
   private hat = false;
+  private readonly garments = new Map<string, { ref: Uint16Array; w: Uint8Array; move(delta: Float32Array | null): void }>();
+  private readonly sheets: { sheet: ClothSheet; parts: { move(delta: Float32Array | null): void }[] }[] = [];
+  private clothFrame: THREE.Object3D | undefined;
+  private readonly toFrame = new THREE.Matrix4();
 
   constructor(
     private readonly assets: RealisticAssets,
@@ -285,23 +337,58 @@ class HumanFigure {
     }
   }
 
-  private addGarment(name: string): void {
+  private addGarment(name: string, seen?: (y: number, z: number) => boolean): void {
     const { human } = this.assets;
     const id = `g.${name}`;
     const info = human.meta.parts[id]!;
     const ref = human.raw(`${id}.ref`);
     const w = human.raw(`${id}.w`);
     const h = human.floats(`${id}.h`);
+    const off = human.floats(`${id}.off`);
     const count = h.length;
     const geometry = new THREE.BufferGeometry();
     const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
     geometry.setAttribute('position', position);
     geometry.setAttribute('uv', new THREE.BufferAttribute(human.floats(`${id}.uv`), 2));
-    geometry.setIndex(new THREE.BufferAttribute(human.raw(`${id}.idx`) as Uint16Array, 1));
+    // Baked in the builder: fold shading, and distances to the hem and seams for stitching.
+    geometry.setAttribute('shade', new THREE.BufferAttribute(human.raw(`${id}.ao`) as Uint8Array, 1, true));
+    geometry.setAttribute('stitch', new THREE.BufferAttribute(pad4(human.raw(`${id}.st`) as Int8Array), 4, true));
+    let triangles = human.raw(`${id}.idx`) as Uint16Array;
+    if (seen) {
+      const base = human.floats(`pos.${this.bodyId.slice(5)}`);
+      triangles = triangles.filter((_, i, all) => {
+        const v = ref[all[i - (i % 3)]! * 4]! * 3;
+        return seen(base[v + 1]!, base[v + 2]!);
+      });
+    }
+    geometry.setIndex(new THREE.BufferAttribute(triangles, 1));
     HumanFigure.setSkin(geometry, this.weightsFor(ref, w, 4, count));
     const mesh = this.skinned(id, geometry, fabricMaterial(info.mat as Fabric, info.tint, info.shade));
-    const update = () => {
+    const normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+    geometry.setAttribute('normal', normal);
+    const index = geometry.getIndex()!.array;
+    /** The garment at rest; cloth motion is added on top. */
+    const still = new Float32Array(count * 3);
+    const move = (delta: Float32Array | null) => {
       const p = position.array as Float32Array;
+      p.set(still);
+      if (delta) {
+        for (let i = 0; i < count; i++) {
+          for (let r = 0; r < 4; r++) {
+            const k = w[i * 4 + r]! / 255;
+            if (!k) continue;
+            const v = ref[i * 4 + r]! * 3;
+            p[i * 3] = p[i * 3]! + delta[v]! * k;
+            p[i * 3 + 1] = p[i * 3 + 1]! + delta[v + 1]! * k;
+            p[i * 3 + 2] = p[i * 3 + 2]! + delta[v + 2]! * k;
+          }
+        }
+      }
+      fastNormals(p, index, normal.array as Float32Array);
+      position.needsUpdate = normal.needsUpdate = true;
+    };
+    const update = () => {
+      const p = still;
       for (let i = 0; i < count; i++) {
         let nx = 0, ny = 0, nz = 0, x = 0, y = 0, z = 0;
         for (let r = 0; r < 4; r++) {
@@ -312,14 +399,68 @@ class HumanFigure {
           nx += this.normals[v]! * k; ny += this.normals[v + 1]! * k; nz += this.normals[v + 2]! * k;
         }
         const l = h[i]! / (Math.hypot(nx, ny, nz) || 1);
-        p[i * 3] = x + nx * l;
-        p[i * 3 + 1] = Math.max(0.001, y + ny * l); // soles rest on the floor
-        p[i * 3 + 2] = z + nz * l;
+        p[i * 3] = x + nx * l + off[i * 3]!;
+        p[i * 3 + 1] = Math.max(0.001, y + ny * l + off[i * 3 + 1]!); // soles rest on the floor
+        p[i * 3 + 2] = z + nz * l + off[i * 3 + 2]!;
       }
-      position.needsUpdate = true;
-      geometry.computeVertexNormals();
+      move(null);
     };
     this.bound.set(id, { mesh, update, face: false });
+    this.garments.set(name, { ref: ref as Uint16Array, w: w as Uint8Array, move });
+  }
+
+  /** Hangs the loose garments of the outfit on spring sheets. */
+  private addCloth(names: string[]): void {
+    const { human } = this.assets;
+    this.sheets.length = 0;
+    const joints = this.info.joints;
+    const [armX, armY] = joints.leftUpperArm!;
+    const [handX, handY] = joints.leftHand!;
+    const armLength2 = (handX! - armX!) ** 2 + (handY! - armY!) ** 2;
+    const base = human.floats(`pos.${this.bodyId.slice(5)}`);
+    const index = human.raw('skinIndex');
+    const weight = human.raw('skinWeight');
+    const isArm = HUMANOID_BONES.map((b) => /Arm|Hand/.test(b));
+    for (const def of CLOTH) {
+      const parts = def.parts.filter((n) => names.includes(n)).map((n) => this.garments.get(n)!);
+      if (!parts.length) continue;
+      const used = new Set<number>();
+      for (const { ref, w } of parts) for (let i = 0; i < ref.length; i++) if (w[i]) used.add(ref[i]!);
+      const verts = Uint16Array.from([...used].sort((a, b) => a - b));
+      const points = Array.from(verts, (v) => {
+        let arm = 0;
+        for (let k = 0; k < 4; k++) if (isArm[index[v * 4 + k]!]) arm += weight[v * 4 + k]! / 255;
+        const x = Math.abs(base[v * 3]!);
+        const y = base[v * 3 + 1]!;
+        const along = arm > 0.4 ? Math.max(0, ((x - armX!) * (handX! - armX!) + (y - armY!) * (handY! - armY!)) / armLength2) : -1;
+        return def.point({ y, z: base[v * 3 + 2]!, along, hips: joints.hips![1]!, chest: joints.chest![1]!, knee: joints.leftLowerLeg![1]! });
+      });
+      const triangles = human.raw(def.net) as Uint16Array;
+      const legs = def.legs ? LEGS : [];
+      const sheet = new ClothSheet(verts, triangles, points, { index, weight }, this.skeleton, human.meta.count, legs);
+      this.sheets.push({ sheet, parts });
+    }
+  }
+
+  /** Runs the cloth. Inertia is measured in `frame`'s space, or in the world. */
+  simulate(dt: number, frame?: THREE.Object3D): boolean {
+    if (!this.sheets.length) return false;
+    this.group.updateWorldMatrix(true, true);
+    const toFrame = this.toFrame.identity();
+    if (frame) {
+      frame.updateWorldMatrix(true, false);
+      toFrame.copy(frame.matrixWorld).invert();
+    }
+    if (frame !== this.clothFrame) for (const { sheet } of this.sheets) sheet.reset();
+    this.clothFrame = frame;
+    let moving = false;
+    for (const { sheet, parts } of this.sheets) {
+      if (sheet.update(dt, toFrame) < 0.0002) continue; // too little to see
+      moving = true;
+      for (const part of parts) part.move(sheet.delta);
+      sheet.markShown();
+    }
+    return moving;
   }
 
   /** Hair and beard: strips of strands, each rooted on a skin triangle. */
@@ -526,13 +667,22 @@ class HumanFigure {
     const ownHair = !!data?.hair && character.likeness?.hair !== false;
     let added = false;
 
-    const outfit = parts.outfit ?? '';
+    // An outfit this pack doesn't know falls back to the plain one: the figure is always dressed.
+    const outfit = human.meta.outfits[parts.outfit ?? ''] ? parts.outfit! : 'outfit.tee';
     if (outfit !== this.outfitKey) {
       this.outfitKey = outfit;
       this.remove('g.');
-      const def = human.meta.outfits[outfit];
-      for (const name of def?.parts ?? []) this.addGarment(name);
-      this.hideCovered(def ? 1 << def.bit : 0);
+      this.garments.clear();
+      const def = human.meta.outfits[outfit]!;
+      // Leave out what another layer always covers, so it can't poke through in motion.
+      const knee = this.info.joints.leftLowerLeg![1]!;
+      const waist = this.info.joints.hips![1]! + 0.07;
+      const seen: Record<string, (y: number, z: number) => boolean> = {};
+      if (def.parts.includes('robeSkirt')) seen.pants = (y) => y < knee;
+      if (def.parts.includes('jacket')) seen.teeS = (y, z) => z > 0.035 || y < waist;
+      for (const name of def.parts) this.addGarment(name, seen[name]);
+      this.addCloth(def.parts);
+      this.hideCovered(1 << def.bit);
       added = true;
     }
     const hair = ownHair ? `scan:${data!.key}` : (parts.hair ?? '');
@@ -574,6 +724,7 @@ class HumanFigure {
         this.solveNormals();
       }
       for (const b of this.bound.values()) if (reshaped || b.face) b.update();
+      if (reshaped) for (const { sheet } of this.sheets) sheet.setRest(this.positions, this.normals);
       this.placeEyes();
     }
 
@@ -640,14 +791,17 @@ class HumanFigure {
     const { human } = this.assets;
     const keep = human.raw('skin.keep');
     const geometry = this.bound.get('skin')!.mesh.geometry;
-    if (!bit) {
-      geometry.setIndex(new THREE.BufferAttribute(this.keepIndex, 1));
-      return;
-    }
     const out: number[] = [];
     for (let t = 0; t < keep.length; t++) if (keep[t]! & bit) out.push(this.keepIndex[t * 3]!, this.keepIndex[t * 3 + 1]!, this.keepIndex[t * 3 + 2]!);
     geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1));
   }
+}
+
+/** Three bytes per vertex to four: GPUs want aligned attributes. */
+function pad4(a: Int8Array): Int8Array {
+  const out = new Int8Array((a.length / 3) * 4);
+  for (let i = 0, j = 0; i < a.length; i += 3, j += 4) out.set([a[i]!, a[i + 1]!, a[i + 2]!], j);
+  return out;
 }
 
 function drawTriangle(g: CanvasRenderingContext2D, image: CanvasImageSource, s: [number, number][], d: [number, number][]): void {
@@ -954,6 +1108,10 @@ export function realisticPack(assets: RealisticAssets, options: RealisticOptions
       const figure = group && figures.get(group);
       if (!figure) return;
       await figure.update(character, state, await scanFor(character));
+    },
+    simulate(root, dt, frame) {
+      const group = root.getObjectByName('human');
+      return (group && figures.get(group)?.simulate(dt, frame)) ?? false;
     },
     parts,
   };

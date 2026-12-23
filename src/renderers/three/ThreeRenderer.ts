@@ -310,7 +310,7 @@ export class ThreeRenderer implements CharacterRenderer {
    */
   update(dt: number, frame?: THREE.Object3D): void {
     this.mixer.update(dt);
-    this.springs.update(dt, frame);
+    this.updateSprings(dt, frame);
   }
 
   /** Puts an anchor back on the root at its pack position. */
@@ -369,7 +369,8 @@ export class ThreeRenderer implements CharacterRenderer {
    * space unless you pass another `frame`.
    */
   updateSprings(dt: number, frame?: THREE.Object3D): boolean {
-    return this.springs.update(dt, frame);
+    const swaying = this.springs.update(dt, frame);
+    return (this.pack.simulate?.(this.root, dt, frame) ?? false) || swaying;
   }
 
   /**
@@ -384,9 +385,13 @@ export class ThreeRenderer implements CharacterRenderer {
     });
   }
 
+  private get hasPhysics(): boolean {
+    return this.springs.count > 0 || !!this.pack.simulate;
+  }
+
   /** Runs the frame loop while motions play and until hair and accessories settle. */
   private kickSprings(): void {
-    if ((this.options.springs === false || !this.springs.count) && !this.idleAction) return;
+    if ((this.options.springs === false || !this.hasPhysics) && !this.idleAction) return;
     this.loop();
   }
 
@@ -408,9 +413,9 @@ export class ThreeRenderer implements CharacterRenderer {
       const animating = !!this.idleAction || !!this.currentAction;
       if (animating) this.mixer.update(dt);
       let moving = animating;
-      if (this.options.springs !== false && this.springs.count) {
+      if (this.options.springs !== false && this.hasPhysics) {
         const frame = this.options.springs === 'world' ? undefined : this.camera;
-        moving = this.springs.update(dt, frame) || moving;
+        moving = this.updateSprings(dt, frame) || moving;
       }
       this.renderer?.render(this.scene, this.camera);
       this.springIdle = moving || this.motions.size ? 0 : this.springIdle + 1;

@@ -131,57 +131,137 @@ export function lashTexture(): THREE.CanvasTexture {
   return texture(c);
 }
 
-export type Fabric = 'cloth' | 'canvas' | 'linen' | 'leather' | 'metal';
-const FABRIC: Record<Fabric, { repeat: number; bump: number; rough: number; metal: number; env?: number }> = {
-  cloth: { repeat: 12, bump: 0.22, rough: 0.92, metal: 0 },
-  canvas: { repeat: 10, bump: 0.35, rough: 0.8, metal: 0 },
-  linen: { repeat: 9, bump: 0.4, rough: 0.9, metal: 0 },
-  leather: { repeat: 9, bump: 0.4, rough: 0.5, metal: 0 },
-  metal: { repeat: 4, bump: 0.35, rough: 0.34, metal: 0.88 },
+export type Fabric = 'cloth' | 'canvas' | 'linen' | 'rib' | 'leather' | 'metal';
+interface FabricDef {
+  /** Texture tiles per metre. */
+  repeat: number;
+  bump: number;
+  rough: number;
+  metal: number;
+  /** Soft light on the fibers at grazing angles. */
+  sheen: number;
+  /** Uneven dye and thread color, 0 to 1. */
+  heather: number;
+  /** Strength of hems, seams and stitches. */
+  stitch: number;
+}
+const FABRIC: Record<Fabric, FabricDef> = {
+  cloth: { repeat: 14, bump: 0.35, rough: 0.95, metal: 0, sheen: 0.35, heather: 0.5, stitch: 1 },
+  canvas: { repeat: 11, bump: 0.7, rough: 0.88, metal: 0, sheen: 0.2, heather: 0.75, stitch: 1 },
+  linen: { repeat: 9, bump: 0.6, rough: 0.93, metal: 0, sheen: 0.25, heather: 0.7, stitch: 0.8 },
+  rib: { repeat: 9, bump: 1.2, rough: 0.95, metal: 0, sheen: 0.35, heather: 0.4, stitch: 0 },
+  leather: { repeat: 9, bump: 0.5, rough: 0.5, metal: 0, sheen: 0, heather: 0.25, stitch: 0.7 },
+  metal: { repeat: 4, bump: 0.35, rough: 0.34, metal: 0.88, sheen: 0, heather: 0, stitch: 0 },
 };
 
 const weaves = new Map<Fabric, THREE.CanvasTexture>();
-/** Tiling height map per fabric. */
+/** Tiling fabric detail: height in red, thread color in green. */
 function weave(kind: Fabric): THREE.CanvasTexture {
   let t = weaves.get(kind);
   if (t) return t;
-  const S = 256;
+  const S = 512;
   const [c, g] = canvas(S);
   const rnd = noise(kind.length * 97 + 3);
   const image = g.createImageData(S, S);
+  // Every thread has its own shade, as in real yarn.
+  const warp = Array.from({ length: S }, () => rnd());
+  const weft = Array.from({ length: S }, () => rnd());
+  const tau = (Math.PI * 2) / S;
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       let h = 0.5;
-      const tau = (Math.PI * 2) / S;
-      if (kind === 'cloth') h = 0.5 + 0.28 * Math.sin(x * tau * 32) * Math.cos(y * tau * 32);
-      else if (kind === 'canvas') h = 0.5 + 0.3 * Math.sin((x + y) * tau * 26);
-      else if (kind === 'linen') h = 0.5 + 0.2 * Math.sin(x * tau * 34 + Math.sin(y * tau * 3)) + 0.2 * Math.sin(y * tau * 34 + Math.sin(x * tau * 5));
-      else if (kind === 'leather') h = 0.5 + 0.18 * Math.sin(x * tau * 13 + 3 * Math.sin(y * tau * 7)) * Math.sin(y * tau * 11 + 3 * Math.sin(x * tau * 6));
-      const v = Math.round(255 * Math.min(1, Math.max(0, h + (rnd() - 0.5) * (kind === 'metal' ? 0.12 : 0.2))));
-      image.data.set([v, v, v, 255], (y * S + x) * 4);
+      let dye = 0.5;
+      if (kind === 'cloth' || kind === 'rib') {
+        // Jersey: columns of small V stitches.
+        const n = 40;
+        const u = ((x * n) / S) % 1;
+        const v = (((y * n) / S) * 1.2 + Math.abs(u - 0.5) * 1.1) % 1;
+        h = 0.35 + 0.4 * Math.sin(u * Math.PI) * (0.55 + 0.45 * Math.sin(v * Math.PI));
+        if (kind === 'rib') h = 0.25 * h + 0.6 * Math.abs(Math.sin(x * tau * 10));
+        dye = 0.5 + (warp[Math.floor((x * n) / S)]! - 0.5) * 0.5 + (rnd() - 0.5) * 0.5;
+      } else if (kind === 'canvas') {
+        // Twill: diagonal ridges, over two and under two.
+        const n = 64;
+        const i = Math.floor((x * n) / S);
+        const j = Math.floor((y * n) / S);
+        const over = (i + j) % 4 < 2;
+        const a = ((over ? y : x) * n) / S % 1;
+        h = (over ? 0.62 : 0.38) + 0.24 * (Math.sin(a * Math.PI) - 0.5);
+        dye = over ? 0.35 + 0.5 * warp[i]! : 0.45 + 0.6 * weft[j]!;
+      } else if (kind === 'linen') {
+        // Plain weave with uneven, slubby yarn.
+        const n = 56;
+        const i = Math.floor((x * n) / S);
+        const j = Math.floor((y * n) / S);
+        const over = (i + j) % 2 === 0;
+        const a = ((over ? x : y) * n) / S % 1;
+        const slub = over ? warp[i]! * (0.6 + 0.4 * Math.sin(y * tau * 3 + i)) : weft[j]! * (0.6 + 0.4 * Math.sin(x * tau * 2 + j));
+        h = 0.34 + 0.34 * Math.sin(a * Math.PI) + 0.3 * (slub - 0.4);
+        dye = 0.25 + 0.6 * slub + (rnd() - 0.5) * 0.15;
+      } else if (kind === 'leather') h = 0.5 + 0.18 * Math.sin(x * tau * 13 + 3 * Math.sin(y * tau * 7)) * Math.sin(y * tau * 11 + 3 * Math.sin(x * tau * 6));
+      const b = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v)));
+      image.data.set([b(h + (rnd() - 0.5) * 0.1), b(dye), 0, 255], (y * S + x) * 4);
     }
   }
   g.putImageData(image, 0, 0);
   t = texture(c, false);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
   t.userData = { shared: true };
   weaves.set(kind, t);
   return t;
 }
 
-/** Clothing material in a tint channel. */
+/** Clothing material in a tint channel: weave, thread color, seams, hems with stitches, and the garment's baked fold shading. */
 export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE.MeshStandardMaterial {
   const f = FABRIC[kind] ?? FABRIC.cloth;
   const bump = weave(kind).clone();
   bump.repeat.set(f.repeat, f.repeat);
-  const material = new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshPhysicalMaterial({
     bumpMap: bump,
     bumpScale: f.bump,
     roughness: f.rough,
     metalness: f.metal,
     side: THREE.DoubleSide,
+    sheen: f.sheen,
+    sheenRoughness: 0.55,
+    sheenColor: new THREE.Color(0.32, 0.32, 0.34),
   });
   material.userData.tintChannel = tint;
   material.userData.shade = shade;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float shade;\nattribute vec4 stitch;\nvarying float vShade;\nvarying vec3 vStitch;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade;\nvStitch = stitch.xyz * 63.5;'); // millimetres
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying float vShade;
+        varying vec3 vStitch;
+        // A groove of width w around x = 0, softened to at least a pixel.
+        float groove(float x, float w) { float a = max(w, fwidth(x) * 1.2); return exp(-x * x / (a * a)) * min(1.0, w * 1.6 / a); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float seams = max(groove(vStitch.y, 0.7), groove(vStitch.z, 0.7)) * ${f.stitch.toFixed(2)};
+        float hem = groove(vStitch.x - 17.0, 0.5) * ${f.stitch.toFixed(2)};
+        float thread = (texture2D(bumpMap, vBumpMapUv).g - 0.5) * ${f.heather.toFixed(2)};
+        float worn = smoothstep(4.0, 0.0, vStitch.x) * ${(0.12 * f.stitch).toFixed(3)};
+        diffuseColor.rgb *= (1.0 + thread * 0.7 + worn) * (1.0 - 0.45 * seams - 0.3 * hem);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(pow(vShade, 1.35)), ${kind === 'metal' ? '0.6' : '0.95'});`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        #ifdef USE_BUMPMAP
+          float relief = -0.0011 * seams - 0.0006 * hem - 0.0016 * smoothstep(2.5, 0.0, vStitch.x) * ${f.stitch.toFixed(2)};
+          normal = perturbNormalArb(-vViewPosition, normal, vec2(dFdx(relief), dFdy(relief)), faceDirection);
+        #endif`,
+      )
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= vShade;\nreflectedLight.indirectSpecular *= vShade;');
+  };
+  material.customProgramCacheKey = () => `fabric:${kind}`;
   return material;
 }

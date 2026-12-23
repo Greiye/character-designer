@@ -5,3 +5,4 @@ dist/
 # Personal face scans stay out of the repo, except the owner's, published on purpose
 *.face.json
 !public/faces/my-face.face.json
+__pycache__/

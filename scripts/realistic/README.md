@@ -2,17 +2,17 @@
 
 Builds `public/realistic` (mesh, shape changes, clothes, hair, textures). You only need it to change the art; the built files are in the repo.
 
-Needs Python with `numpy scipy pillow open3d`, and a checkout of https://github.com/makehumancommunity/makehuman (used at commit `a8bc2d5`).
+Needs Python with `numpy scipy pillow open3d numba`, and a checkout of https://github.com/makehumancommunity/makehuman (used at commit `a8bc2d5`).
 
 ```bash
-pip install numpy scipy pillow open3d
+pip install numpy scipy pillow open3d numba
 ```
 
 ```bash
 MAKEHUMAN_DATA=/path/to/makehuman/makehuman/data REALISTIC_OUT=public/realistic scripts/realistic/build.sh
 ```
 
-Steps: `prep.py` (bodies, UV raster, ambient occlusion), `skin.py` (skin, brow, beard and scalp masks), `export.py` (runs `parts.py` for clothes and `hair.py` for hair, then writes the files). Intermediate files go to a temporary folder.
+Steps: `prep.py` (bodies, UV raster, ambient occlusion), `skin.py` (skin, brow, beard and scalp masks), `export.py` (runs `parts.py` for clothes, which hangs each fabric garment on the body with the simulator in `cloth.py` to get real folds, and `hair.py` for hair, then writes the files). Intermediate files go to a temporary folder.
 
 ## Source and license
 

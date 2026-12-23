@@ -174,6 +174,12 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
    * geometry (the realistic look) update their meshes here.
    */
   update?(root: Object3D, character: CharacterData, state: LiveState): void | Promise<void>;
+  /**
+   * Physics the pack runs itself (cloth), every frame after the pose. Inertia is
+   * measured in `frame`'s space, or in the world without it, as for the spring
+   * bones. Returns true while something still moves.
+   */
+  simulate?(root: Object3D, dt: number, frame?: Object3D): boolean;
   /** Attach points and clips for this character's body, when they depend on it. */
   rig?(character: CharacterData): BodyRig;
   /** Clip that loops when nothing else plays. */
