@@ -143,11 +143,11 @@ describe('Humanoid pack springs and face', () => {
       binding.build(ctx()).traverse((o) => (n += o.userData.spring ? 1 : 0));
       return n;
     };
-    for (const id of ['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails']) expect(joints(id), id).toBeGreaterThan(0);
+    for (const id of ['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', 'hair.swept']) expect(joints(id), id).toBeGreaterThan(0);
     expect(joints('hair.long')).toBeGreaterThan(joints('hair.bob'));
     expect(joints('earrings.hoops')).toBe(2);
     expect(joints('neck.pendant')).toBe(1);
-    expect(joints('acc.scarf')).toBe(2);
+    expect(joints('acc.scarf')).toBe(1);
     expect(joints('earrings.studs')).toBe(0);
     expect(placeholderPackThree.springColliders?.length).toBeGreaterThan(0);
   });

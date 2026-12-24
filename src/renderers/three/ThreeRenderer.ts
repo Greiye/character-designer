@@ -800,6 +800,7 @@ export class ThreeRenderer implements CharacterRenderer {
           transparent: options.opacity !== undefined,
           opacity: options.opacity ?? 1,
           side: THREE.DoubleSide,
+          ...(options.map ? { map: options.map, alphaTest: 0.5 } : {}),
         };
         const material = options.unlit
           ? new THREE.MeshBasicMaterial(params)

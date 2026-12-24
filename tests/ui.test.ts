@@ -55,7 +55,7 @@ describe('Designer', () => {
     const tabs = [...document.querySelectorAll('.cd-tab')].map((t) => t.textContent);
     expect(tabs).toEqual(['Hair', 'Face', 'Outfit', 'Body Type', 'Accessories']);
     const tiles = [...document.querySelectorAll<HTMLElement>('.cd-tile')].map((t) => t.dataset.part);
-    expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', '', 'beard.stubble', 'beard.short', 'beard.full']);
+    expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', 'hair.swept', '', 'beard.stubble', 'beard.short', 'beard.full']);
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('hair.crop');
   });
 

@@ -1,5 +1,5 @@
 import type { SpringCollider, SpringParams } from './springs';
-import type { AnimationClip, Material, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import type { AnimationClip, Material, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { ViewOptionKey, ViewOptions } from '../../core/options';
 import type { AssetPack } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
@@ -14,6 +14,11 @@ export interface MaterialOptions {
   shade?: number;
   /** Flat, unlit color (eyes, mouths). */
   unlit?: boolean;
+  /**
+   * Grayscale drawing multiplied by the tint, with alpha cut out (drawn hair
+   * strands). Shared by the pack, so the renderer never disposes it.
+   */
+  map?: Texture;
   opacity?: number;
 }
 

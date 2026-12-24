@@ -163,8 +163,11 @@ export const HUMANOID_OUTFITS: Record<string, OutfitRule[]> = {
   ],
 };
 
+/** The scalp: head triangles under the hair, painted in a dark hair color so gaps between hair ribbons show hair, not skin. */
+const isScalp = (t: TriangleInfo) => t.region === 'head' && ((t.center[2] < 0.5 && t.center[1] > 165) || t.center[1] > 175.5);
+
 /** Shirts, pants and shoes all come from the outfit part; these are its tint channels. */
-export const HUMANOID_TEXTURE_CHANNELS = ['skin', 'outfitPrimary', 'outfitSecondary', 'pants', 'shoes'];
+export const HUMANOID_TEXTURE_CHANNELS = ['skin', 'hair', 'outfitPrimary', 'outfitSecondary', 'pants', 'shoes'];
 
 // ---------------------------------------------------------------- texture painting
 
@@ -201,7 +204,7 @@ export function drawHumanoidTexture(ctx: CanvasRenderingContext2D, character: Ch
       paint = rule(t);
       if (paint) break;
     }
-    const color = paint ? tint(paint.channel, paint.shade) : tint('skin', t.region === 'sole' ? 0.85 : 1);
+    const color = paint ? tint(paint.channel, paint.shade) : isScalp(t) ? tint('hair', 0.5) : tint('skin', t.region === 'sole' ? 0.85 : 1);
     const [a, b, c] = [px(t.index, 0), px(t.index, 1), px(t.index, 2)];
     ctx.fillStyle = ctx.strokeStyle = color;
     ctx.beginPath();
