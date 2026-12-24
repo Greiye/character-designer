@@ -25,7 +25,7 @@ import {
   type HumanMeta,
 } from './human';
 import { decodeBase64, type FaceScan, type FaceScanStore } from './likeness';
-import { eyeTexture, fabricMaterial, lashTexture, setDetail, skinMaterial, type Fabric } from './materials';
+import { eyeTexture, fabricMaterial, lashTexture, setDetail, skinMaterial, swayingHair, swayingShadow, type Fabric } from './materials';
 import { paintSkin, type SkinImages } from './skin';
 
 export interface RealisticAssets {
@@ -138,6 +138,8 @@ const LEGS: LegCapsule[] = ['left', 'right'].flatMap((s) => [
   { from: `${s}LowerLeg`, to: `${s}Foot`, r0: 0.09, r1: 0.08 },
 ]);
 
+const HANG = new THREE.Vector3(0, -1, 0);
+
 class HumanFigure {
   readonly group = new THREE.Group();
   private readonly positions: Float32Array;
@@ -167,6 +169,9 @@ class HumanFigure {
   private readonly sheets: { sheet: ClothSheet; parts: { move(delta: Float32Array | null): void }[] }[] = [];
   private clothFrame: THREE.Object3D | undefined;
   private readonly toFrame = new THREE.Matrix4();
+  /** Stands in for all the strands: they lean the way this one spring bone does. */
+  private readonly hairSpring = springJoint(0.2, { stiffness: 6, drag: 0.16, gravity: 0, maxAngle: 0.55, collide: false });
+  private readonly hairSway = { value: new THREE.Vector3() };
 
   constructor(
     private readonly assets: RealisticAssets,
@@ -212,10 +217,11 @@ class HumanFigure {
     hairMap.colorSpace = THREE.SRGBColorSpace;
     hairMap.anisotropy = 8;
     hairMap.needsUpdate = true;
-    this.hairMaterial = new THREE.MeshStandardMaterial({
+    this.hairMaterial = swayingHair(new THREE.MeshStandardMaterial({
       map: hairMap, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.62, metalness: 0, vertexColors: true, alphaToCoverage: true,
-    });
+    }), this.hairSway);
     this.hairMaterial.userData = { tintChannel: 'hair', shade: 2.1, shared: true };
+    this.bones.head!.add(this.hairSpring);
 
     this.keepIndex = human.raw('skin.idx') as Uint16Array;
     const skin = this.addSurface('skin', skinMaterial(this.skinMap, detail), true);
@@ -456,8 +462,9 @@ class HumanFigure {
     }
   }
 
-  /** Runs the cloth. Inertia is measured in `frame`'s space, or in the world. */
+  /** Leans the hair and runs the cloth. Inertia is measured in `frame`'s space, or in the world. */
   simulate(dt: number, frame?: THREE.Object3D, wind?: THREE.Vector3): boolean {
+    this.hairSway.value.copy(HANG).applyQuaternion(this.hairSpring.quaternion).sub(HANG);
     if (!this.sheets.length || (!this.clothOn && this.clothFlat)) return false;
     this.group.updateWorldMatrix(true, true);
     const toFrame = this.toFrame.identity();
@@ -524,6 +531,8 @@ class HumanFigure {
     geometry.setAttribute('normal', new THREE.BufferAttribute(n8, 3, true));
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    const flex = new THREE.BufferAttribute(new Float32Array(count), 1);
+    geometry.setAttribute('flex', flex);
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
     // The head carries hair; what hangs below the neck goes partly with the chest.
     const HEAD = HUMANOID_BONES.indexOf('head');
@@ -545,6 +554,7 @@ class HumanFigure {
     }
     HumanFigure.setSkin(geometry, { index: si, weight: sw });
     const mesh = this.skinned(name, geometry, this.hairMaterial);
+    swayingShadow(mesh);
     // Hair modeled on the average head stretches with a wider or longer one.
     const update = () => {
       const p = position.array as Float32Array;
@@ -556,8 +566,9 @@ class HumanFigure {
         }
         const flat = face ? 1 : this.underHat(root[1]! + off[i * 3 + 1]! * k);
         for (let a = 0; a < 3; a++) p[i * 3 + a] = root[a]! + off[i * 3 + a]! * k * flat;
+        if (!face) flex.setX(i, strandFlex(off, i, k * flat));
       }
-      position.needsUpdate = true;
+      position.needsUpdate = flex.needsUpdate = true;
     };
     this.bound.set(name, { mesh, update, face });
   }
@@ -589,9 +600,12 @@ class HumanFigure {
     // Offsets from the skin each strand grows on; the file gives them relative to that skin.
     const ref = part.ref ? new Uint16Array(decodeBase64(part.ref)) : null;
     const bary = part.weight ? new Uint8Array(decodeBase64(part.weight)) : null;
-    const material = new THREE.MeshStandardMaterial({ map: this.scanHairMap, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.75, alphaToCoverage: true });
+    const material = swayingHair(new THREE.MeshStandardMaterial({ map: this.scanHairMap, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.75, alphaToCoverage: true }), this.hairSway);
+    const flex = new THREE.BufferAttribute(new Float32Array(count), 1);
+    geometry.setAttribute('flex', flex);
     const root = new Float32Array(3);
     const mesh = this.skinned(`${part.name}:scan`, geometry, material);
+    swayingShadow(mesh);
     const update = () => {
       const p = position.array as Float32Array;
       for (let i = 0; i < count; i++) {
@@ -599,8 +613,9 @@ class HumanFigure {
         if (ref && bary) for (let r = 0; r < 3; r++) for (let a = 0; a < 3; a++) root[a] = root[a]! + (this.positions[ref[i * 3 + r]! * 3 + a]! * bary[i * 3 + r]!) / 255;
         const flat = ref && part.name === 'hair' ? this.underHat(root[1]! + rest[i * 3 + 1]!) : 1;
         for (let a = 0; a < 3; a++) p[i * 3 + a] = root[a]! + rest[i * 3 + a]! * flat;
+        if (ref && part.name === 'hair') flex.setX(i, strandFlex(rest, i, flat));
       }
-      position.needsUpdate = true;
+      position.needsUpdate = flex.needsUpdate = true;
     };
     this.bound.set(`${part.name}:scan`, { mesh, update, face: part.name === 'beard' });
   }
@@ -813,6 +828,12 @@ class HumanFigure {
     for (let t = 0; t < keep.length; t++) if (keep[t]! & bit) out.push(this.keepIndex[t * 3]!, this.keepIndex[t * 3 + 1]!, this.keepIndex[t * 3 + 2]!);
     geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1));
   }
+}
+
+/** How far a vertex may sway: the strand between it and the skin, less where that is short and stiff. */
+function strandFlex(off: ArrayLike<number>, i: number, scale: number): number {
+  const length = Math.hypot(off[i * 3]!, off[i * 3 + 1]!, off[i * 3 + 2]!) * scale;
+  return length * ramp(length, 0.02, 0.14);
 }
 
 /** Three bytes per vertex to four: GPUs want aligned attributes. */
