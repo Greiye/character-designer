@@ -87,11 +87,13 @@ export function setTint(
 
 /**
  * Back to registry defaults. Keeps id, name, meta, personality, stats and
- * created. The face goes back to its default expression without paint.
+ * created. The face goes back to its default expression without paint, the
+ * sliders to 0, and a face scan is taken off.
  */
 export function resetCharacter(registry: PartRegistry, character: CharacterData, defaultExpression?: string): CharacterData {
+  const { shape: _shape, likeness: _likeness, ...rest } = character;
   return {
-    ...character,
+    ...rest,
     ...(character.face ? { face: { expression: defaultExpression ?? character.face.expression } } : {}),
     registry: registry.id,
     parts: defaultParts(registry),

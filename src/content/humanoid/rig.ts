@@ -203,14 +203,24 @@ export type HumanoidPose = Partial<Record<HumanoidBone, { aim?: THREE.Vector3Tup
 };
 
 const BIND = humanoidJoints((x, y, z) => [x, y, z]);
-const bindDir = (bone: HumanoidBone): THREE.Vector3 => {
+/** Where the joints are before posing. Another body with the same bone names can bring its own (e.g. an A-pose). */
+export interface BindPose {
+  joints: Record<HumanoidBone, THREE.Vector3>;
+  /** Ends of the bones without a child joint. */
+  tips: Partial<Record<HumanoidBone, THREE.Vector3>>;
+}
+const HUMANOID_BIND: BindPose = {
+  joints: BIND,
+  tips: Object.fromEntries(Object.entries(TIPS_CM).map(([b, p]) => [b, new THREE.Vector3(...p).multiplyScalar(0.01)])),
+};
+const bindDir = (bone: HumanoidBone, bind: BindPose): THREE.Vector3 => {
   const child = CHILD[bone];
-  const tip = child ? BIND[child] : new THREE.Vector3(...TIPS_CM[bone]!).multiplyScalar(0.01);
-  return tip.clone().sub(BIND[bone]).normalize();
+  const tip = child ? bind.joints[child] : bind.tips[bone]!;
+  return tip.clone().sub(bind.joints[bone]).normalize();
 };
 
 /** Local bone rotations for a pose (bones not named stay as their parent carries them). */
-export function poseRotations(pose: HumanoidPose): Record<HumanoidBone, THREE.Quaternion> {
+export function poseRotations(pose: HumanoidPose, bind: BindPose = HUMANOID_BIND): Record<HumanoidBone, THREE.Quaternion> {
   const world = {} as Record<HumanoidBone, THREE.Quaternion>;
   const local = {} as Record<HumanoidBone, THREE.Quaternion>;
   for (const bone of HUMANOID_BONES) {
@@ -219,7 +229,7 @@ export function poseRotations(pose: HumanoidPose): Record<HumanoidBone, THREE.Qu
     let w = wp.clone();
     const spec = pose[bone];
     if (spec?.aim) {
-      const current = bindDir(bone).applyQuaternion(wp);
+      const current = bindDir(bone, bind).applyQuaternion(wp);
       const target = new THREE.Vector3(...spec.aim).normalize();
       w = new THREE.Quaternion().setFromUnitVectors(current, target).multiply(wp);
     }
@@ -324,9 +334,9 @@ export const HUMANOID_POSES = {
 export type HumanoidPoseName = keyof typeof HUMANOID_POSES;
 
 /** A clip through poses at times (seconds). Rotations interpolate as quaternions. */
-export function poseClip(name: string, keys: [number, HumanoidPose][]): THREE.AnimationClip {
+export function poseClip(name: string, keys: [number, HumanoidPose][], bind: BindPose = HUMANOID_BIND): THREE.AnimationClip {
   const times = keys.map(([t]) => t);
-  const rotations = keys.map(([, pose]) => poseRotations(pose));
+  const rotations = keys.map(([, pose]) => poseRotations(pose, bind));
   const tracks: THREE.KeyframeTrack[] = HUMANOID_BONES.map(
     (bone) => new THREE.QuaternionKeyframeTrack(`${bone}.quaternion`, times, rotations.flatMap((r) => r[bone].toArray())),
   );
@@ -334,7 +344,7 @@ export function poseClip(name: string, keys: [number, HumanoidPose][]): THREE.An
     new THREE.VectorKeyframeTrack(
       'hips.position',
       times,
-      keys.flatMap(([, pose]) => BIND.hips.clone().add(new THREE.Vector3(...(pose.offset ?? [0, 0, 0]))).toArray()),
+      keys.flatMap(([, pose]) => bind.joints.hips.clone().add(new THREE.Vector3(...(pose.offset ?? [0, 0, 0]))).toArray()),
     ),
   );
   return new THREE.AnimationClip(name, times[times.length - 1], tracks);
@@ -342,14 +352,19 @@ export function poseClip(name: string, keys: [number, HumanoidPose][]): THREE.An
 
 const P = HUMANOID_POSES;
 
-/** Ready-made clips: `idle` (a held relaxed pose), actions, and a talking gesture loop. */
-export function humanoidClips(): Record<string, THREE.AnimationClip> {
+/**
+ * Ready-made clips: `idle` (a held relaxed pose), actions, and a talking gesture loop.
+ * `stance` fills in bones a pose leaves alone, for bodies whose bind pose isn't a standing pose.
+ */
+export function humanoidClips(bind: BindPose = HUMANOID_BIND, stance: HumanoidPose = {}): Record<string, THREE.AnimationClip> {
+  const clip = (name: string, keys: [number, HumanoidPose][]) =>
+    poseClip(name, keys.map(([t, pose]) => [t, { ...stance, ...pose }]), bind);
   return {
-    idle: poseClip('idle', [[0, P.idle], [1.6, P.breathe], [3.2, P.idle]]),
-    jump: poseClip('jump', [[0, P.idle], [0.14, P.crouch], [0.36, P.leap], [0.56, P.leap], [0.72, P.crouch], [0.95, P.idle]]),
-    attack: poseClip('attack', [[0, P.idle], [0.18, P.windup], [0.3, P.punch], [0.5, P.punch], [0.8, P.idle]]),
-    hit: poseClip('hit', [[0, P.idle], [0.08, P.flinch], [0.35, P.flinch], [0.75, P.idle]]),
-    cheer: poseClip('cheer', [[0, P.idle], [0.2, P.cheer], [0.4, P.cheerWave], [0.6, P.cheer], [0.8, P.cheerWave], [1.0, P.cheer], [1.3, P.idle]]),
-    talk: poseClip('talk', [[0, P.idle], [0.35, P.explain], [0.9, P.explain], [1.3, P.explain2], [1.8, P.explain2], [2.2, P.idle]]),
+    idle: clip('idle', [[0, P.idle], [1.6, P.breathe], [3.2, P.idle]]),
+    jump: clip('jump', [[0, P.idle], [0.14, P.crouch], [0.36, P.leap], [0.56, P.leap], [0.72, P.crouch], [0.95, P.idle]]),
+    attack: clip('attack', [[0, P.idle], [0.18, P.windup], [0.3, P.punch], [0.5, P.punch], [0.8, P.idle]]),
+    hit: clip('hit', [[0, P.idle], [0.08, P.flinch], [0.35, P.flinch], [0.75, P.idle]]),
+    cheer: clip('cheer', [[0, P.idle], [0.2, P.cheer], [0.4, P.cheerWave], [0.6, P.cheer], [0.8, P.cheerWave], [1.0, P.cheer], [1.3, P.idle]]),
+    talk: clip('talk', [[0, P.idle], [0.35, P.explain], [0.9, P.explain], [1.3, P.explain2], [1.8, P.explain2], [2.2, P.idle]]),
   };
 }

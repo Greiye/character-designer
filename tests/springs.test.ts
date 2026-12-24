@@ -71,6 +71,23 @@ describe('spring bones', () => {
     expect(tip(root, joints).distanceTo(rest)).toBeGreaterThan(0.01);
   });
 
+  it('blows in the wind, and less when stiff', () => {
+    const push = (bounce: number, wind: number) => {
+      const root = new THREE.Group();
+      const joints = chain(root);
+      const springs = new SpringBones(root);
+      springs.rebuild();
+      springs.bounce = bounce;
+      springs.wind.set(0, 0, -wind);
+      for (let i = 0; i < 240; i++) springs.update(1 / 60);
+      return -tip(root, joints).z;
+    };
+    expect(push(1, 0)).toBeCloseTo(0, 3);
+    expect(push(1, 1)).toBeGreaterThan(0.01);
+    expect(push(0, 1)).toBeLessThan(push(1, 1) * 0.6);
+    expect(push(2, 1)).toBeGreaterThan(push(1, 1));
+  });
+
   it('keeps tails out of colliders', () => {
     const root = new THREE.Group();
     const joint = springJoint(0.2, { stiffness: 0, gravity: 1 });

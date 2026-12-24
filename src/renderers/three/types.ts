@@ -1,5 +1,6 @@
 import type { SpringCollider, SpringParams } from './springs';
-import type { AnimationClip, Material, Object3D } from 'three';
+import type { AnimationClip, Material, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import type { ViewOptionKey, ViewOptions } from '../../core/options';
 import type { AssetPack } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 
@@ -125,12 +126,29 @@ export interface FaceTextureDef {
   tintChannels?: TintChannelId[];
 }
 
+/** What a live pack is told when the character or its face changes. */
+export interface LiveState {
+  expression: string | null;
+  mouth: string | null;
+  blink: number;
+}
+
+/** A body's own attach points and clips, for packs whose bodies differ in height and build. */
+export interface BodyRig {
+  anchors?: Record<string, [number, number, number]>;
+  animations?: Record<string, AnimationClip>;
+}
+
 export interface ThreePack extends AssetPack<ThreeBinding> {
   renderer: 'three';
   camera?: {
     position: [number, number, number];
     target: [number, number, number];
     fov?: number;
+    /** Closest the user can zoom (default 1.5). */
+    minDistance?: number;
+    /** Framing for `focus('head')`. */
+    head?: { position: [number, number, number]; target: [number, number, number] };
   };
   /** Attach points for accessories, and for games to hang their own things on. */
   anchors?: Record<string, AnchorDef>;
@@ -147,6 +165,29 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   springColliders?: SpringCollider[];
   /** Animation clips for the body's bones, played by name (`renderer.play('jump')`). */
   animations?: Record<string, AnimationClip>;
+  /** Lights, environment and tone mapping, replacing the default two lights. Called once per renderer. */
+  setup?(scene: Scene, renderer: WebGLRenderer, camera: PerspectiveCamera): void;
+  /** Smooth, physically based materials for parts instead of toon or faceted ones. */
+  standardMaterials?: boolean;
+  /**
+   * Called after parts are built, and again whenever the character, its
+   * expression, a viseme or a blink changes. Packs whose bodies are real
+   * geometry (the realistic look) update their meshes here.
+   */
+  update?(root: Object3D, character: CharacterData, state: LiveState): void | Promise<void>;
+  /**
+   * Physics the pack runs itself (cloth), every frame after the pose. Inertia is
+   * measured in `frame`'s space, or in the world without it, as for the spring
+   * bones. `wind` is an acceleration in world space, in g. Returns true while
+   * something still moves.
+   */
+  simulate?(root: Object3D, dt: number, frame?: Object3D, wind?: Vector3): boolean;
+  /** View options the pack handles itself, on top of the renderer's own. */
+  viewOptions?: readonly ViewOptionKey[];
+  /** Called with all view options when they change, and after the character changes. */
+  setOptions?(root: Object3D, options: ViewOptions): void;
+  /** Attach points and clips for this character's body, when they depend on it. */
+  rig?(character: CharacterData): BodyRig;
   /** Clip that loops when nothing else plays. */
   idleAnimation?: string;
 }

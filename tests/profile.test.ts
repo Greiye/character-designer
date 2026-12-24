@@ -135,7 +135,7 @@ describe('profile import', () => {
     };
     const { character, warnings, integrity } = importCharacter(v1, r);
     expect(integrity).toBe('unsealed');
-    expect(character.version).toBe(2);
+    expect(character.version).toBe(3);
     expect(character.parts.glasses).toBe('acc.glasses');
     expect(character.parts.hair).toBe('hair.long');
     expect(warnings).toEqual(['Moved "acc.glasses" to slot "glasses"']);

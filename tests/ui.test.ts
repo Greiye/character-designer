@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { PartRegistry, importCharacter, serializeCharacter, type CharacterData, type CharacterRenderer } from '../src/core';
+import { DEFAULT_VIEW_OPTIONS, PartRegistry, importCharacter, serializeCharacter, type CharacterData, type CharacterRenderer, type ViewOptions } from '../src/core';
 import {
   PLACEHOLDER_EXPRESSIONS,
   drawFace,
@@ -55,7 +55,7 @@ describe('Designer', () => {
     const tabs = [...document.querySelectorAll('.cd-tab')].map((t) => t.textContent);
     expect(tabs).toEqual(['Hair', 'Face', 'Outfit', 'Body Type', 'Accessories']);
     const tiles = [...document.querySelectorAll<HTMLElement>('.cd-tile')].map((t) => t.dataset.part);
-    expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails']);
+    expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', '', 'beard.stubble', 'beard.short', 'beard.full']);
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('hair.crop');
   });
 
@@ -103,6 +103,86 @@ describe('Designer', () => {
     [...document.querySelectorAll<HTMLElement>('.cd-btn')].find((b) => b.textContent === 'Reset')!.click();
     expect(JSON.stringify(designer.store.get().parts)).toBe(before);
     expect(importCharacter(designer.store.get(), registry).warnings).toEqual([]);
+  });
+
+  it('undoes reset, randomize and edits, with a dragged slider as one step', () => {
+    const { designer } = setup();
+    const undo = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!;
+    expect(undo.disabled).toBe(true);
+    designer.store.setPart('outfit', 'outfit.robe');
+    for (let i = 0; i < 5; i++) designer.store.setTint('hair', `#00000${i}`);
+    const tinted = designer.store.get();
+    designer.store.reset();
+    designer.store.randomize(1);
+    undo.click();
+    undo.click();
+    expect(designer.store.get()).toBe(tinted);
+    undo.click();
+    while (!undo.disabled) undo.click();
+    expect(designer.store.get().parts.outfit).toBe('outfit.jacket');
+  });
+
+  it('moves between tabs with the arrow keys', () => {
+    setup();
+    const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const active = () => document.querySelector('.cd-tab[aria-selected="true"]')!;
+    (active() as HTMLElement).focus();
+    press('ArrowRight');
+    expect(active().textContent).toBe('Face');
+    expect(document.activeElement).toBe(active());
+    press('End');
+    expect(active().textContent).toBe('Accessories');
+    press('ArrowRight');
+    expect(active().textContent).toBe('Hair');
+    expect(document.querySelectorAll('.cd-tab[tabindex="0"]')).toHaveLength(1);
+  });
+
+  it('shows the options a view supports, applies them, and keeps them for the next visit', async () => {
+    localStorage.clear();
+    const seen: Partial<ViewOptions>[] = [];
+    const open = async () => {
+      document.body.innerHTML = '<div id="app"></div>';
+      const create = (keys: (keyof ViewOptions)[]) => () =>
+        Object.assign(new FakeRenderer(), { viewOptions: keys, setOptions: (o: Partial<ViewOptions>) => void seen.push(o) });
+      const designer = new Designer(document.getElementById('app')!, {
+        registry: new PartRegistry(placeholderRegistry),
+        renderers: [
+          { id: 'a', label: 'A', create: create(['wind', 'windStrength', 'hidden']) },
+          { id: 'b', label: 'B', create: create(['hidden']) },
+          { id: 'c', label: 'C', create: () => new FakeRenderer() },
+        ],
+      });
+      await tick();
+      return designer;
+    };
+    const control = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('.cd-option-row')].find((r) => r.firstElementChild!.textContent === label)?.querySelector('input');
+    const main = document.querySelector.bind(document);
+    let designer = await open();
+    expect(seen).toEqual([DEFAULT_VIEW_OPTIONS]);
+    expect(main('.cd-options')!.hasAttribute('hidden')).toBe(true);
+    main<HTMLElement>('.cd-options-button')!.click();
+    expect(main('.cd-options')!.hasAttribute('hidden')).toBe(false);
+    expect(control('Strength')!.disabled).toBe(true);
+    control('Wind')!.click();
+    expect(control('Strength')!.disabled).toBe(false);
+    control('Hairstyle')!.click();
+    expect(seen.slice(1)).toEqual([{ wind: true }, { hidden: ['hair'] }]);
+    expect(designer.store.get().parts.hair).toBe('hair.crop');
+
+    await designer.useRenderer('b');
+    expect(control('Wind')).toBeUndefined();
+    expect(seen.at(-1)).toMatchObject({ wind: true, hidden: ['hair'] });
+    await designer.useRenderer('c');
+    expect(main<HTMLElement>('.cd-options-button')!.hidden).toBe(true);
+    designer.destroy();
+
+    designer = await open();
+    expect(designer.viewOptions).toMatchObject({ wind: true, hidden: ['hair'] });
+    main<HTMLElement>('[aria-label="Reset Wind"]')!.click();
+    expect(designer.viewOptions).toMatchObject({ wind: false, hidden: ['hair'] });
+    designer.destroy();
+    localStorage.clear();
   });
 
   it('autosaves and restores from localStorage', async () => {
@@ -286,5 +366,43 @@ describe('Designer', () => {
     (designer as unknown as { importText(t: string): boolean }).importText(JSON.stringify(file));
     expect(designer.store.get().name).toBe('Hacked');
     expect(badge.hidden).toBe(false);
+  });
+
+  it('edits face sliders and wears a face scan', async () => {
+    document.body.innerHTML = '';
+    const registry = new PartRegistry(placeholderRegistry);
+    const host = document.body.appendChild(document.createElement('div'));
+    const stub = (id: string) => ({ id, label: id, create: () => ({ kind: id, mount() {}, render: async () => {}, dispose() {} }) });
+    const designer = new Designer(host, {
+      registry,
+      storageKey: null,
+      renderers: [stub('2d'), stub('realistic')],
+      shape: [{ id: 'jaw', label: 'Jaw', group: 'Jaw', looks: ['realistic'] }],
+      scans: {
+        view: 'realistic',
+        list: async () => [{ id: 'me', name: 'Me', defaults: { parts: { hair: 'hair.spiky', beard: 'nope' }, tints: { skin: '#906d52' } } }],
+        add: async () => ({ id: 'me', name: 'Me' }),
+        remove: async () => {},
+      },
+    });
+    await tick();
+    [...document.querySelectorAll<HTMLElement>('.cd-tab')].find((t) => t.textContent === 'Face shape')!.click();
+    await tick();
+    expect(document.querySelector('.cd-shape-row')!.classList.contains('is-off')).toBe(true);
+    const slider = document.querySelector<HTMLInputElement>('.cd-shape-slider')!;
+    slider.value = '0.5';
+    slider.dispatchEvent(new Event('input'));
+    expect(designer.store.get().shape).toEqual({ jaw: 0.5 });
+    document.querySelector<HTMLElement>('[data-scan="me"]')!.click();
+    await tick();
+    const c = designer.store.get();
+    expect(c.likeness).toEqual({ id: 'me', name: 'Me' });
+    expect([c.parts.hair, c.parts.beard, c.tints.skin]).toEqual(['hair.spiky', null, '#906d52']);
+    expect(document.querySelector('.cd-shape-row')!.classList.contains('is-off')).toBe(false);
+    const hair = document.querySelector<HTMLInputElement>('.cd-scan-hair')!;
+    hair.checked = false;
+    hair.dispatchEvent(new Event('change'));
+    expect(designer.store.get().likeness?.hair).toBe(false);
+    designer.destroy();
   });
 });

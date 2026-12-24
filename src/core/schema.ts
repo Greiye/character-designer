@@ -3,6 +3,7 @@ import { normalizeHex } from './color';
 import { readFace, type ExpressionDef } from './face';
 import { characterChecksum, checkIntegrity, type Integrity } from './integrity';
 import { readPersonality, type PersonalityDef } from './personality';
+import { readLikeness, readShape, type ShapeSliderDef } from './shape';
 import { readStats, type StatsDef } from './stats';
 import type { PartRegistry } from './registry';
 import { CHARACTER_FORMAT, CHARACTER_VERSION, type CharacterData } from './types';
@@ -32,6 +33,8 @@ export interface ImportResult {
 const migrations: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {
   // v2 adds optional `stats`, `face` and `check`. Nothing to convert.
   1: (raw) => ({ ...raw }),
+  // v3 adds optional `shape` and `likeness`. Nothing to convert.
+  2: (raw) => ({ ...raw }),
 };
 
 export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
@@ -75,6 +78,8 @@ export interface ImportOptions {
   stats?: StatsDef;
   /** Expressions the art pack draws. Without them any expression id loads. */
   expressions?: ExpressionDef[];
+  /** Face sliders. Without them any slider id loads. */
+  shape?: ShapeSliderDef[];
 }
 
 export function importCharacter(
@@ -156,6 +161,11 @@ export function importCharacter(
   const stats = readStats(data.stats, options.stats, warnings);
   if (stats) base.stats = stats;
   if (data.face !== undefined || options.expressions) base.face = readFace(data.face, options.expressions, warnings);
+
+  const shape = readShape(data.shape, options.shape, warnings);
+  if (shape) base.shape = shape;
+  const likeness = readLikeness(data.likeness, warnings);
+  if (likeness) base.likeness = likeness;
 
   if (typeof data.created === 'string') base.created = data.created;
   if (typeof data.updated === 'string') base.updated = data.updated;

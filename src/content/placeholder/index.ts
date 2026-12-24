@@ -4,4 +4,5 @@ export { placeholderRegistry } from './registry';
 export { placeholderPack2D, CANVAS as PLACEHOLDER_CANVAS } from './art2d';
 export { placeholderPersonality } from './personality';
 export { placeholderStats } from './stats';
+export { PLACEHOLDER_SHAPE } from './shape';
 export { PLACEHOLDER_EXPRESSIONS, FACE_LAYOUT, drawFace, faceThumbnails, type DrawFaceOptions, type FaceLayout, type FaceStyle } from './face';

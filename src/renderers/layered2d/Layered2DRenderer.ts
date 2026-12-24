@@ -1,8 +1,9 @@
+import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptions } from '../../core/options';
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
 import { planLayers, type PlannedLayer } from './plan';
-import type { Layered2DPack, Rect } from './types';
+import type { LayerMove, Layered2DPack, Rect } from './types';
 
 type Ctx2D = CanvasRenderingContext2D;
 
@@ -39,11 +40,15 @@ export interface Layered2DOptions {
  */
 export class Layered2DRenderer implements CharacterRenderer {
   readonly kind = '2d';
+  readonly viewOptions = ['hidden', 'background'] as const;
+  private view: ViewOptions = { ...DEFAULT_VIEW_OPTIONS };
+  private last: CharacterData | null = null;
   readonly canvas: HTMLCanvasElement;
   private readonly cache: ImageCache;
   private readonly scratch: HTMLCanvasElement;
   private readonly buffer: HTMLCanvasElement;
   private readonly thumbBuffer: HTMLCanvasElement;
+  private maskBuffer: HTMLCanvasElement | null = null;
   private container: HTMLElement | null = null;
   private token = 0;
 
@@ -65,14 +70,21 @@ export class Layered2DRenderer implements CharacterRenderer {
     container.appendChild(this.canvas);
   }
 
+  setOptions(options: Partial<ViewOptions>): void {
+    this.view = mergeViewOptions(this.view, options);
+    if (this.last) void this.render(this.last).catch(() => {}); // a missing image was reported by the first render
+  }
+
   async render(character: CharacterData): Promise<void> {
+    this.last = character;
+    character = withHidden(this.registry, character, this.view.hidden);
     const token = ++this.token;
     const ctx = this.buffer.getContext('2d');
     if (!ctx) return;
     const layers = planLayers(this.registry, this.pack, character);
     const images = await this.loadAll(layers);
     if (token !== this.token) return; // a newer render started while images loaded
-    this.compose(ctx, layers, images, { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height });
+    this.compose(ctx, layers, images, { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height }, this.view.background);
     const out = this.canvas.getContext('2d');
     if (!out) return;
     out.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -126,35 +138,61 @@ export class Layered2DRenderer implements CharacterRenderer {
     return Promise.all(layers.map((layer) => this.cache.load(layer.src)));
   }
 
-  private compose(ctx: Ctx2D, layers: PlannedLayer[], images: HTMLImageElement[], area: Rect): void {
+  private compose(ctx: Ctx2D, layers: PlannedLayer[], images: HTMLImageElement[], area: Rect, color?: string | null): void {
     const { width, height } = this.pack.canvas;
     ctx.clearRect(area.x, area.y, area.w, area.h);
-    if (this.options.background) {
-      ctx.fillStyle = this.options.background;
+    const background = color ?? this.options.background;
+    if (background) {
+      ctx.fillStyle = background;
       ctx.fillRect(0, 0, width, height);
     }
     layers.forEach((layer, i) => {
       const img = images[i];
       if (!img) return;
-      if (layer.tint) this.drawTinted(ctx, img, layer.tint);
-      else ctx.drawImage(img, 0, 0, width, height);
+      if (layer.tint) this.drawTinted(ctx, img, layer.tint, layer.moves);
+      else drawLayer(ctx, img, width, height, layer.moves);
     });
   }
 
-  private drawTinted(ctx: Ctx2D, img: HTMLImageElement, color: string): void {
+  private drawTinted(ctx: Ctx2D, img: HTMLImageElement, color: string, moves?: LayerMove[]): void {
     const { width, height } = this.pack.canvas;
     const s = this.scratch.getContext('2d');
     if (!s) return;
     s.globalCompositeOperation = 'source-over';
     s.clearRect(0, 0, width, height);
-    s.drawImage(img, 0, 0, width, height);
+    drawLayer(s, img, width, height, moves);
     s.globalCompositeOperation = 'multiply';
     s.fillStyle = color;
     s.fillRect(0, 0, width, height);
     s.globalCompositeOperation = 'destination-in';
-    s.drawImage(img, 0, 0, width, height);
+    if (moves) {
+      // Moved pieces can't mask one by one, so mask with a copy.
+      const m = (this.maskBuffer ??= makeCanvas(width, height));
+      const mctx = m.getContext('2d');
+      mctx?.clearRect(0, 0, width, height);
+      if (mctx) drawLayer(mctx, img, width, height, moves);
+      s.drawImage(m, 0, 0);
+    } else s.drawImage(img, 0, 0, width, height);
     s.globalCompositeOperation = 'source-over';
     ctx.drawImage(this.scratch, 0, 0);
+  }
+}
+
+function drawLayer(ctx: Ctx2D, img: HTMLImageElement, width: number, height: number, moves?: LayerMove[]): void {
+  if (!moves) {
+    ctx.drawImage(img, 0, 0, width, height);
+    return;
+  }
+  for (const { area, origin: [ox, oy], offset: [dx, dy] = [0, 0], scale: [sx, sy] = [1, 1] } of moves) {
+    ctx.save();
+    ctx.translate(ox + dx, oy + dy);
+    ctx.scale(sx, sy);
+    ctx.translate(-ox, -oy);
+    ctx.beginPath();
+    ctx.rect(area.x, area.y, area.w, area.h);
+    ctx.clip();
+    ctx.drawImage(img, 0, 0, width, height);
+    ctx.restore();
   }
 }
 

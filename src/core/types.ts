@@ -9,6 +9,7 @@
 
 import type { FaceData } from './face';
 import type { Personality } from './personality';
+import type { LikenessData, ShapeData } from './shape';
 import type { Stats } from './stats';
 
 export type SlotId = string;
@@ -37,6 +38,8 @@ export interface SlotDef {
   category: CategoryId;
   /** Optional slots may be empty (no part equipped). */
   optional?: boolean;
+  /** A required slot that `ViewOptions.hidden` may still leave out of the picture, e.g. hair. */
+  hideable?: boolean;
   /** Part a fresh character starts with. Omit on optional slots to start empty. */
   defaultPart?: PartId;
   /** Tint channels the UI offers next to this slot. */
@@ -88,9 +91,13 @@ export interface CharacterData {
   stats?: Stats;
   /** Default expression and painted face layer. */
   face?: FaceData;
+  /** Face shape sliders, id -> value (-1 to 1, 0 left out). Shared by every look. */
+  shape?: ShapeData;
+  /** Personal face scan worn in the realistic look. Only its id; the scan is a separate private file. */
+  likeness?: LikenessData;
   created: string;
   updated: string;
 }
 
 export const CHARACTER_FORMAT = 'greiye.character' as const;
-export const CHARACTER_VERSION = 2;
+export const CHARACTER_VERSION = 3;

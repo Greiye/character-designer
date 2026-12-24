@@ -9,6 +9,7 @@ import {
 import { defaultFace, isPaint, type ExpressionDef, type ExpressionId } from './face';
 import { pickTrait, rollPersonality, type PersonalityDef, type RollTableId } from './personality';
 import { defaultStats, randomStats, setStat, type StatId, type StatsDef } from './stats';
+import { randomShape, setShapeValue, type LikenessData, type ShapeId, type ShapeSliderDef } from './shape';
 import type { PartRegistry } from './registry';
 import { createRng, randomSeed } from './rng';
 import type { CharacterData, PartId, SlotId, TintChannelId } from './types';
@@ -22,6 +23,8 @@ export interface StoreOptions {
   stats?: StatsDef;
   /** Expressions the art pack draws. With them, characters carry a face. */
   expressions?: ExpressionDef[];
+  /** Face sliders. With them, randomize also picks a face shape. */
+  shape?: ShapeSliderDef[];
 }
 
 /** Holds the character being edited and tells renderers and UI when it changes. */
@@ -31,6 +34,7 @@ export class CharacterStore {
   readonly personality: PersonalityDef | undefined;
   readonly stats: StatsDef | undefined;
   readonly expressions: ExpressionDef[] | undefined;
+  readonly shape: ShapeSliderDef[] | undefined;
 
   constructor(
     readonly registry: PartRegistry,
@@ -40,6 +44,7 @@ export class CharacterStore {
     this.personality = options.personality;
     this.stats = options.stats;
     this.expressions = options.expressions;
+    this.shape = options.shape;
     this.current = this.complete(initial ?? createCharacter(registry));
   }
 
@@ -93,7 +98,29 @@ export class CharacterStore {
       const pick = this.expressions[Math.floor(rng() * this.expressions.length)]!;
       next.face = { ...(next.face ?? defaultFace(this.expressions)), expression: pick.id };
     }
+    if (this.shape) {
+      next.shape = randomShape(this.shape, rng);
+      delete next.likeness; // a random person is not the scanned one
+    }
     this.set(next);
+  }
+
+  /** Move one face slider. */
+  setShape(id: ShapeId, value: number): void {
+    if (!this.shape) throw new Error('This store has no face sliders');
+    this.set({ ...this.current, shape: setShapeValue(this.shape, this.current.shape, id, value), updated: new Date().toISOString() });
+  }
+
+  /** All face sliders back to 0. */
+  resetShape(): void {
+    const { shape: _old, ...rest } = this.current;
+    this.set({ ...rest, updated: new Date().toISOString() });
+  }
+
+  /** Put a face scan on the character, or take it off with null. */
+  setLikeness(likeness: LikenessData | null): void {
+    const { likeness: _old, ...rest } = this.current;
+    this.set({ ...rest, ...(likeness ? { likeness } : {}), updated: new Date().toISOString() });
   }
 
   /** Point-buy: set one stat. Throws when out of range or over budget. */

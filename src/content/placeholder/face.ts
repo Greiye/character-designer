@@ -141,6 +141,8 @@ const MOUTH_STYLES: Record<PartId, MouthStyle> = {
   'mouth.smirk': { rest: 'smirk', width: 0.9 },
 };
 
+export type FaceFeature = 'eyes' | 'brows' | 'mouth' | 'beard';
+
 export interface DrawFaceOptions {
   /** Expression to show (default: the character's own). */
   expression?: string;
@@ -149,7 +151,7 @@ export interface DrawFaceOptions {
   /** Fill the head silhouette with skin first (for editors and thumbnails). Default false. */
   background?: boolean;
   /** Which features to draw (default all). */
-  features?: ('eyes' | 'brows' | 'mouth')[];
+  features?: FaceFeature[];
   /** Feature positions (default `FACE_LAYOUT`). */
   layout?: FaceLayout;
   /** Overrides `layout.style`. */
@@ -177,14 +179,14 @@ function animated(expression: ExpressionDecals, options: DrawFaceOptions): Expre
 /** Draws the face decals for `character` over the whole of `ctx`'s canvas. */
 export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData, options: DrawFaceOptions = {}): void {
   const size = Math.min(ctx.canvas.width, ctx.canvas.height);
-  const layout = options.layout ?? FACE_LAYOUT;
+  const layout = shapedLayout(options.layout ?? FACE_LAYOUT, character.shape);
   const u = size / layout.units;
   /** Size unit for features; `u` places them. */
   const f = u * (layout.featureScale ?? 1);
   const c = size / 2;
   const tints = character.tints;
   const expression = animated(EXPRESSIONS[options.expression ?? character.face?.expression ?? 'neutral'] ?? EXPRESSIONS.neutral!, options);
-  const features = new Set<'eyes' | 'brows' | 'mouth'>(options.features ?? ['eyes', 'brows', 'mouth']);
+  const features = new Set<FaceFeature>(options.features ?? ['beard', 'eyes', 'brows', 'mouth']);
 
   ctx.save();
   ctx.lineCap = 'round';
@@ -202,11 +204,17 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
     ctx.stroke();
   }
 
-  const eyeStyle = EYE_STYLES[character.parts.eyes ?? ''] ?? EYE_STYLES['eyes.round']!;
+  const shape = character.shape ?? {};
+  const baseEye = EYE_STYLES[character.parts.eyes ?? ''] ?? EYE_STYLES['eyes.round']!;
+  const eyeScale = 1 + 0.25 * (shape.eyeSize ?? 0);
+  const eyeStyle = { ...baseEye, rx: baseEye.rx * eyeScale, ry: baseEye.ry * eyeScale };
   const browStyle = BROW_STYLES[character.parts.brows ?? ''] ?? BROW_STYLES['brows.soft']!;
-  const mouthStyle = MOUTH_STYLES[character.parts.mouth ?? ''] ?? MOUTH_STYLES['mouth.smile']!;
+  const baseMouth = MOUTH_STYLES[character.parts.mouth ?? ''] ?? MOUTH_STYLES['mouth.smile']!;
+  const mouthStyle = { ...baseMouth, width: baseMouth.width * (1 + 0.28 * (shape.mouthWidth ?? 0)) };
   const eyeColor = mix(tints.eyes ?? '#5a7fb0', INK, 0.55);
   const browColor = mix(tints.hair ?? '#3b2a2a', INK, 0.5);
+
+  if (features.has('beard') && character.parts.beard) drawBeard(ctx, character.parts.beard, layout, u, mix(tints.hair ?? '#3b2a2a', INK, 0.2));
 
   if (style !== 'cartoon') {
     (style === 'anime' ? drawAnimeFace : drawRealisticFace)(ctx, {
@@ -243,6 +251,43 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
     drawMouth(ctx, expression.mouth ?? mouthStyle.rest, c, layout.mouthY * u, 30 * f * mouthStyle.width, f);
   }
   if (options.paint) ctx.drawImage(options.paint, 0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.restore();
+}
+
+/** Moves the features by the shared face sliders. */
+function shapedLayout(layout: FaceLayout, shape: CharacterData['shape']): FaceLayout {
+  if (!shape) return layout;
+  const f = layout.featureScale ?? 1;
+  return {
+    ...layout,
+    eyeX: layout.eyeX * (1 + 0.16 * (shape.eyeSpacing ?? 0)),
+    browY: layout.browY - 9 * f * (shape.browHeight ?? 0),
+    mouthY: layout.mouthY - 10 * f * (shape.mouthHeight ?? 0),
+  };
+}
+
+/** Chin beard with a mustache, open around the lips. */
+function drawBeard(ctx: CanvasRenderingContext2D, part: PartId, layout: FaceLayout, u: number, color: string): void {
+  const eyeToMouth = layout.mouthY - layout.eyeY;
+  const c = (layout.units / 2) * u;
+  const s = eyeToMouth * u;
+  const my = layout.mouthY * u;
+  // Only the front of the head takes decals, so it stays a chin beard.
+  const side = s * 0.5;
+  const drop = s * (part === 'beard.full' ? 0.56 : 0.5);
+  const top = my - s * 0.12;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.globalAlpha *= part === 'beard.stubble' ? 0.28 : 0.94;
+  ctx.beginPath();
+  ctx.moveTo(c - side, top);
+  ctx.bezierCurveTo(c - side, my + drop * 0.6, c - side * 0.6, my + drop, c, my + drop);
+  ctx.bezierCurveTo(c + side * 0.6, my + drop, c + side, my + drop * 0.6, c + side, top);
+  ctx.quadraticCurveTo(c + side * 0.5, my - s * 0.28, c, my - s * 0.2);
+  ctx.quadraticCurveTo(c - side * 0.5, my - s * 0.28, c - side, top);
+  ctx.closePath();
+  ctx.ellipse(c, my + s * 0.04, s * 0.32, s * 0.14, 0, 0, Math.PI * 2);
+  ctx.fill('evenodd');
   ctx.restore();
 }
 

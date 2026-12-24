@@ -1,10 +1,11 @@
 # Character Designer
 
-A low-poly 3D "create your character" editor built as a module: tabs for hair, face, outfit, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives the 3D view and the 2D layered view.
+A "create your character" editor built as a module. One character profile shows as **realistic 3D**, **low-poly 3D** and **2D**. It has tabs for hair, face, face shape, outfit, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
 - **2D renderer** (`src/renderers/layered2d`): stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
 - **3D renderer** (`src/renderers/three`): one Object3D per equipped slot, keyed by the same part ids; tint channels live on materials. Draws the face texture, hangs accessories off attach points, and can switch expressions at runtime. Ships with low-poly placeholder parts and a glTF binding for real models.
+- **Realistic look** (`src/content/realistic`, assets in `public/realistic`): a detailed human for the 3D renderer, with face sliders, expressions, cloth, strand hair and private face scans.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes, flat-shaded three.js primitives, canvas-drawn face decals and stats, so everything runs before real art exists.
 
@@ -20,7 +21,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in 2D. The **3D** button loads three.js on demand (drag to orbit). Your current character autosaves to `localStorage`.
+The demo opens in the realistic look; **Low poly** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -40,6 +41,8 @@ Entry points:
 | `@greiye/character-designer/ui` | `Designer` (injects its own CSS) |
 | `@greiye/character-designer/content/placeholder` | placeholder registry + 2D pack |
 | `@greiye/character-designer/content/placeholder/three` | placeholder 3D pack |
+| `@greiye/character-designer/content/realistic` | realistic 3D pack, face scan reader and store |
+| `@greiye/character-designer/realistic/*` | its asset files (about 12 MB), to serve from your own site |
 
 Embed the full editor:
 
@@ -66,14 +69,28 @@ import { PartRegistry, importCharacter } from '@greiye/character-designer';
 const { character, warnings } = importCharacter(jsonText, registry);
 ```
 
+## View options
+
+**Options** over the preview has switches and sliders for idle movement, blinking, animation speed, hair and accessory physics, cloth physics, wind, which extras show, detail, light, camera, background and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
+
+Games set the same things on the renderer, or give the designer other starting values:
+
+```ts
+renderer.setOptions({ wind: true, windStrength: 0.8, windDirection: 90, clothLooseness: 1.3, quality: 'low' });
+new Designer(container, { registry, renderers, viewOptions: { quality: 'medium' } });
+designer.setViewOptions({ hidden: ['hat'] });
+```
+
+`ViewOptions` in `src/core/options.ts` documents every field, with defaults and ranges. Only optional slots and those marked `hideable` can be hidden, so a character is always dressed. A pack adds its own options with `viewOptions` and `setOptions`. `designer.stageFooter` is a bar under the preview for a page's own controls.
+
 ## Character JSON
 
-Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v2.schema.json`.
+Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schema.json`.
 
 ```json
 {
   "format": "greiye.character",
-  "version": 2,
+  "version": 3,
   "id": "6f1c…",
   "name": "Wren",
   "registry": "placeholder",
@@ -92,6 +109,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v2.schem
   },
   "stats": { "str": 4, "dex": 7, "con": 5, "int": 8, "wis": 6, "cha": 5, "luck": 5 },
   "face": { "expression": "smug" },
+  "shape": { "jaw": 0.4, "eyeSpacing": -0.2 },
   "created": "2026-12-02T09:00:00.000Z",
   "updated": "2026-12-02T09:05:00.000Z",
   "check": "1a2b3c4d5e6f70"
@@ -104,8 +122,10 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v2.schem
 - `personality` is optional. Each trait keeps the die result, the entry id and the text, so a game can show or use the text without the roll tables.
 - `stats` (v2) holds point-buy stats, e.g. `{ "str": 7, "int": 6, "luck": 4 }`. They are **cosmetic**: games show them as flavor (titles, dialogue, idle animations) and never use them for gameplay numbers.
 - `face` (v2) holds the default expression and an optional painted layer: `{ "expression": "smug", "paint": "data:image/png;base64,…" }`.
+- `shape` (v3) holds the face sliders, `-1` to `1`; sliders at 0 are left out.
+- `likeness` (v3) names the face scan the realistic look wears: `{ "id": "me", "name": "Me" }`. The scan itself is never in the file.
 - `check` (v2) is a checksum of everything else, written on export. `importCharacter` returns `integrity: 'ok' | 'modified' | 'unsealed'`. A `modified` file was hand-edited after export: it **still loads**, and the designer shows an "Edited outside the designer" tag. Anyone can recompute the checksum, so treat it as a tamper hint between friends, not security.
-- v1 files load and upgrade. The old single `accessory` slot moves to its new area slot (a part saved under a slot the registry no longer has follows the part to its new slot).
+- v1 and v2 files load and upgrade. The old single `accessory` slot moves to its new area slot (a part saved under a slot the registry no longer has follows the part to its new slot).
 - Changing the format: bump `CHARACTER_VERSION` and add a step to `migrations` in `src/core/schema.ts`. Old files then upgrade on import.
 
 ## Stats (point-buy, cosmetic)
@@ -176,7 +196,7 @@ For outfits that need a different drawing per body type, use `variantsBy: 'body'
 
 ## Art spec (your own 2D parts)
 
-Every layer is a full-canvas image, already in position. The renderer never moves or scales layers, which is what keeps parts aligned.
+Every layer is a full-canvas image, already in position. The renderer draws layers where they are, which is what keeps parts aligned. The only exception is face sliders: a pack's `adjust` can shift or scale the eyes, brows and mouth.
 
 - **Format:** transparent PNG (RGBA). SVG also works.
 - **Size:** one canvas size for every file. The placeholder uses **512 × 768** (portrait bust). Pick yours once and set `canvas` in the pack; 1024 × 1536 is a good higher-res choice.
@@ -190,6 +210,7 @@ Every layer is a full-canvas image, already in position. The renderer never move
 | --- | --- |
 | 10 | hair back |
 | 20 | body / skin |
+| 25 | beard |
 | 30–32 | outfit, outfit trim, outfit details |
 | 40 | neck accessory (scarf) |
 | 44 | mouth |
@@ -204,9 +225,25 @@ Every layer is a full-canvas image, already in position. The renderer never move
 
 **AI-generated art:** generators don't keep parts aligned on their own. Generate on top of the base template at the canvas size, remove the background, split the result into layers, and convert tintable layers to grayscale. Run `check:art` before adding them to the pack.
 
-## 3D
+## Realistic look
 
-The 3D view is the default. It is built on the **Humanoid base mesh** (`assets-src/humanoid`: `Humanoid.blend`/`.fbx`, 402 triangles, 1.8 m, T-pose, no rig) using its **NonOverlapping** UV layout. The Overlapping layout is shipped as well (`humanoidPack('overlapping')`).
+```ts
+import { loadRealisticPack, browserFaceScans } from '@greiye/character-designer/content/realistic';
+
+const pack = await loadRealisticPack('/realistic/', { scans: browserFaceScans() }); // folder with the asset files
+const view = new ThreeRenderer(registry, pack);
+```
+
+- **Same ids as the other looks.** Every registry part has a realistic version, on the same 17 bones, clips and attach points as the low-poly body.
+- **One mesh topology** for every body type. Sliders, expressions and scans are shape changes on it; clothes, hair and beards are bound to it, so they follow any face or body.
+- **Clothes** carry folds from an offline cloth simulation, plus weave, seams, hems and fold shading. At runtime `ClothSheet` (`src/content/realistic/cloth.ts`) hangs them on a net of springs: hems, open jackets, wide sleeves and the robe lag, swing and settle, and can't sink into the body or legs. How loose each garment is where is set in `CLOTH` in `pack.ts`. It runs with the spring bones: `renderer.update(dt)` or `updateSprings(dt)` in a game, off with `springs: false` or `setOptions({ clothPhysics: false })`. Armor plates stay rigid. Realistic hair does not swing; only accessories have spring bones in this look.
+- **Face sliders** are listed in `PLACEHOLDER_SHAPE`. A slider's `looks` says which views show it; the designer dims the others. Eye size and spacing, brow height, mouth width and height work in every look, face and jaw width in both 3D looks.
+- **Face scans** (`*.face.json`: a shape change plus a skin image) put a real person's face on a character. They are personal data: they load from a file, stay in the browser's IndexedDB, and exported characters only carry the name. `*.face.json` is git-ignored. The one exception is `public/faces/my-face.face.json`, the owner's own face, which ships with the demo. Without the file, the character shows the slider face.
+- **Assets** are generated by `scripts/realistic` (see its README) from the MakeHuman base mesh and shape targets, which are CC0. Hair, clothes and textures are made by the scripts.
+
+## Low-poly 3D
+
+It is built on the **Humanoid base mesh** (`assets-src/humanoid`: `Humanoid.blend`/`.fbx`, 402 triangles, 1.8 m, T-pose, no rig) using its **NonOverlapping** UV layout. The Overlapping layout is shipped as well (`humanoidPack('overlapping')`).
 
 - `scripts/humanoid-to-ts.mjs` converts the FBX into `src/content/humanoid/mesh.data.ts` (positions, both UV sets, and a body region per triangle read from the colored islands of `NonOverlapping.png`: head, torso, arms, hands, legs, feet, soles). Rerun it after editing the model.
 - One character texture (2048 px) is painted per character: skin everywhere, then the outfit's regions in their tints (`HUMANOID_OUTFITS`: shirt, sleeves, pants, shoes), then the face square (decals for the expression + face paint) warped onto the head's front triangles. The decal layout (`HUMANOID_FACE_LAYOUT`) sits on the eye and mouth marks of the supplied textures.
@@ -241,6 +278,7 @@ src/
   renderers/three/      Three.js renderer + pack types
   ui/                   Designer panel + CSS
   content/humanoid/     Humanoid base mesh data, body regions, character texture painter
+  content/realistic/    realistic human: pack, mesh math, materials, skin painting, face scans
   content/placeholder/  placeholder registry, SVG art, 3D pack on the Humanoid, face decals, stats, personality tables
   demo/                 demo app wiring
 tests/                  Vitest (core, packs, UI in jsdom)
@@ -248,4 +286,6 @@ schema/                 JSON Schema for the character format
 art-templates/          base bodies + alignment guides for drawing parts
 assets-src/humanoid/    Humanoid base mesh sources (.blend, .fbx, UV layout textures)
 scripts/check-art.mjs   art-spec checker
+scripts/realistic/      builds public/realistic (Python)
+public/realistic/       realistic look assets
 ```
