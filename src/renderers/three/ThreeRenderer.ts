@@ -6,6 +6,7 @@ import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { HandPlacement } from './hands';
 import { SpringBones, markSpringBones } from './springs';
 import type { BuildContext, GltfBinding, LiveState, MaterialOptions, ThreeBinding, ThreePack } from './types';
 
@@ -83,6 +84,12 @@ export class ThreeRenderer implements CharacterRenderer {
   readonly mixer: THREE.AnimationMixer;
   private idleAction: THREE.AnimationAction | null = null;
   private currentAction: THREE.AnimationAction | null = null;
+  private currentClip: string | null = null;
+  /** Resolves the current `play` promise when another clip takes over. */
+  private onReplaced: (() => void) | null = null;
+  private hands: HandPlacement | null = null;
+  private propNames: string[] = [];
+  private readonly propObjects = new Map<string, THREE.Object3D>();
   private readonly motions = new Set<{ step: (dt: number, elapsed: number) => boolean; elapsed: number; done: () => void }>();
   private clips: Record<string, THREE.AnimationClip> = {};
   private closeUp = false;
@@ -336,6 +343,10 @@ export class ThreeRenderer implements CharacterRenderer {
         rigChanged = true;
       }
     }
+    // Props in the hands of a leaving body are built again on the new one.
+    for (const [name, object] of this.propObjects) {
+      if (leaving.some((body) => isInside(object, body))) this.propObjects.delete(name);
+    }
     for (const [slot, entry] of this.slots) {
       if (!wanted.has(slot) || built.has(slot)) {
         entry.object.parent?.remove(entry.object);
@@ -365,44 +376,139 @@ export class ThreeRenderer implements CharacterRenderer {
   }
 
   /**
-   * Plays one of the pack's clips (`jump`, `attack`, `hit`, `cheer`,
-   * `talk`...) once, blending in and back to the idle clip. Resolves when
-   * it ends. Unknown names resolve at once.
+   * Plays one of the pack's clips by name, blending in. The pack's
+   * `animationInfo` says whether it loops (until something else plays or
+   * `stop()`), stays on its last frame, or is followed by another clip;
+   * otherwise it goes back to the idle clip. Resolves when the clip ends or
+   * something replaces it. Unknown names resolve at once.
    */
   play(name: string, fade = 0.15): Promise<void> {
     const clip = this.clips[name];
     if (!clip || !this.root.getObjectByName('hips')) return Promise.resolve();
+    if (name === this.pack.idleAnimation) {
+      this.stop(fade);
+      return Promise.resolve();
+    }
+    const info = this.pack.animationInfo?.[name];
     const action = this.mixer.clipAction(clip);
     const previous = this.currentAction ?? this.idleAction;
-    action.reset().setLoop(THREE.LoopOnce, 1);
+    this.endCurrent();
+    if (info?.loop) action.reset().setLoop(THREE.LoopRepeat, Infinity);
+    else action.reset().setLoop(THREE.LoopOnce, 1);
     action.clampWhenFinished = true;
     action.play();
     if (previous && previous !== action) previous.crossFadeTo(action, fade, false);
     this.currentAction = action;
+    this.currentClip = name;
     this.loop();
     return new Promise((resolve) => {
       const onFinish = (event: { action: THREE.AnimationAction }) => {
-        if (event.action !== action) return;
-        this.mixer.removeEventListener('finished', onFinish);
-        if (this.currentAction === action) {
-          this.currentAction = null;
-          if (this.idleAction) {
-            this.idleAction.reset().play();
-            action.crossFadeTo(this.idleAction, fade, false);
-          } else action.fadeOut(fade);
-        }
-        resolve();
+        if (event.action !== action || info?.hold) return;
+        const next = info?.next;
+        if (next && this.pack.animations?.[next]) void this.play(next, fade);
+        else this.stop(fade);
       };
       this.mixer.addEventListener('finished', onFinish);
+      this.onReplaced = () => {
+        this.mixer.removeEventListener('finished', onFinish);
+        resolve();
+      };
     });
   }
 
+  /** Blends whatever plays back to the idle clip. */
+  stop(fade = 0.15): void {
+    const action = this.currentAction;
+    this.endCurrent();
+    if (!action) return;
+    if (this.idleAction) {
+      this.idleAction.reset().play();
+      action.crossFadeTo(this.idleAction, fade, false);
+    } else action.fadeOut(fade);
+    this.loop();
+  }
+
+  /** The clip playing now (the idle clip when nothing else does). */
+  get playing(): string | null {
+    return this.currentClip ?? (this.idleAction ? (this.pack.idleAnimation ?? null) : null);
+  }
+
+  private endCurrent(): void {
+    const replaced = this.onReplaced;
+    this.onReplaced = null;
+    this.currentAction = null;
+    this.currentClip = null;
+    replaced?.();
+  }
+
   /**
-   * Advances animation and springs by `dt` seconds, for games that put
-   * `object` in their own scene and render it themselves.
+   * Shows these props (keys of the pack's `props`) and hides the rest: a
+   * weapon in the hand, a chair or a horse at the character's feet. `[]`
+   * clears them. `play` doesn't change props, so games choose their own;
+   * `pack.animationInfo[name].props` lists what a clip is made for.
+   */
+  setProps(names: readonly string[]): void {
+    this.propNames = [...names];
+    for (const [name, object] of this.propObjects) {
+      if (names.includes(name)) continue;
+      object.removeFromParent();
+      disposeObject(object);
+      this.propObjects.delete(name);
+    }
+    if (this.last) this.attachProps(this.last);
+    this.requestFrame();
+  }
+
+  /** Builds missing props and hangs them on their bones. */
+  private attachProps(character: CharacterData): void {
+    for (const name of this.propNames) {
+      const def = this.pack.props?.[name];
+      if (!def || this.propObjects.has(name)) continue;
+      const parent = def.bone ? this.root.getObjectByName(def.bone) : this.root;
+      if (!parent) continue;
+      const object = def.build(this.context(character));
+      object.name = `prop:${name}`;
+      if (def.position) object.position.set(...def.position);
+      if (def.quaternion) object.quaternion.set(...def.quaternion);
+      parent.add(object);
+      this.propObjects.set(name, object);
+    }
+    this.moveProps();
+  }
+
+  private moveProps(): void {
+    if (!this.propObjects.size) return;
+    const action = this.currentAction ?? this.idleAction;
+    const time = action?.time ?? 0;
+    const motion = {
+      clip: this.playing ?? '',
+      time,
+      phase: action ? time / (action.getClip().duration || 1) : 0,
+      bone: (name: string) => this.root.getObjectByName(name),
+    };
+    let updated = false;
+    for (const [name, object] of this.propObjects) {
+      const animate = this.pack.props?.[name]?.animate;
+      if (!animate) continue;
+      if (!updated) this.root.updateMatrixWorld(true);
+      updated = true;
+      animate(object, motion);
+    }
+  }
+
+  private updateBody(dt: number): void {
+    this.hands?.restore();
+    this.mixer.update(dt);
+    this.hands?.apply(!!this.currentClip && !!this.pack.animationInfo?.[this.currentClip]?.placedHands, dt);
+    this.moveProps();
+  }
+
+  /**
+   * Advances animation, props and springs by `dt` seconds, for games that
+   * put `object` in their own scene and render it themselves.
    */
   update(dt: number, frame?: THREE.Object3D): void {
-    this.mixer.update(dt);
+    this.updateBody(dt);
     this.updateSprings(dt, frame);
   }
 
@@ -416,7 +522,7 @@ export class ThreeRenderer implements CharacterRenderer {
     }
   }
 
-  /** New body: hang anchors on its bones (it is in its bind pose now) and start the idle clip. */
+  /** New body: hang anchors on its bones (it is in its bind pose now) start the idle clip and carry on with the clip that was playing. */
   private bindRig(character: CharacterData): void {
     const rig = this.pack.rig?.(character);
     this.clips = rig?.animations ?? this.pack.animations ?? {};
@@ -433,10 +539,11 @@ export class ThreeRenderer implements CharacterRenderer {
       const rest = this.anchors.get(name)?.userData.rest as { position: THREE.Vector3 } | undefined;
       rest?.position.set(...position);
     }
+    const resume = this.currentClip;
+    this.endCurrent();
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.root);
     this.idleAction = null;
-    this.currentAction = null;
     this.root.updateMatrixWorld(true);
     for (const anchor of this.anchors.values()) {
       const boneName = (anchor.userData.rest as { bone?: string } | undefined)?.bone;
@@ -448,6 +555,7 @@ export class ThreeRenderer implements CharacterRenderer {
         bone.attach(anchor);
       }
     }
+    this.hands = this.pack.clipShoulders ? new HandPlacement(this.root, this.pack.clipShoulders) : null;
     const idle = this.pack.idleAnimation ? this.clips[this.pack.idleAnimation] : undefined;
     if (idle && this.root.getObjectByName('hips')) {
       this.idleAction = this.mixer.clipAction(idle);
@@ -455,6 +563,8 @@ export class ThreeRenderer implements CharacterRenderer {
       this.idleAction.play();
       this.loop();
     }
+    if (resume && this.pack.animationInfo?.[resume]?.loop) void this.play(resume, 0);
+    this.attachProps(character);
   }
 
   /**
@@ -506,7 +616,7 @@ export class ThreeRenderer implements CharacterRenderer {
           motion.done();
         }
       }
-      if (this.idleAction || this.currentAction) this.mixer.update(dt);
+      if (this.idleAction || this.currentAction) this.updateBody(dt);
       let moving = !!this.currentAction || (!!this.idleAction && this.view.idle);
       if (this.controls?.autoRotate) moving = this.controls.update(dt) || moving;
       if (this.options.springs !== false && this.hasPhysics) {
@@ -534,7 +644,10 @@ export class ThreeRenderer implements CharacterRenderer {
     this.springFrame = 0;
     for (const motion of this.motions) motion.done();
     this.motions.clear();
+    this.endCurrent();
     this.mixer.stopAllAction();
+    for (const object of this.propObjects.values()) disposeObject(object);
+    this.propObjects.clear();
     this.observer?.disconnect();
     this.controls?.dispose();
     for (const entry of this.slots.values()) disposeObject(entry.object);
@@ -687,6 +800,7 @@ export class ThreeRenderer implements CharacterRenderer {
           transparent: options.opacity !== undefined,
           opacity: options.opacity ?? 1,
           side: THREE.DoubleSide,
+          ...(options.map ? { map: options.map, alphaTest: 0.5 } : {}),
         };
         const material = options.unlit
           ? new THREE.MeshBasicMaterial(params)

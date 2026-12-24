@@ -1,5 +1,5 @@
 import type { SpringCollider, SpringParams } from './springs';
-import type { AnimationClip, Material, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import type { AnimationClip, Material, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { ViewOptionKey, ViewOptions } from '../../core/options';
 import type { AssetPack } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
@@ -14,6 +14,11 @@ export interface MaterialOptions {
   shade?: number;
   /** Flat, unlit color (eyes, mouths). */
   unlit?: boolean;
+  /**
+   * Grayscale drawing multiplied by the tint, with alpha cut out (drawn hair
+   * strands). Shared by the pack, so the renderer never disposes it.
+   */
+  map?: Texture;
   opacity?: number;
 }
 
@@ -139,6 +144,43 @@ export interface BodyRig {
   animations?: Record<string, AnimationClip>;
 }
 
+/** What a menu or a game needs to know about a clip. */
+export interface AnimationInfo {
+  label: string;
+  /** Menu section. */
+  group: string;
+  /** Repeats until something else plays. */
+  loop?: boolean;
+  /** Clip that follows when this one ends (default: the idle clip). */
+  next?: string;
+  /** Stays on its last frame when it ends (a death). */
+  hold?: boolean;
+  /** Props (keys of the pack's `props`) it is made for. */
+  props?: string[];
+  /** Hands hold something together (a rifle, reins): keep them where the clip puts them on wider and narrower bodies too. */
+  placedHands?: boolean;
+}
+
+/** What is playing, for props that move along (a horse's legs, a bow's string). */
+export interface PropMotion {
+  clip: string;
+  /** Seconds into the clip, and the same as 0..1. */
+  time: number;
+  phase: number;
+  bone(name: string): Object3D | undefined;
+}
+
+/** Something to hold, sit on or ride. */
+export interface PropDef {
+  build(ctx: BuildContext): Object3D;
+  /** Bone that carries it; without one it stands at the character's feet. */
+  bone?: string;
+  /** Place relative to the bone's joint (or the feet), in the bind pose. */
+  position?: [number, number, number];
+  quaternion?: [number, number, number, number];
+  animate?(object: Object3D, motion: PropMotion): void;
+}
+
 export interface ThreePack extends AssetPack<ThreeBinding> {
   renderer: 'three';
   camera?: {
@@ -188,6 +230,12 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   setOptions?(root: Object3D, options: ViewOptions): void;
   /** Attach points and clips for this character's body, when they depend on it. */
   rig?(character: CharacterData): BodyRig;
+  /** Loops, follow-ups and props per clip. Clips without an entry play once. */
+  animationInfo?: Record<string, AnimationInfo>;
+  /** Shoulder joints (relative to the chest joint, bind pose) of the body the clips were made on, for `placedHands`. */
+  clipShoulders?: { left: [number, number, number]; right: [number, number, number] };
+  /** Weapons, seats and mounts, shown with `renderer.setProps(['rifle'])`. */
+  props?: Record<string, PropDef>;
   /** Clip that loops when nothing else plays. */
   idleAnimation?: string;
 }

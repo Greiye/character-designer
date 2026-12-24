@@ -41,6 +41,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'hair.bob', slot: 'hair', label: 'Bob' },
     { id: 'hair.long', slot: 'hair', label: 'Long' },
     { id: 'hair.twintails', slot: 'hair', label: 'Twin tails' },
+    { id: 'hair.swept', slot: 'hair', label: 'Swept' },
 
     { id: 'beard.stubble', slot: 'beard', label: 'Stubble' },
     { id: 'beard.short', slot: 'beard', label: 'Short beard' },

@@ -22,7 +22,7 @@ export type HumanoidRegion = (typeof HUMANOID_REGIONS)[number];
 export type UvLayout = 'nonOverlapping' | 'overlapping';
 export { HUMANOID_REGIONS, HUMANOID_TRIANGLES };
 
-function decode(b64: string): Uint8Array {
+export function decodeBase64(b64: string): Uint8Array {
   if (typeof atob === 'function') {
     const bin = atob(b64);
     const out = new Uint8Array(bin.length);
@@ -42,11 +42,11 @@ let cache: { positions: Float32Array; uv: Record<UvLayout, Float32Array>; region
 /** Positions in centimeters, both UV sets, and a region index per triangle. */
 export function humanoidData() {
   if (cache) return cache;
-  const p = view(decode(POSITIONS_CM100), Int16Array, 2);
+  const p = view(decodeBase64(POSITIONS_CM100), Int16Array, 2);
   const positions = new Float32Array(p.length);
   for (let i = 0; i < p.length; i++) positions[i] = p[i]! / 100;
   const uv = (b64: string) => {
-    const raw = view(decode(b64), Uint16Array, 2);
+    const raw = view(decodeBase64(b64), Uint16Array, 2);
     const out = new Float32Array(raw.length);
     for (let i = 0; i < raw.length; i++) out[i] = raw[i]! / 65535;
     return out;
@@ -54,7 +54,7 @@ export function humanoidData() {
   cache = {
     positions,
     uv: { nonOverlapping: uv(UV_NON_OVERLAPPING), overlapping: uv(UV_OVERLAPPING) },
-    regions: decode(TRIANGLE_REGIONS),
+    regions: decodeBase64(TRIANGLE_REGIONS),
   };
   return cache;
 }
@@ -163,8 +163,11 @@ export const HUMANOID_OUTFITS: Record<string, OutfitRule[]> = {
   ],
 };
 
+/** The scalp: head triangles under the hair, painted in a dark hair color so gaps between hair ribbons show hair, not skin. */
+const isScalp = (t: TriangleInfo) => t.region === 'head' && ((t.center[2] < 0.5 && t.center[1] > 165) || t.center[1] > 175.5);
+
 /** Shirts, pants and shoes all come from the outfit part; these are its tint channels. */
-export const HUMANOID_TEXTURE_CHANNELS = ['skin', 'outfitPrimary', 'outfitSecondary', 'pants', 'shoes'];
+export const HUMANOID_TEXTURE_CHANNELS = ['skin', 'hair', 'outfitPrimary', 'outfitSecondary', 'pants', 'shoes'];
 
 // ---------------------------------------------------------------- texture painting
 
@@ -201,7 +204,7 @@ export function drawHumanoidTexture(ctx: CanvasRenderingContext2D, character: Ch
       paint = rule(t);
       if (paint) break;
     }
-    const color = paint ? tint(paint.channel, paint.shade) : tint('skin', t.region === 'sole' ? 0.85 : 1);
+    const color = paint ? tint(paint.channel, paint.shade) : isScalp(t) ? tint('hair', 0.5) : tint('skin', t.region === 'sole' ? 0.85 : 1);
     const [a, b, c] = [px(t.index, 0), px(t.index, 1), px(t.index, 2)];
     ctx.fillStyle = ctx.strokeStyle = color;
     ctx.beginPath();

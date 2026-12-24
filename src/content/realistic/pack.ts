@@ -10,7 +10,8 @@ import type { ViewOptions } from '../../core/options';
 import { springJoint } from '../../renderers/three/springs';
 import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack } from '../../renderers/three/types';
 import { HUMANOID_BONES, humanoidClips, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
-import { DESIGN_HEAD, accessoryParts, type Fit } from '../placeholder/three';
+import { DESIGN_HEAD, type Fit } from '../placeholder/three';
+import { headAccessories } from './accessories';
 import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './cloth';
 import {
   HumanAsset,
@@ -27,6 +28,9 @@ import {
 import { decodeBase64, type FaceScan, type FaceScanStore } from './likeness';
 import { eyeTexture, fabricMaterial, lashTexture, setDetail, skinMaterial, swayingHair, swayingShadow, type Fabric } from './materials';
 import { paintSkin, type SkinImages } from './skin';
+
+/** Hairstyles the human asset has no strands for yet, and the closest one it has. */
+const HAIR_STAND_IN: Record<string, string> = { 'hair.swept': 'hair.bob' };
 
 export interface RealisticAssets {
   human: HumanAsset;
@@ -718,7 +722,7 @@ class HumanFigure {
       this.hideCovered(1 << def.bit);
       added = true;
     }
-    const hair = ownHair ? `scan:${data!.key}` : (parts.hair ?? '');
+    const hair = ownHair ? `scan:${data!.key}` : HAIR_STAND_IN[parts.hair ?? ''] ?? parts.hair ?? '';
     if (hair !== this.hairKey) {
       this.hairKey = hair;
       this.remove('hair');
@@ -1088,13 +1092,13 @@ export function realisticPack(assets: RealisticAssets, options: RealisticOptions
   }
   // Drawn by the body itself: sliders, skin texture, garments and hair.
   for (const id of [
-    ...Object.keys(meta.outfits), ...Object.keys(meta.hair), 'beard.stubble',
+    ...Object.keys(meta.outfits), ...Object.keys(meta.hair), ...Object.keys(HAIR_STAND_IN), 'beard.stubble',
     'eyes.round', 'eyes.sharp', 'eyes.sleepy', 'eyes.wide', 'eyes.narrow',
     'brows.soft', 'brows.straight', 'brows.stern', 'brows.worried',
     'mouth.smile', 'mouth.neutral', 'mouth.open', 'mouth.smirk',
   ]) parts[id] = { kind: 'texture' };
   const f = fits(average);
-  Object.assign(parts, accessoryParts(f.head, f.neck), neckParts(human));
+  Object.assign(parts, headAccessories(f.head), neckParts(human));
 
   const anchors: Record<string, AnchorDef> = Object.fromEntries(
     Object.entries(anchorsFor(average)).map(([k, position]) => [k, { position, bone: k === 'neck' ? 'neck' : 'head' }]),
