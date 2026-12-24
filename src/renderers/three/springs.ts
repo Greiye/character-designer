@@ -19,6 +19,8 @@ export interface SpringParams {
   gravity?: number;
   /** Collision radius of the tail, in the joint's local units (default 0). */
   hitRadius?: number;
+  /** Whether the tail is kept out of the pack's colliders (default true). */
+  collide?: boolean;
   /** Most the joint may turn away from its rest pose, in radians (default: no limit). */
   maxAngle?: number;
 }
@@ -38,6 +40,7 @@ export function springData(length: number, params: SpringParams & { axis?: THREE
     drag: params.drag ?? 0.25,
     gravity: params.gravity ?? 0.4,
     hitRadius: params.hitRadius ?? 0,
+    collide: params.collide ?? true,
     ...(params.maxAngle !== undefined ? { maxAngle: params.maxAngle } : {}),
     ...(params.axis ? { axis: params.axis } : {}),
   };
@@ -218,7 +221,7 @@ export class SpringBones {
       // Keep the bone length, then push out of colliders.
       next.sub(head).setLength(length).add(head);
       const hit = data.hitRadius * scale;
-      for (const col of this.colliderStates) {
+      for (const col of data.collide ? this.colliderStates : []) {
         const r = col.radius + hit;
         d.subVectors(next, col.center);
         if (d.lengthSq() < r * r) {

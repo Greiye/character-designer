@@ -30,6 +30,37 @@ export function setDetail(material: THREE.Material, options: { fabric: boolean; 
   if (pores !== undefined) m.bumpScale = options.skin ? pores : 0;
 }
 
+/**
+ * Lets strands sway: every vertex moves by `sway` times its `flex` attribute
+ * (metres of strand between it and the skin), but not into the head or neck.
+ */
+export function swayingHair<T extends THREE.Material>(material: T, sway: { value: THREE.Vector3 }): T {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.hairSway = sway;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float flex;\nuniform vec3 hairSway;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec3 swayBy = hairSway * flex;
+        transformed += swayBy - normal * min(0.0, dot(swayBy, normal)) * 0.8;`,
+      );
+  };
+  material.customProgramCacheKey = () => 'swaying-hair';
+  return material;
+}
+
+/** Makes the shadow of a `swayingHair` mesh sway along. Its depth material is its own, since it cuts out strands. */
+export function swayingShadow(mesh: THREE.Mesh): void {
+  const material = mesh.material as THREE.Material;
+  mesh.onBeforeShadow = (_renderer, _scene, _camera, _shadowCamera, _geometry, depth) => {
+    if (depth.onBeforeCompile === material.onBeforeCompile) return;
+    depth.onBeforeCompile = material.onBeforeCompile;
+    depth.customProgramCacheKey = material.customProgramCacheKey;
+    depth.needsUpdate = true;
+  };
+}
+
 function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;
