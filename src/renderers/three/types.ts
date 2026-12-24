@@ -1,5 +1,6 @@
 import type { SpringCollider, SpringParams } from './springs';
-import type { AnimationClip, Material, Object3D, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import type { AnimationClip, Material, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import type { ViewOptionKey, ViewOptions } from '../../core/options';
 import type { AssetPack } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 
@@ -177,9 +178,14 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   /**
    * Physics the pack runs itself (cloth), every frame after the pose. Inertia is
    * measured in `frame`'s space, or in the world without it, as for the spring
-   * bones. Returns true while something still moves.
+   * bones. `wind` is an acceleration in world space, in g. Returns true while
+   * something still moves.
    */
-  simulate?(root: Object3D, dt: number, frame?: Object3D): boolean;
+  simulate?(root: Object3D, dt: number, frame?: Object3D, wind?: Vector3): boolean;
+  /** View options the pack handles itself, on top of the renderer's own. */
+  viewOptions?: readonly ViewOptionKey[];
+  /** Called with all view options when they change, and after the character changes. */
+  setOptions?(root: Object3D, options: ViewOptions): void;
   /** Attach points and clips for this character's body, when they depend on it. */
   rig?(character: CharacterData): BodyRig;
   /** Clip that loops when nothing else plays. */

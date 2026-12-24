@@ -139,6 +139,18 @@ describe('clothes', () => {
     expect(Math.abs(sheet.delta[hem + 2]!)).toBeLessThan(0.003);
   });
 
+  it('ripples in the wind, further when looser', () => {
+    const reach = (looseness: number) => {
+      const { sheet, run, hem } = strip();
+      sheet.looseness = looseness;
+      sheet.wind.set(0, 0, 1);
+      run(3);
+      return sheet.delta[hem + 2]!;
+    };
+    expect(reach(1)).toBeGreaterThan(0.02);
+    expect(reach(1.5)).toBeGreaterThan(reach(0.5));
+  });
+
   it('does not sink into the body', () => {
     const { bone, sheet, run } = strip(0.005);
     run(0.1);

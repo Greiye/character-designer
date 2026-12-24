@@ -46,6 +46,11 @@ export class ClothSheet {
   private readonly room: Float32Array;
   private readonly matrices: THREE.Matrix4[];
   private readonly capsules: { a: THREE.Vector3; b: THREE.Vector3; def: LegCapsule }[];
+  /** Scales every point's slack. */
+  looseness = 1;
+  /** Acceleration from wind in world space, in g. */
+  readonly wind = new THREE.Vector3();
+  private time = 0;
   private accumulator = 0;
   private fresh = true;
 
@@ -162,18 +167,22 @@ export class ClothSheet {
     } else {
       this.accumulator = Math.min(this.accumulator + dt, MAX_LAG);
       const down = new THREE.Vector3(0, -1, 0).transformDirection(toFrame);
+      const gust = this.wind.length();
+      const wind = this.wind.clone();
+      if (gust) wind.transformDirection(toFrame).multiplyScalar(gust);
       while (this.accumulator >= STEP) {
         this.accumulator -= STEP;
-        this.step(scale, down);
+        this.time += STEP;
+        this.step(scale, down, wind);
       }
     }
     return this.publish(scale);
   }
 
-  private step(scale: number, down: THREE.Vector3): void {
+  private step(scale: number, down: THREE.Vector3, wind: THREE.Vector3): void {
     const { cur, prev, target, points, turn } = this;
     for (let i = 0; i < points.length; i++) {
-      const slack = points[i]!.slack;
+      const slack = points[i]!.slack * this.looseness;
       const j = i * 3;
       if (!slack) {
         for (let k = 0; k < 3; k++) prev[j + k] = cur[j + k] = target[j + k]!;
@@ -182,10 +191,12 @@ export class ClothSheet {
       const loose = Math.min(1, slack / 0.12);
       const pull = 0.32 * (1 - loose) ** 2 + 0.014;
       const keep = 0.86 + 0.1 * loose;
+      // Gusts travel over the cloth, so it ripples instead of leaning.
+      const flutter = 0.75 + 0.6 * Math.sin(this.time * 7 + this.rest[j + 1]! * 11 + this.rest[j]! * 7);
       for (let k = 0; k < 3; k++) {
         const x = cur[j + k]!;
         // The rest shape already hangs, so only a change of "down" counts as gravity.
-        const g = (down.getComponent(k) + turn[i * 9 + 3 + k]! / scale) * GRAVITY * scale * loose;
+        const g = (down.getComponent(k) + turn[i * 9 + 3 + k]! / scale) * GRAVITY * scale * loose + wind.getComponent(k) * flutter * GRAVITY * scale * loose;
         const next = x + (x - prev[j + k]!) * keep + g;
         prev[j + k] = x;
         cur[j + k] = next + (target[j + k]! - next) * pull;
@@ -215,7 +226,8 @@ export class ClothSheet {
     const { cur, target, normal, points } = this;
     const legs = this.capsules.length;
     for (let i = 0; i < points.length; i++) {
-      const { slack, inward } = points[i]!;
+      const { inward } = points[i]!;
+      const slack = points[i]!.slack * this.looseness;
       if (!slack) continue;
       const j = i * 3;
       let x = cur[j]! - target[j]!, y = cur[j + 1]! - target[j + 1]!, z = cur[j + 2]! - target[j + 2]!;

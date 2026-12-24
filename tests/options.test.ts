@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_VIEW_OPTIONS, PartRegistry, createCharacter, hideableSlots, mergeViewOptions, withHidden } from '../src/core';
+import { placeholderRegistry } from '../src/content/placeholder';
+
+const registry = new PartRegistry(placeholderRegistry);
+
+describe('view options', () => {
+  it('merges changes, ignores wrong types and keeps numbers in range', () => {
+    const next = mergeViewOptions(DEFAULT_VIEW_OPTIONS, {
+      idle: false, speed: 99, hairBounce: 'x', background: 'red', quality: 'ultra', hidden: ['hat', 3, 'hat'], nonsense: 1,
+    });
+    expect(next).toEqual({ ...DEFAULT_VIEW_OPTIONS, idle: false, speed: 2, hidden: ['hat'] });
+    expect(mergeViewOptions(next, null)).toEqual(next);
+    expect(DEFAULT_VIEW_OPTIONS.hidden).toEqual([]);
+  });
+
+  it('hides hair and extras, never the body, face or outfit', () => {
+    expect(hideableSlots(registry).map((s) => s.id)).toEqual(['hair', 'beard', 'hat', 'glasses', 'earrings', 'neck']);
+    const character = { ...createCharacter(registry), likeness: { id: 'x', name: 'X' } };
+    const shown = withHidden(registry, character, ['hair', 'outfit', 'body', 'eyes']);
+    expect(shown.parts).toEqual({ ...character.parts, hair: null });
+    expect(shown.likeness?.hair).toBe(false);
+    expect(character.parts.hair).toBe('hair.crop');
+    expect(withHidden(registry, character, [])).toBe(character);
+  });
+});

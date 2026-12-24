@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { PartRegistry, importCharacter, serializeCharacter, type CharacterData, type CharacterRenderer } from '../src/core';
+import { DEFAULT_VIEW_OPTIONS, PartRegistry, importCharacter, serializeCharacter, type CharacterData, type CharacterRenderer, type ViewOptions } from '../src/core';
 import {
   PLACEHOLDER_EXPRESSIONS,
   drawFace,
@@ -103,6 +103,86 @@ describe('Designer', () => {
     [...document.querySelectorAll<HTMLElement>('.cd-btn')].find((b) => b.textContent === 'Reset')!.click();
     expect(JSON.stringify(designer.store.get().parts)).toBe(before);
     expect(importCharacter(designer.store.get(), registry).warnings).toEqual([]);
+  });
+
+  it('undoes reset, randomize and edits, with a dragged slider as one step', () => {
+    const { designer } = setup();
+    const undo = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!;
+    expect(undo.disabled).toBe(true);
+    designer.store.setPart('outfit', 'outfit.robe');
+    for (let i = 0; i < 5; i++) designer.store.setTint('hair', `#00000${i}`);
+    const tinted = designer.store.get();
+    designer.store.reset();
+    designer.store.randomize(1);
+    undo.click();
+    undo.click();
+    expect(designer.store.get()).toBe(tinted);
+    undo.click();
+    while (!undo.disabled) undo.click();
+    expect(designer.store.get().parts.outfit).toBe('outfit.jacket');
+  });
+
+  it('moves between tabs with the arrow keys', () => {
+    setup();
+    const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const active = () => document.querySelector('.cd-tab[aria-selected="true"]')!;
+    (active() as HTMLElement).focus();
+    press('ArrowRight');
+    expect(active().textContent).toBe('Face');
+    expect(document.activeElement).toBe(active());
+    press('End');
+    expect(active().textContent).toBe('Accessories');
+    press('ArrowRight');
+    expect(active().textContent).toBe('Hair');
+    expect(document.querySelectorAll('.cd-tab[tabindex="0"]')).toHaveLength(1);
+  });
+
+  it('shows the options a view supports, applies them, and keeps them for the next visit', async () => {
+    localStorage.clear();
+    const seen: Partial<ViewOptions>[] = [];
+    const open = async () => {
+      document.body.innerHTML = '<div id="app"></div>';
+      const create = (keys: (keyof ViewOptions)[]) => () =>
+        Object.assign(new FakeRenderer(), { viewOptions: keys, setOptions: (o: Partial<ViewOptions>) => void seen.push(o) });
+      const designer = new Designer(document.getElementById('app')!, {
+        registry: new PartRegistry(placeholderRegistry),
+        renderers: [
+          { id: 'a', label: 'A', create: create(['wind', 'windStrength', 'hidden']) },
+          { id: 'b', label: 'B', create: create(['hidden']) },
+          { id: 'c', label: 'C', create: () => new FakeRenderer() },
+        ],
+      });
+      await tick();
+      return designer;
+    };
+    const control = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('.cd-option-row')].find((r) => r.firstElementChild!.textContent === label)?.querySelector('input');
+    const main = document.querySelector.bind(document);
+    let designer = await open();
+    expect(seen).toEqual([DEFAULT_VIEW_OPTIONS]);
+    expect(main('.cd-options')!.hasAttribute('hidden')).toBe(true);
+    main<HTMLElement>('.cd-options-button')!.click();
+    expect(main('.cd-options')!.hasAttribute('hidden')).toBe(false);
+    expect(control('Strength')!.disabled).toBe(true);
+    control('Wind')!.click();
+    expect(control('Strength')!.disabled).toBe(false);
+    control('Hairstyle')!.click();
+    expect(seen.slice(1)).toEqual([{ wind: true }, { hidden: ['hair'] }]);
+    expect(designer.store.get().parts.hair).toBe('hair.crop');
+
+    await designer.useRenderer('b');
+    expect(control('Wind')).toBeUndefined();
+    expect(seen.at(-1)).toMatchObject({ wind: true, hidden: ['hair'] });
+    await designer.useRenderer('c');
+    expect(main<HTMLElement>('.cd-options-button')!.hidden).toBe(true);
+    designer.destroy();
+
+    designer = await open();
+    expect(designer.viewOptions).toMatchObject({ wind: true, hidden: ['hair'] });
+    main<HTMLElement>('[aria-label="Reset Wind"]')!.click();
+    expect(designer.viewOptions).toMatchObject({ wind: false, hidden: ['hair'] });
+    designer.destroy();
+    localStorage.clear();
   });
 
   it('autosaves and restores from localStorage', async () => {

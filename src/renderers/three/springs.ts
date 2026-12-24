@@ -85,6 +85,10 @@ const MAX_LAG = 0.1;
 
 export class SpringBones {
   colliders: SpringCollider[] = [];
+  /** Overall springiness: 0 stiff, 1 as designed, 2 loose. */
+  bounce = 1;
+  /** Acceleration from wind in world space, in g. */
+  readonly wind = new THREE.Vector3();
   private joints: JointState[] = [];
   private colliderStates: ColliderState[] = [];
   private needsReset = true;
@@ -95,6 +99,7 @@ export class SpringBones {
     next: new THREE.Vector3(),
     vel: new THREE.Vector3(),
     gravity: new THREE.Vector3(),
+    wind: new THREE.Vector3(),
     c: new THREE.Vector3(),
     d: new THREE.Vector3(),
     q: new THREE.Quaternion(),
@@ -166,9 +171,9 @@ export class SpringBones {
     return moving;
   }
 
-  /** Snaps every joint to its rest pose. */
+  /** Snaps every joint to its rest pose. Without `toFrame`, the next update starts from there too. */
   reset(toFrame?: THREE.Matrix4): void {
-    this.needsReset = false;
+    this.needsReset = !toFrame;
     const m = toFrame ?? new THREE.Matrix4();
     for (const s of this.joints) {
       s.joint.quaternion.copy(s.rest);
@@ -179,10 +184,14 @@ export class SpringBones {
   }
 
   private step(toFrame: THREE.Matrix4): boolean {
-    const { head, restTail, next, vel, gravity, c, d, q, restDir } = this.tmp;
+    const { head, restTail, next, vel, gravity, wind, c, d, q, restDir } = this.tmp;
     const fromFrame = this.tmp.fromFrame.copy(toFrame).invert();
     // World down, in frame space.
     gravity.set(0, -1, 0).transformDirection(toFrame);
+    const gust = this.wind.length();
+    wind.copy(this.wind);
+    if (gust) wind.transformDirection(toFrame).multiplyScalar(gust * 9.8 * STEP * STEP);
+    const firm = 4 ** (1 - this.bounce);
     const rootScale = this.rootScale();
     for (const col of this.colliderStates) {
       col.node.updateWorldMatrix(true, false);
@@ -201,10 +210,11 @@ export class SpringBones {
       head.applyMatrix4(toFrame);
       restTail.applyMatrix4(toFrame);
 
-      vel.subVectors(s.cur, s.prev).multiplyScalar(1 - data.drag);
+      vel.subVectors(s.cur, s.prev).multiplyScalar(1 - Math.min(0.9, data.drag * Math.sqrt(firm)));
       next.copy(s.cur).add(vel);
-      next.addScaledVector(c.subVectors(restTail, s.cur), Math.min(1, data.stiffness * STEP));
-      next.addScaledVector(gravity, data.gravity * 9.8 * STEP * STEP);
+      next.addScaledVector(c.subVectors(restTail, s.cur), Math.min(1, data.stiffness * firm * STEP));
+      next.addScaledVector(gravity, data.gravity * Math.min(1, firm) * 9.8 * STEP * STEP); // looser locks don't hang lower
+      next.add(wind);
       // Keep the bone length, then push out of colliders.
       next.sub(head).setLength(length).add(head);
       const hit = data.hitRadius * scale;

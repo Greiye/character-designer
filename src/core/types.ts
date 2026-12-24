@@ -38,6 +38,8 @@ export interface SlotDef {
   category: CategoryId;
   /** Optional slots may be empty (no part equipped). */
   optional?: boolean;
+  /** A required slot that `ViewOptions.hidden` may still leave out of the picture, e.g. hair. */
+  hideable?: boolean;
   /** Part a fresh character starts with. Omit on optional slots to start empty. */
   defaultPart?: PartId;
   /** Tint channels the UI offers next to this slot. */

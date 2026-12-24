@@ -100,21 +100,23 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
   animator = new FaceAnimator(renderer);
   animator.start();
   const current = animator;
-  const wrap = document.querySelector('.cd-stage-wrap');
-  if (!wrap) return;
-  wrap.querySelector('.anim-test')?.remove();
+  const footer = document.querySelector('.cd-stage-footer');
+  if (!footer) return;
+  footer.querySelector('.anim-test')?.remove();
   const panel = document.createElement('div');
   panel.className = 'anim-test';
-  panel.style.cssText =
-    'position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:calc(100% - 24px);' +
-    'background:rgba(16,18,24,.72);padding:8px;border-radius:10px;font:13px system-ui;color:#e8e8ee;z-index:2';
+  // One row; on a phone it scrolls sideways.
+  panel.style.cssText = 'display:flex;gap:6px;max-width:100%;width:max-content;overflow-x:auto;scrollbar-width:none;padding:3px';
   const input = document.createElement('input');
   input.value = 'Hey! Ready to fly? Let’s go.';
-  input.style.cssText = 'flex:1;min-width:160px;padding:6px 8px;border-radius:6px;border:1px solid #444;background:#1c1f26;color:inherit';
+  input.setAttribute('aria-label', 'Line to say');
+  input.className = 'cd-roll-select';
+  input.style.cssText = 'flex:1 0 130px;width:200px';
   const btn = (label: string, run: () => void) => {
     const b = document.createElement('button');
+    b.type = 'button';
     b.textContent = label;
-    b.style.cssText = 'padding:6px 10px;border-radius:6px;border:0;background:#f0a63a;color:#1a1a1a;font-weight:600;cursor:pointer';
+    b.className = 'cd-btn cd-btn-small';
     b.onclick = run;
     return b;
   };
@@ -134,7 +136,7 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     void renderer.play('talk');
   }
   input.addEventListener('keydown', (e) => e.key === 'Enter' && talk());
-  wrap.appendChild(panel);
+  footer.appendChild(panel);
   // Gone with the 3D view.
   const dispose = renderer.dispose.bind(renderer);
   renderer.dispose = () => {

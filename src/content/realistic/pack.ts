@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { CharacterData } from '../../core';
+import type { ViewOptions } from '../../core/options';
 import { springJoint } from '../../renderers/three/springs';
 import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack } from '../../renderers/three/types';
 import { HUMANOID_BONES, humanoidClips, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
@@ -24,7 +25,7 @@ import {
   type HumanMeta,
 } from './human';
 import { decodeBase64, type FaceScan, type FaceScanStore } from './likeness';
-import { eyeTexture, fabricMaterial, lashTexture, skinMaterial, type Fabric } from './materials';
+import { eyeTexture, fabricMaterial, lashTexture, setDetail, skinMaterial, type Fabric } from './materials';
 import { paintSkin, type SkinImages } from './skin';
 
 export interface RealisticAssets {
@@ -413,6 +414,7 @@ class HumanFigure {
   private addCloth(names: string[]): void {
     const { human } = this.assets;
     this.sheets.length = 0;
+    this.clothFlat = false;
     const joints = this.info.joints;
     const [armX, armY] = joints.leftUpperArm!;
     const [handX, handY] = joints.leftHand!;
@@ -442,9 +444,21 @@ class HumanFigure {
     }
   }
 
+  private clothOn = true;
+  private clothFlat = false;
+
+  setOptions(options: ViewOptions): void {
+    if (options.clothPhysics !== this.clothOn) this.clothFlat = false;
+    this.clothOn = options.clothPhysics;
+    for (const { sheet } of this.sheets) sheet.looseness = options.clothLooseness;
+    for (const { mesh } of this.bound.values()) {
+      setDetail(mesh.material as THREE.Material, { fabric: options.fabricDetail, skin: options.skinDetail });
+    }
+  }
+
   /** Runs the cloth. Inertia is measured in `frame`'s space, or in the world. */
-  simulate(dt: number, frame?: THREE.Object3D): boolean {
-    if (!this.sheets.length) return false;
+  simulate(dt: number, frame?: THREE.Object3D, wind?: THREE.Vector3): boolean {
+    if (!this.sheets.length || (!this.clothOn && this.clothFlat)) return false;
     this.group.updateWorldMatrix(true, true);
     const toFrame = this.toFrame.identity();
     if (frame) {
@@ -454,7 +468,11 @@ class HumanFigure {
     if (frame !== this.clothFrame) for (const { sheet } of this.sheets) sheet.reset();
     this.clothFrame = frame;
     let moving = false;
+    this.clothFlat = !this.clothOn;
     for (const { sheet, parts } of this.sheets) {
+      if (!this.clothOn) sheet.reset(); // back to its place, then left alone
+      if (wind) sheet.wind.copy(wind);
+      else sheet.wind.set(0, 0, 0);
       if (sheet.update(dt, toFrame) < 0.0002) continue; // too little to see
       moving = true;
       for (const part of parts) part.move(sheet.delta);
@@ -1109,9 +1127,14 @@ export function realisticPack(assets: RealisticAssets, options: RealisticOptions
       if (!figure) return;
       await figure.update(character, state, await scanFor(character));
     },
-    simulate(root, dt, frame) {
+    simulate(root, dt, frame, wind) {
       const group = root.getObjectByName('human');
-      return (group && figures.get(group)?.simulate(dt, frame)) ?? false;
+      return (group && figures.get(group)?.simulate(dt, frame, wind)) ?? false;
+    },
+    viewOptions: ['clothPhysics', 'clothLooseness', 'fabricDetail', 'skinDetail', 'shadows'],
+    setOptions(root, options) {
+      const group = root.getObjectByName('human');
+      if (group) figures.get(group)?.setOptions(options);
     },
     parts,
   };

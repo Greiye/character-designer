@@ -15,7 +15,19 @@ export function skinMaterial(map: THREE.Texture, detail: THREE.Texture): THREE.M
     ).replace('reflectedLight.directDiffuse += irradiance *', 'reflectedLight.directDiffuse += wrapped * directLight.color *');
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', chunk);
   };
+  material.userData.pores = material.bumpScale;
   return material;
+}
+
+/** Turns weave and stitching, or pores, on and off without a new shader. */
+export function setDetail(material: THREE.Material, options: { fabric: boolean; skin: boolean }): void {
+  const { fabric, pores } = material.userData as { fabric?: { detail: { value: number }; bump: number }; pores?: number };
+  const m = material as THREE.MeshStandardMaterial;
+  if (fabric) {
+    fabric.detail.value = options.fabric ? 1 : 0;
+    m.bumpScale = options.fabric ? fabric.bump : 0;
+  }
+  if (pores !== undefined) m.bumpScale = options.skin ? pores : 0;
 }
 
 function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -217,6 +229,7 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
   const f = FABRIC[kind] ?? FABRIC.cloth;
   const bump = weave(kind).clone();
   bump.repeat.set(f.repeat, f.repeat);
+  const detail = { value: 1 };
   const material = new THREE.MeshPhysicalMaterial({
     bumpMap: bump,
     bumpScale: f.bump,
@@ -229,7 +242,9 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
   });
   material.userData.tintChannel = tint;
   material.userData.shade = shade;
+  material.userData.fabric = { detail, bump: f.bump };
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.detail = detail;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float shade;\nattribute vec4 stitch;\nvarying float vShade;\nvarying vec3 vStitch;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = shade;\nvStitch = stitch.xyz * 63.5;'); // millimetres
@@ -239,16 +254,17 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
         `#include <common>
         varying float vShade;
         varying vec3 vStitch;
+        uniform float detail;
         // A groove of width w around x = 0, softened to at least a pixel.
         float groove(float x, float w) { float a = max(w, fwidth(x) * 1.2); return exp(-x * x / (a * a)) * min(1.0, w * 1.6 / a); }`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float seams = max(groove(vStitch.y, 0.7), groove(vStitch.z, 0.7)) * ${f.stitch.toFixed(2)};
-        float hem = groove(vStitch.x - 17.0, 0.5) * ${f.stitch.toFixed(2)};
-        float thread = (texture2D(bumpMap, vBumpMapUv).g - 0.5) * ${f.heather.toFixed(2)};
-        float worn = smoothstep(4.0, 0.0, vStitch.x) * ${(0.12 * f.stitch).toFixed(3)};
+        float seams = max(groove(vStitch.y, 0.7), groove(vStitch.z, 0.7)) * detail * ${f.stitch.toFixed(2)};
+        float hem = groove(vStitch.x - 17.0, 0.5) * detail * ${f.stitch.toFixed(2)};
+        float thread = (texture2D(bumpMap, vBumpMapUv).g - 0.5) * detail * ${f.heather.toFixed(2)};
+        float worn = smoothstep(4.0, 0.0, vStitch.x) * detail * ${(0.12 * f.stitch).toFixed(3)};
         diffuseColor.rgb *= (1.0 + thread * 0.7 + worn) * (1.0 - 0.45 * seams - 0.3 * hem);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(pow(vShade, 1.35)), ${kind === 'metal' ? '0.6' : '0.95'});`,
       )
@@ -256,7 +272,7 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
         #ifdef USE_BUMPMAP
-          float relief = -0.0011 * seams - 0.0006 * hem - 0.0016 * smoothstep(2.5, 0.0, vStitch.x) * ${f.stitch.toFixed(2)};
+          float relief = -0.0011 * seams - 0.0006 * hem - 0.0016 * detail * smoothstep(2.5, 0.0, vStitch.x) * ${f.stitch.toFixed(2)};
           normal = perturbNormalArb(-vViewPosition, normal, vec2(dFdx(relief), dFdy(relief)), faceDirection);
         #endif`,
       )

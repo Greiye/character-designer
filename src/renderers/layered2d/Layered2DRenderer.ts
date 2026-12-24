@@ -1,3 +1,4 @@
+import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptions } from '../../core/options';
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
@@ -39,6 +40,9 @@ export interface Layered2DOptions {
  */
 export class Layered2DRenderer implements CharacterRenderer {
   readonly kind = '2d';
+  readonly viewOptions = ['hidden', 'background'] as const;
+  private view: ViewOptions = { ...DEFAULT_VIEW_OPTIONS };
+  private last: CharacterData | null = null;
   readonly canvas: HTMLCanvasElement;
   private readonly cache: ImageCache;
   private readonly scratch: HTMLCanvasElement;
@@ -66,14 +70,21 @@ export class Layered2DRenderer implements CharacterRenderer {
     container.appendChild(this.canvas);
   }
 
+  setOptions(options: Partial<ViewOptions>): void {
+    this.view = mergeViewOptions(this.view, options);
+    if (this.last) void this.render(this.last).catch(() => {}); // a missing image was reported by the first render
+  }
+
   async render(character: CharacterData): Promise<void> {
+    this.last = character;
+    character = withHidden(this.registry, character, this.view.hidden);
     const token = ++this.token;
     const ctx = this.buffer.getContext('2d');
     if (!ctx) return;
     const layers = planLayers(this.registry, this.pack, character);
     const images = await this.loadAll(layers);
     if (token !== this.token) return; // a newer render started while images loaded
-    this.compose(ctx, layers, images, { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height });
+    this.compose(ctx, layers, images, { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height }, this.view.background);
     const out = this.canvas.getContext('2d');
     if (!out) return;
     out.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -127,11 +138,12 @@ export class Layered2DRenderer implements CharacterRenderer {
     return Promise.all(layers.map((layer) => this.cache.load(layer.src)));
   }
 
-  private compose(ctx: Ctx2D, layers: PlannedLayer[], images: HTMLImageElement[], area: Rect): void {
+  private compose(ctx: Ctx2D, layers: PlannedLayer[], images: HTMLImageElement[], area: Rect, color?: string | null): void {
     const { width, height } = this.pack.canvas;
     ctx.clearRect(area.x, area.y, area.w, area.h);
-    if (this.options.background) {
-      ctx.fillStyle = this.options.background;
+    const background = color ?? this.options.background;
+    if (background) {
+      ctx.fillStyle = background;
       ctx.fillRect(0, 0, width, height);
     }
     layers.forEach((layer, i) => {
