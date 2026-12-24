@@ -252,11 +252,34 @@ It is built on the **Humanoid base mesh** (`assets-src/humanoid`: `Humanoid.blen
 - Hair and accessories are modeled in a roomy design-head space and fitted onto the Humanoid head and neck; their attach points (`crown`, `eyes`, `head`, `earL`, `earR`, `neck`) are exported fitted.
 
 - Faces on the Humanoid use the **anime** decal style (`FaceLayout.style`): large glossy eyes with two catchlights, bold lashes, thin brows, a small shaded nose and mouth, soft blush, for every expression. `realistic` (shaded eyes, hair-stroke brows, lips) and `cartoon` are also available.
-- **Face animation:** `FaceAnimator` (core) drives any renderer with `setFaceState`/`setExpression`: `talk(text)` flaps the lips through visemes made from the text, it blinks on its own, and `react('angry', ms)` shows an expression for a moment (hit, attack...). The 3D renderer only re-warps the face over a cached body texture, so this is cheap. The maker's 3D view has a test panel (Talk, Jump, Attack, Hit, Cheer) that plays the rig's clips with the face reactions.
+- **Face animation:** `FaceAnimator` (core) drives any renderer with `setFaceState`/`setExpression`: `talk(text)` flaps the lips through visemes made from the text, it blinks on its own, and `react('angry', ms)` shows an expression for a moment (hit, attack...). The 3D renderer only re-warps the face over a cached body texture, so this is cheap. The maker's 3D view has a test panel that plays every clip by group, with its weapon or seat and some face reactions.
 - **Spring physics:** hair is built from locks, each a chain of spring joints (`springJoint`, `SpringBones`), and hoop earrings, the pendant and the scarf tail hang from spring joints, so they sway and settle. Head and shoulder spheres (`pack.springColliders`) keep them out of the body. In the maker, orbiting the camera swings them as if the character turned (`springs: 'camera'`, the default). Games that put `renderer.object` in their own scene call `renderer.updateSprings(dt)` each frame. A glTF part can bring its own hair armature: `springs: { match: '^Hair' }` turns the matching bones into spring chains.
 - **Soft bones:** the female body adds four spring bones after the 17 rig bones, `left/rightBust` under `chest` and `left/rightGlute` under `hips`. They lag slightly behind jumps and turns and settle in under a second. `maxAngle` (a spring option any joint can use) caps them at a few degrees. Tune or stiffen them in `CHEST_REST` and `GLUTE_REST`; clips never animate them, and `springs: false` turns them off with the rest.
 
 - **Rig:** the body is a skinned mesh with a 17-bone skeleton (VRM names: `hips`, `spine`, `chest`, `neck`, `head`, `left/rightUpperArm`, `LowerArm`, `Hand`, `UpperLeg`, `LowerLeg`, `Foot`; `src/content/humanoid/rig.ts`). Skin weights come from vertex positions, so the flat-shaded mesh never cracks. Anchors (hats, glasses, earrings, hair, neckwear) and spring colliders follow the head and neck bones. Poses are written as limb directions and turned into clips: `idle` loops (relaxed arms, breathing), `renderer.play('jump' | 'attack' | 'hit' | 'cheer' | 'talk')` plays one and blends back. Games that render `object` themselves call `renderer.update(dt)` each frame.
+
+### Animations
+
+The rig ships about 100 clips: moving, pistol, rifle, bow, sword and shield, fighting, sitting and riding, work, and social gestures. `pack.animationInfo` (`src/content/humanoid/animations.ts`) lists them all with a label, a group, whether they loop, what follows, and the props they are made for.
+
+```ts
+renderer.setProps(['rifle']);        // a weapon in the hand, a seat, a mount; [] clears
+renderer.play('rifleReload');        // plays once, then carries on with rifleAim
+renderer.play('rifleRun');           // loops until something else plays
+renderer.stop();                     // back to idle
+renderer.update(dt);                 // each frame, when you render `object` yourself
+```
+
+- **Props:** `pistol`, `rifle`, `bow`, `sword`, `shield`, `axe`, `torch`, `lantern`, `chair`, `carSeat`, `horse`, `motorbike` (`pack.props`). `play` never changes props. To use your own weapon model, parent it to the `rightHand` bone with the position and rotation in `src/content/humanoid/grips.ts`.
+- **In place:** clips don't move the character; move `object` yourself. Riding clips put the hips at 1.2 m (horse) and 0.9 m (motorbike) above the ground (`SEAT`), swimming clips about a meter up.
+- **Your own mixes:** `layerClips(name, legs, upperBody)` takes the legs from one clip and the rest from another, e.g. crouch walking with a rifle.
+- **Body types:** clips are made on the average body. For two-handed weapons, reins and steering, the renderer moves the hands back to where the clip put them on wider or narrower shoulders.
+
+Where they come from: 70 clips are retargeted from Quaternius' [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) and [Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html) (Standard, CC0 1.0). Rifle, bow, riding, gestures and all props are made in code (`actions.ts`, `props.ts`). To change the retargeted set, download both packs, edit the list in `scripts/ual-to-clips.mjs` and run:
+
+```
+node scripts/ual-to-clips.mjs UAL1_Standard.glb UAL2_Standard.glb
+```
 
 The 3D path reuses everything except the asset pack:
 
