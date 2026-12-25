@@ -48,9 +48,14 @@ export interface BuildContext {
 /** Placeholder or code-built geometry. */
 export interface ProceduralBinding {
   kind: 'procedural';
+  /**
+   * Skinned meshes with `userData.wornBones` (bone names in the order of
+   * their skin indices) are bound to the body's skeleton, so armor and
+   * clothes modeled around the bind pose move with it.
+   */
   build(ctx: BuildContext): Object3D;
-  /** Rebuild this part when the part in this slot changes (e.g. outfits follow `body`). */
-  variantsBy?: SlotId;
+  /** Rebuild this part when the part in this slot (or one of these) changes, e.g. armor follows `body`. */
+  variantsBy?: SlotId | readonly SlotId[];
   /**
    * Attach point (a key of the pack's `anchors`) to build this part under.
    * The part is then built around the anchor's origin, so a hat only knows

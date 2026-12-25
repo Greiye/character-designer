@@ -3,8 +3,8 @@
  * flat-shaded body keyed by the same part ids as the 2D pack.
  *
  * - The body is the Humanoid mesh; body types widen or slim its torso.
- * - Outfits are painted into the character texture by body region (shirt,
- *   sleeves, pants, shoes), not built as meshes.
+ * - Clothes are painted into the character texture (`../humanoid/clothes`);
+ *   armor is low-poly meshes on the body's bones (`../humanoid/armor`).
  * - Eyes, brows and mouth are face decals: drawn per expression into a face
  *   square, which is warped onto the head's UVs.
  * - Hair and accessories are built in a roomy "design head" space below and
@@ -22,10 +22,12 @@ import type { BuildContext, ProceduralBinding, ThreeBinding, ThreePack } from '.
 import { drawnTexture, strandTexture, type DrawingName, type Strands } from './drawn';
 import { drawFace } from './face';
 import { HUMANOID_ANIMATIONS, HUMANOID_CLIP_SHOULDERS, humanoidAnimations } from '../humanoid/animations';
+import { HUMANOID_ARMOR, buildArmor } from '../humanoid/armor';
 import { HUMANOID_PROPS } from '../humanoid/props';
 import { buildHumanoidSkeleton, skinHumanoid } from '../humanoid/rig';
 import { FEMALE_SOFT_BONES, refineFemale, reshapeFemaleCm } from '../humanoid/female';
 import {
+  HUMANOID_CLOTHES,
   HUMANOID_FACE_LAYOUT,
   HUMANOID_TEXTURE_CHANNELS,
   cachedHumanoidTexture,
@@ -304,6 +306,7 @@ function crown(ctx: BuildContext, front: number, back: number, tips = false): TH
   const m = mesh(strips(list), hairMaterial(ctx, tips ? 'lock' : 'crown'));
   m.position.y = HEAD_Y + 0.01;
   m.scale.copy(HEAD_SCALE);
+  if (underHat(ctx)) m.scale.multiplyScalar(0.96); // pressed flat
   m.rotation.x = -0.2;
   return m;
 }
@@ -385,7 +388,7 @@ function headLock(ctx: BuildContext, angle: number, dy: number, tilt: number, o:
 }
 
 /** Hats that cover the top of the head. Hair is rebuilt when the hat changes, tucked in under these. */
-const COVERING_HATS = ['hat.cap', 'hat.beanie', 'hat.wizard'];
+const COVERING_HATS = ['hat.cap', 'hat.beanie', 'hat.wizard', 'hat.helmet'];
 const underHat = (ctx: BuildContext) => COVERING_HATS.includes(ctx.character.parts.hat ?? '');
 
 /** Bangs: a few wide ribbons fanned over the forehead, one joint each. Entries are [x, sideways turn, length]. */
@@ -528,6 +531,65 @@ const HATS: Record<string, ThreeBinding> = {
   }, undefined, 'crown'),
 };
 
+const HELMET_SIDES = 10;
+/** Size against the head, just over the tucked-in hair. */
+const HELMET_R = HEAD_R * 1.36;
+
+/** Rings from the top of the helmet to its edge, which is high over the brow and low over the ears and neck. */
+function helmetShell(): { shell: THREE.BufferGeometry; edge: THREE.BufferGeometry } {
+  const point = (k: number, i: number, r: number) => {
+    const a = (i / HELMET_SIDES) * Math.PI * 2;
+    const front = (1 + Math.cos(a)) / 2;
+    const phi = k * Math.PI * (0.63 - 0.22 * front * front);
+    return new THREE.Vector3(Math.sin(a) * Math.sin(phi), Math.cos(phi), Math.cos(a) * Math.sin(phi)).multiplyScalar(HELMET_R * r);
+  };
+  const ring = (k: number, r = 1): Row => Array.from({ length: HELMET_SIDES + 1 }, (_, i) => point(k, i, r));
+  return {
+    shell: strips([{ rows: [ring(0.02), ring(0.4), ring(0.75), ring(1)] }]),
+    edge: strips([{ rows: [ring(1), ring(1.04, 0.9)] }]),
+  };
+}
+
+/** Solid and lit like the rest of the armor, so the realistic look wears it too. */
+export const HELMETS: Record<string, ThreeBinding> = {
+  'hat.helmet': procedural((ctx) => {
+    const plate = ctx.material('armor', { shade: 0.82 });
+    const light = ctx.material('armor');
+    const dark = ctx.material('armor', { shade: 0.35 });
+    const { shell, edge } = helmetShell();
+    const dome = group(mesh(shell, plate), mesh(edge, dark));
+    dome.position.set(0, HEAD_Y + 0.03, 0.01);
+    dome.scale.copy(HEAD_SCALE).multiply(new THREE.Vector3(1.03, 1, 1.06));
+    const box = (w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number, tilt = 0) => {
+      const b = mesh(new THREE.BoxGeometry(w, h, d), material);
+      b.position.set(x, HEAD_Y + y, z);
+      b.rotation.x = tilt;
+      return b;
+    };
+    // Mount over the brow, rails along the sides, headset on both ears and a microphone on one.
+    const g = group(
+      dome,
+      box(0.17, 0.13, 0.05, dark, 0, 0.3, HELMET_R * 0.87, -0.5),
+      box(0.09, 0.09, 0.05, light, 0, 0.3, HELMET_R * 0.93, -0.5),
+      pair((side) => {
+        const rail = box(0.04, 0.06, 0.26, dark, side * HELMET_R * 0.97, 0.09, 0, 0.12);
+        const cup = mesh(new THREE.CylinderGeometry(0.095, 0.125, 0.1, 6), light);
+        cup.rotation.z = -side * (Math.PI / 2);
+        cup.position.set(side * (HELMET_R + 0.01), HEAD_Y - 0.1, 0);
+        return group(rail, cup);
+      }),
+    );
+    const from = new THREE.Vector3(HELMET_R, HEAD_Y - 0.16, 0.06);
+    const to = new THREE.Vector3(0.17, HEAD_Y - 0.26, HEAD_R * 1.12);
+    const boom = mesh(new THREE.BoxGeometry(0.022, 0.022, from.distanceTo(to)), dark);
+    boom.position.copy(from).add(to).multiplyScalar(0.5);
+    boom.lookAt(to);
+    g.add(boom, box(0.07, 0.05, 0.05, dark, 0.15, -0.26, HEAD_R * 1.12));
+    for (const child of g.children) at(ANCHORS.crown, child);
+    return g;
+  }, undefined, 'crown'),
+};
+
 /** Glasses: one strip bent around the face, arms included. */
 function eyewear(ctx: BuildContext, drawing: DrawingName): THREE.Mesh {
   const front = onFace(0, 0.017, 0.06).position.z;
@@ -611,9 +673,8 @@ const FACE_PARTS = [
   'mouth.smile', 'mouth.neutral', 'mouth.open', 'mouth.smirk',
 ];
 const BEARD_PARTS = ['beard.stubble', 'beard.short', 'beard.full'];
-const OUTFIT_PARTS = ['outfit.tee', 'outfit.jacket', 'outfit.robe', 'outfit.armor'];
 
-const ANCHORED: Record<string, ThreeBinding>[] = [HATS, GLASSES, EARRINGS, NECKWEAR];
+const ANCHORED: Record<string, ThreeBinding>[] = [HATS, HELMETS, GLASSES, EARRINGS, NECKWEAR];
 
 /** Design-space measures, for fitting the accessories onto another head. */
 export const DESIGN_HEAD = {
@@ -628,7 +689,18 @@ function buildParts(layout: UvLayout): Record<string, ThreeBinding> {
   for (const id of [...Object.keys(BODY_SHAPE), FEMALE]) parts[id] = buildBody(id, layout);
   for (const id of FACE_PARTS) parts[id] = { kind: 'face' };
   for (const id of BEARD_PARTS) parts[id] = { kind: 'face' };
-  for (const id of OUTFIT_PARTS) parts[id] = { kind: 'texture' };
+  for (const id of Object.keys(HUMANOID_CLOTHES)) parts[id] = { kind: 'texture' };
+  for (const id of HUMANOID_ARMOR) {
+    parts[id] = {
+      kind: 'procedural',
+      // Packs sit further out over a chest plate.
+      variantsBy: id.startsWith('back.') ? ['body', 'chest'] : 'body',
+      build: (ctx) => {
+        const body = ctx.character.parts.body ?? 'body.average';
+        return buildArmor(id, { positions: bodySource(layout, body).positions, reshape: reshapeCm(body) }, ctx);
+      },
+    };
+  }
   // Hair is built around the head and hangs under the head anchor, so it follows the head bone.
   for (const [id, binding] of Object.entries(HAIR)) parts[id] = { ...fitted(binding, FIT_HEAD, undefined, 'head'), variantsBy: 'hat' };
   for (const set of ANCHORED) {
@@ -647,7 +719,7 @@ function shapeHead(root: THREE.Object3D, shape: CharacterData['shape']): void {
   const key = `${width}|${jaw}`;
   root.traverse((node) => {
     const mesh = node as THREE.SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
+    if (!mesh.isSkinnedMesh || mesh.userData.wornBones) return;
     const { geometry } = mesh;
     const store = geometry.userData as { headKey?: string; restX?: Float32Array };
     if ((store.headKey ?? '0|0') === key) return;
@@ -665,6 +737,16 @@ function shapeHead(root: THREE.Object3D, shape: CharacterData['shape']): void {
       p.setX(i, rest[i]! * (1 + w * (width + jaw * low)));
     }
     p.needsUpdate = true;
+  });
+}
+
+/** Holds the soft bones still under a chest plate. */
+function holdUnderArmor(root: THREE.Object3D, plated: boolean): void {
+  root.traverse((node) => {
+    const spring = node.userData.spring as SpringParams | undefined;
+    if (!spring || !/Bust$/.test(node.name)) return;
+    node.userData.freeAngle ??= spring.maxAngle;
+    spring.maxAngle = plated ? 0 : (node.userData.freeAngle as number);
   });
 }
 
@@ -711,7 +793,10 @@ export function humanoidPack(layout: UvLayout = 'nonOverlapping'): ThreePack {
       tintChannels: HUMANOID_TEXTURE_CHANNELS,
     },
     parts: buildParts(layout),
-    update: (root, character) => shapeHead(root, character.shape),
+    update: (root, character) => {
+      shapeHead(root, character.shape);
+      holdUnderArmor(root, !!character.parts.chest);
+    },
   };
 }
 

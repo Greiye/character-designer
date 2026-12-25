@@ -44,4 +44,20 @@ describe('registry', () => {
     );
     expect(() => new PartRegistry(bad)).toThrow(RegistryError);
   });
+
+  it('checks sets and replacements for retired parts', () => {
+    const bad = structuredClone(tinyDef);
+    bad.sets = [{ id: 'x', label: 'X', category: 'nowhere', parts: { hair: null, hat: 'body.a', wings: null }, tints: { gold: '#fff', skin: 'pink' } }];
+    bad.retired = { 'hat.cap': {}, 'hat.old': { hat: 'hat.gone' } };
+    expect(validateRegistry(bad)).toEqual([
+      'set "x" uses unknown category "nowhere"',
+      'set "x" empties required slot "hair"',
+      'set "x" has no part "body.a" for slot "hat"',
+      'set "x" uses unknown slot "wings"',
+      'set "x" uses unknown tint channel "gold"',
+      'set "x" has bad color "pink"',
+      'retired part "hat.cap" is still a part',
+      'retired part "hat.old" has no part "hat.gone" for slot "hat"',
+    ]);
+  });
 });

@@ -6,12 +6,16 @@ import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/ty
  * any numbers; these are the ones the placeholder art and the README use.
  */
 export const Z = {
+  BACK_ITEM: 5,
   HAIR_BACK: 10,
   BODY: 20,
   BEARD: 25,
   OUTFIT: 30,
   OUTFIT_TRIM: 31,
   OUTFIT_DETAIL: 32,
+  CHEST_ARMOR: 34,
+  ARMOR_TRIM: 35,
+  SHOULDER_ARMOR: 36,
   NECK_ACCESSORY: 40,
   MOUTH: 44,
   EYE_WHITES: 45,
@@ -46,6 +50,11 @@ export interface Part2DAsset {
    */
   variantsBy?: SlotId;
   variants?: Record<PartId, LayerDef[]>;
+  /**
+   * Picture of the part alone, for its option thumbnail. Use it when the part
+   * is out of frame on the character (e.g. shoes on a bust), with empty `layers`.
+   */
+  icon?: LayerDef[];
 }
 
 export interface Rect {
@@ -73,4 +82,6 @@ export interface Layered2DPack extends AssetPack<Part2DAsset> {
   adjust?(slot: SlotId, character: CharacterData): LayerMove[] | null;
   /** Crop used for each slot's option thumbnails (defaults to the whole canvas). */
   focus?: Record<SlotId, Rect>;
+  /** Slots left empty in a slot's thumbnails because they would cover it (e.g. armor over a shirt). */
+  thumbnailWithout?: Record<SlotId, SlotId[]>;
 }

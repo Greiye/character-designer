@@ -45,7 +45,7 @@ describe('drawn hair and accessories', () => {
     expect(materials.length).toBeLessThanOrEqual(4);
   });
 
-  const accessories = ['hat', 'glasses', 'earrings', 'neck'].flatMap((slot) => registry.partsFor(slot).map((p) => p.id));
+  const accessories = ['hat', 'glasses', 'earrings', 'neck'].flatMap((slot) => registry.partsFor(slot).map((p) => p.id)).filter((id) => id !== 'hat.helmet'); // armor: tests/armor.test.ts
   it.each(accessories)('%s stays within the accessory budget', (id) => {
     const { triangles, joints, materials } = build(id);
     expect(triangles).toBeLessThanOrEqual(80);

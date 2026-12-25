@@ -1,5 +1,28 @@
 import type { RegistryDef } from '../../core/types';
 
+const clothes = (top: string, bottom = 'bottom.pants') => ({ top, bottom, shoes: 'shoes.basic', gloves: null });
+const UNIFORM = { top: 'top.field', bottom: 'bottom.cargo', shoes: 'shoes.boots', gloves: 'gloves.fingerless' };
+const SOLDIER = {
+  ...UNIFORM,
+  hat: 'hat.helmet',
+  chest: 'chest.soldier',
+  shoulders: 'shoulders.soldier',
+  arms: 'arms.soldier',
+  belt: 'belt.soldier',
+  legs: 'legs.soldier',
+  back: 'back.pack',
+};
+const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
+const soldierTints = (plates: string, cloth: string, straps: string) => ({
+  armor: plates,
+  outfitPrimary: cloth,
+  outfitSecondary: straps,
+  pants: cloth,
+  gloves: straps,
+  shoes: straps,
+  straps,
+});
+
 /**
  * Placeholder registry: the slot list, the option list and the color
  * channels. Swap the art later without touching this file, as long as the
@@ -7,11 +30,12 @@ import type { RegistryDef } from '../../core/types';
  */
 export const placeholderRegistry: RegistryDef = {
   id: 'placeholder',
-  version: 4,
+  version: 5,
   categories: [
     { id: 'hair', label: 'Hair' },
     { id: 'face', label: 'Face' },
-    { id: 'outfit', label: 'Outfit' },
+    { id: 'outfit', label: 'Clothes' },
+    { id: 'armor', label: 'Armor' },
     { id: 'body', label: 'Body Type' },
     { id: 'extras', label: 'Accessories' },
   ],
@@ -21,16 +45,21 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'brows', label: 'Brows', category: 'face', defaultPart: 'brows.soft', tintChannels: ['hair'] },
     { id: 'mouth', label: 'Mouth', category: 'face', defaultPart: 'mouth.smile' },
     { id: 'beard', label: 'Facial hair', category: 'hair', optional: true, tintChannels: ['hair'] },
-    {
-      id: 'outfit',
-      label: 'Outfit',
-      category: 'outfit',
-      defaultPart: 'outfit.jacket',
-      tintChannels: ['outfitPrimary', 'outfitSecondary', 'pants', 'shoes'],
-    },
+    // Clothes: painted onto the body in 3D, in this order.
+    { id: 'bottom', label: 'Bottom', category: 'outfit', defaultPart: 'bottom.pants', tintChannels: ['pants'] },
+    { id: 'top', label: 'Top', category: 'outfit', defaultPart: 'top.jacket', tintChannels: ['outfitPrimary', 'outfitSecondary'] },
+    { id: 'shoes', label: 'Shoes', category: 'outfit', defaultPart: 'shoes.basic', tintChannels: ['shoes'] },
+    { id: 'gloves', label: 'Gloves', category: 'outfit', optional: true, emptyChance: 0.7, tintChannels: ['gloves'] },
+    // Armor: meshes worn over the clothes. Helmets are hats, so it is one or the other.
+    { id: 'chest', label: 'Chest', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['armor', 'straps'] },
+    { id: 'shoulders', label: 'Shoulders', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['armor'] },
+    { id: 'arms', label: 'Arms', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['armor', 'straps'] },
+    { id: 'belt', label: 'Belt', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['straps', 'armor'] },
+    { id: 'legs', label: 'Legs', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['armor', 'straps'] },
+    { id: 'back', label: 'Back', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['straps'] },
     { id: 'body', label: 'Body type', category: 'body', defaultPart: 'body.average', tintChannels: ['skin'] },
     // One accessory per area. Each slot hangs off an attach point in the 3D pack.
-    { id: 'hat', label: 'Hat', category: 'extras', optional: true, tintChannels: ['accent'] },
+    { id: 'hat', label: 'Hat or helmet', category: 'extras', optional: true, tintChannels: ['accent', 'armor'] },
     { id: 'glasses', label: 'Glasses', category: 'extras', optional: true, tintChannels: ['accent'] },
     { id: 'earrings', label: 'Earrings', category: 'extras', optional: true, tintChannels: ['accent'] },
     { id: 'neck', label: 'Necklace', category: 'extras', optional: true, tintChannels: ['accent'] },
@@ -63,10 +92,28 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'mouth.open', slot: 'mouth', label: 'Open' },
     { id: 'mouth.smirk', slot: 'mouth', label: 'Smirk' },
 
-    { id: 'outfit.tee', slot: 'outfit', label: 'Tee' },
-    { id: 'outfit.jacket', slot: 'outfit', label: 'Jacket' },
-    { id: 'outfit.robe', slot: 'outfit', label: 'Robe' },
-    { id: 'outfit.armor', slot: 'outfit', label: 'Armor' },
+    { id: 'bottom.pants', slot: 'bottom', label: 'Pants' },
+    { id: 'bottom.cargo', slot: 'bottom', label: 'Cargo pants' },
+    { id: 'bottom.robe', slot: 'bottom', label: 'Robe skirt' },
+
+    { id: 'top.tee', slot: 'top', label: 'Tee' },
+    { id: 'top.jacket', slot: 'top', label: 'Jacket' },
+    { id: 'top.robe', slot: 'top', label: 'Robe' },
+    { id: 'top.padded', slot: 'top', label: 'Padded' },
+    { id: 'top.field', slot: 'top', label: 'Field jacket' },
+
+    { id: 'shoes.basic', slot: 'shoes', label: 'Shoes' },
+    { id: 'shoes.boots', slot: 'shoes', label: 'Combat boots' },
+
+    { id: 'gloves.fingerless', slot: 'gloves', label: 'Fingerless' },
+    { id: 'gloves.full', slot: 'gloves', label: 'Full' },
+
+    { id: 'chest.soldier', slot: 'chest', label: 'Soldier plate' },
+    { id: 'shoulders.soldier', slot: 'shoulders', label: 'Soldier caps' },
+    { id: 'arms.soldier', slot: 'arms', label: 'Soldier guards' },
+    { id: 'belt.soldier', slot: 'belt', label: 'Pouch belt' },
+    { id: 'legs.soldier', slot: 'legs', label: 'Soldier knees' },
+    { id: 'back.pack', slot: 'back', label: 'Backpack' },
 
     { id: 'body.slim', slot: 'body', label: 'Slim' },
     { id: 'body.average', slot: 'body', label: 'Average' },
@@ -78,6 +125,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'hat.cap', slot: 'hat', label: 'Cap' },
     { id: 'hat.beanie', slot: 'hat', label: 'Beanie' },
     { id: 'hat.wizard', slot: 'hat', label: 'Pointed hat' },
+    { id: 'hat.helmet', slot: 'hat', label: 'Soldier helmet' },
 
     { id: 'acc.glasses', slot: 'glasses', label: 'Round' },
     { id: 'glasses.shades', slot: 'glasses', label: 'Shades' },
@@ -136,10 +184,45 @@ export const placeholderRegistry: RegistryDef = {
       palette: ['#2b2220', '#1a1a1a', '#6b4423', '#8b1e2d', '#e6e1d3', '#2f3542'],
     },
     {
+      id: 'gloves',
+      label: 'Gloves',
+      default: '#2b2b2e',
+      palette: ['#2b2b2e', '#1a1a1a', '#4a4a45', '#6b4423', '#8b1e2d', '#e6e1d3'],
+    },
+    {
+      id: 'armor',
+      label: 'Plates',
+      default: '#8a9097',
+      palette: ['#8a9097', '#4a4f57', '#b79f78', '#e8eaec', '#5f6b4e', '#8b1e2d', '#1f4e79', '#c9a227'],
+    },
+    {
+      id: 'straps',
+      label: 'Straps and packs',
+      default: '#3c3d3a',
+      palette: ['#3c3d3a', '#1e272e', '#6e5a3e', '#8d8f92', '#4a5340', '#4b3a2a'],
+    },
+    {
       id: 'accent',
       label: 'Accent',
       default: '#c0392b',
       palette: ['#c0392b', '#e67e22', '#f1c40f', '#27ae60', '#2980b9', '#8e44ad', '#ecf0f1', '#2c3e50'],
     },
   ],
+  sets: [
+    { id: 'casual', label: 'Casual', category: 'outfit', parts: clothes('top.tee') },
+    { id: 'jacket', label: 'Jacket', category: 'outfit', parts: clothes('top.jacket') },
+    { id: 'robe', label: 'Robe', category: 'outfit', parts: clothes('top.robe', 'bottom.robe') },
+    { id: 'uniform', label: 'Uniform', category: 'outfit', parts: UNIFORM },
+    { id: 'soldier', label: 'Soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#8a9097', '#686b63', '#3f403d') },
+    { id: 'soldier-desert', label: 'Desert soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#cdb88f', '#8f7f5c', '#4f4130') },
+    { id: 'soldier-arctic', label: 'Arctic soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#e8eaec', '#aeb6be', '#5d646c') },
+    { id: 'no-armor', label: 'No armor', category: 'armor', parts: NO_ARMOR },
+  ],
+  // Up to version 4 one `outfit` slot dressed the whole body.
+  retired: {
+    'outfit.tee': clothes('top.tee'),
+    'outfit.jacket': clothes('top.jacket'),
+    'outfit.robe': clothes('top.robe', 'bottom.robe'),
+    'outfit.armor': clothes('top.padded'),
+  },
 };

@@ -9,72 +9,17 @@
 import type { CharacterData } from '../../core';
 import type { LayerMove } from '../../renderers/layered2d/types';
 import { Z, type LayerDef, type Layered2DPack, type Part2DAsset } from '../../renderers/layered2d/types';
+import { ARMOR_2D, ICONS_2D, ICON_AREA } from './armor2d';
+import { BASE, BODY_SHAPES, CANVAS, CX, DEEP, FLARE, INK, LIGHT, LINE, SHADE, layer, mirrored, torsoPath, type BodyShape } from './kit2d';
 
-export const CANVAS = { width: 512, height: 768 } as const;
-const CX = CANVAS.width / 2;
-
-// Grayscale ramp for tintable art.
-const BASE = '#ffffff';
-const LIGHT = '#e4e4e4';
-const SHADE = '#c4c4c4';
-const DEEP = '#999999';
-const LINE = '#4d4d4d';
-// Untinted line color.
-const INK = '#2a2024';
-
-function svg(body: string): string {
-  const markup =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${CANVAS.width}" height="${CANVAS.height}" ` +
-    `viewBox="0 0 ${CANVAS.width} ${CANVAS.height}">${body}</svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
-}
-
-/** Draws `body` on the left and mirrored on the right. */
-function mirrored(body: string): string {
-  return `<g>${body}</g><g transform="translate(${CANVAS.width} 0) scale(-1 1)">${body}</g>`;
-}
-
-const layer = (body: string, z: number, tint: string | null = null): LayerDef => ({ src: svg(body), z, tint });
+export { BODY_SHAPES, CANVAS } from './kit2d';
 
 // ---------------------------------------------------------------- body
-
-interface BodyShape {
-  /** Half the shoulder width. */
-  sw: number;
-  /** Half the neck width. */
-  nw: number;
-  /** How far the sides stand out past the shoulders at chest, waist and bottom edge (default FLARE). */
-  sides?: readonly [number, number, number];
-}
-
-const FLARE = [14, 20, 24] as const;
-
-export const BODY_SHAPES: Record<string, BodyShape> = {
-  'body.slim': { sw: 118, nw: 24 },
-  'body.average': { sw: 146, nw: 28 },
-  'body.broad': { sw: 180, nw: 34 },
-  'body.female': { sw: 126, nw: 24, sides: [4, -10, -6] },
-};
 
 const HEAD =
   'M 164 250 C 164 160 210 132 256 132 C 302 132 348 160 348 250 ' +
   'C 348 300 330 335 300 355 C 285 366 270 372 256 374 C 242 372 227 366 212 355 ' +
   'C 182 335 164 300 164 250 Z';
-
-/** Shoulders and chest, from the neck base down to the bottom edge. `grow` widens it for clothes. */
-function torsoPath({ sw, nw, sides = FLARE }: BodyShape, grow = 0, neckY = 400, dipY = neckY): string {
-  const l = CX - nw - grow;
-  const r = CX + nw + grow;
-  const sl = CX - sw - grow;
-  const sr = CX + sw + grow;
-  const [chest, waist, hem] = sides;
-  return (
-    `M ${l} ${neckY} C ${l - 30} ${neckY + 12} ${sl + 18} ${neckY + 18} ${sl - 2} 448 ` +
-    `C ${sl - chest} 500 ${sl - waist} 640 ${sl - hem} 768 L ${sr + hem} 768 ` +
-    `C ${sr + waist} 640 ${sr + chest} 500 ${sr + 2} 448 C ${sr - 18} ${neckY + 18} ${r + 30} ${neckY + 12} ${r} ${neckY} ` +
-    `Q ${CX} ${dipY} ${l} ${neckY} Z`
-  );
-}
 
 function bodyLayer(shape: BodyShape): LayerDef {
   const { nw } = shape;
@@ -355,12 +300,12 @@ const HAIR: Record<string, Part2DAsset> = {
   },
 };
 
-// ---------------------------------------------------------------- outfits
+// ---------------------------------------------------------------- tops
 
 type OutfitDraw = (shape: BodyShape) => LayerDef[];
 
-const OUTFITS: Record<string, OutfitDraw> = {
-  'outfit.tee': (shape) => [
+const TOPS: Record<string, OutfitDraw> = {
+  'top.tee': (shape) => [
     layer(
       `<path d="${torsoPath(shape, 6, 404, 432)}" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
         mirrored(`<path d="M ${CX - shape.sw + 10} 520 Q ${CX - shape.sw + 40} 600 ${CX - shape.sw + 30} 700" fill="none" stroke="${SHADE}" stroke-width="4" stroke-linecap="round"/>`),
@@ -374,7 +319,7 @@ const OUTFITS: Record<string, OutfitDraw> = {
       'outfitSecondary',
     ),
   ],
-  'outfit.jacket': (shape) => {
+  'top.jacket': (shape) => {
     const l = CX - shape.nw - 6;
     const r = CX + shape.nw + 6;
     const [chest, waist, hem] = shape.sides ?? FLARE;
@@ -402,7 +347,7 @@ const OUTFITS: Record<string, OutfitDraw> = {
       ),
     ];
   },
-  'outfit.robe': (shape) => {
+  'top.robe': (shape) => {
     const l = CX - shape.nw - 8;
     const r = CX + shape.nw + 8;
     const [, waist, hem] = shape.sides ?? FLARE;
@@ -425,7 +370,7 @@ const OUTFITS: Record<string, OutfitDraw> = {
       ),
     ];
   },
-  'outfit.armor': (shape) => [
+  'top.padded': (shape) => [
     layer(
       `<path d="${torsoPath(shape, 4, 402, 420)}" fill="${LIGHT}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
         `<path d="M ${CX - shape.sw + 24} 470 Q ${CX} 440 ${CX + shape.sw - 24} 470 L ${CX + shape.sw - 10} 640 Q ${CX} 670 ${CX - shape.sw + 10} 640 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
@@ -444,6 +389,25 @@ const OUTFITS: Record<string, OutfitDraw> = {
     ),
     layer(`<rect x="${CX - 16}" y="694" width="32" height="26" rx="4" fill="#c9b27a" stroke="${INK}" stroke-width="3"/>`, Z.OUTFIT_DETAIL),
   ],
+  'top.field': (shape) => {
+    const edge = CX - shape.sw;
+    const line = (d: string) => `<path d="${d}" fill="none" stroke="${SHADE}" stroke-width="4" stroke-linecap="round"/>`;
+    return [
+      layer(
+        `<path d="${torsoPath(shape, 6, 402, 424)}" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+          mirrored(
+            `<path d="M ${CX - shape.nw - 8} 398 L ${CX - 4} 440 L ${CX - 26} 462 L ${CX - shape.nw - 26} 414 Z" fill="${LIGHT}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+              `<path d="M ${CX - 88} 500 h 56 v 54 l -8 8 h -40 l -8 -8 Z" fill="${LIGHT}" stroke="${LINE}" stroke-width="3" stroke-linejoin="round"/>` +
+              `<path d="M ${CX - 90} 498 h 60 v 18 h -60 Z" fill="${BASE}" stroke="${LINE}" stroke-width="3" stroke-linejoin="round"/>` +
+              line(`M ${edge + 14} 520 Q ${edge + 34} 600 ${edge + 26} 740`) +
+              line(`M ${edge + 34} 424 Q ${edge + 26} 460 ${edge + 6} 480`),
+          ) +
+          `<path d="M ${CX} 440 L ${CX} 768" stroke="${LINE}" stroke-width="4"/>`,
+        Z.OUTFIT,
+        'outfitPrimary',
+      ),
+    ];
+  },
 };
 
 function outfitPart(draw: OutfitDraw): Part2DAsset {
@@ -507,6 +471,21 @@ const ACCESSORIES: Record<string, Part2DAsset> = {
           `<circle cx="256" cy="104" r="20" fill="${LIGHT}" stroke="${LINE}" stroke-width="4"/>`,
         Z.HEAD_ACCESSORY,
         'accent',
+      ),
+    ],
+  },
+  'hat.helmet': {
+    layers: [
+      layer(
+        `<path d="M 142 240 C 132 60 380 60 370 240 L 371 292 L 340 296 L 334 232 Q 256 194 178 232 L 172 296 L 142 292 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+          `<path d="M 178 232 Q 256 194 334 232 L 335 218 Q 256 180 177 218 Z" fill="${SHADE}"/>` +
+          `<path d="M 206 140 Q 196 176 198 206 M 306 140 Q 316 176 314 206" fill="none" stroke="${SHADE}" stroke-width="4" stroke-linecap="round"/>` +
+          `<path d="M 238 142 h 36 l 4 30 h -44 Z" fill="${DEEP}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+          mirrored(`<rect x="134" y="256" width="36" height="58" rx="12" fill="${LIGHT}" stroke="${LINE}" stroke-width="4"/><path d="M 146 272 v 26" stroke="${SHADE}" stroke-width="5" stroke-linecap="round"/>`) +
+          `<path d="M 352 306 Q 340 352 296 350" fill="none" stroke="${LINE}" stroke-width="6" stroke-linecap="round"/>` +
+          `<rect x="282" y="342" width="22" height="14" rx="6" fill="${DEEP}" stroke="${LINE}" stroke-width="3"/>`,
+        Z.HEAD_ACCESSORY,
+        'armor',
       ),
     ],
   },
@@ -577,8 +556,9 @@ function buildParts(): Record<string, Part2DAsset> {
   for (const [id, eye] of Object.entries(EYES)) parts[id] = eyeParts(id.replace('.', '-'), eye);
   for (const [id, brow] of Object.entries(BROWS)) parts[id] = browPart(brow);
   for (const [id, body] of Object.entries(MOUTHS)) parts[id] = { layers: [layer(body, Z.MOUTH)] };
-  for (const [id, draw] of Object.entries(OUTFITS)) parts[id] = outfitPart(draw);
+  for (const [id, draw] of Object.entries({ ...TOPS, ...ARMOR_2D })) parts[id] = outfitPart(draw);
   Object.assign(parts, HAIR, BEARDS, ACCESSORIES);
+  for (const [id, icon] of Object.entries(ICONS_2D)) parts[id] = { layers: [], ...parts[id], icon };
   return parts;
 }
 
@@ -592,12 +572,23 @@ export const placeholderPack2D: Layered2DPack = {
     eyes: { x: 156, y: 216, w: 200, h: 100 },
     brows: { x: 156, y: 196, w: 200, h: 100 },
     mouth: { x: 196, y: 296, w: 120, h: 72 },
-    outfit: { x: 36, y: 360, w: 440, h: 408 },
+    top: { x: 36, y: 360, w: 440, h: 408 },
+    chest: { x: 36, y: 360, w: 440, h: 408 },
+    shoulders: { x: 26, y: 340, w: 460, h: 260 },
+    belt: { x: 66, y: 568, w: 380, h: 200 },
+    // Below the edge of the bust, so their options are pictured on their own.
+    ...Object.fromEntries(['bottom', 'shoes', 'gloves', 'arms', 'legs', 'back'].map((slot) => [slot, ICON_AREA])),
     body: { x: 0, y: 100, w: 512, h: 668 },
     hat: { x: 56, y: 0, w: 400, h: 320 },
     glasses: { x: 146, y: 206, w: 220, h: 120 },
     earrings: { x: 126, y: 226, w: 260, h: 130 },
     neck: { x: 146, y: 330, w: 220, h: 200 },
+  },
+  thumbnailWithout: {
+    top: ['neck', 'chest', 'shoulders', 'belt', 'back'],
+    chest: ['neck', 'shoulders', 'back'],
+    shoulders: ['neck', 'back'],
+    belt: ['chest'],
   },
   adjust,
   parts: buildParts(),

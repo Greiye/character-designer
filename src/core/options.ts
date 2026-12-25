@@ -91,7 +91,7 @@ export function mergeViewOptions(base: Readonly<ViewOptions>, changes: unknown):
   return next as unknown as ViewOptions;
 }
 
-/** Slots people may hide. Bodies, faces and outfits always show. */
+/** Slots people may hide. Bodies, faces and clothes that must be worn always show. */
 export function hideableSlots(registry: PartRegistry): SlotDef[] {
   return registry.slots.filter((s) => s.optional || s.hideable);
 }

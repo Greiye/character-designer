@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PartRegistry, checkCoverage, createCharacter, createRng, randomizeCharacter } from '../src/core';
 import { PLACEHOLDER_CANVAS, placeholderPack2D, placeholderRegistry } from '../src/content/placeholder';
 import { placeholderPackThree } from '../src/content/placeholder/three';
-import { planLayers } from '../src/renderers/layered2d';
+import { planIcon, planLayers } from '../src/renderers/layered2d';
 import type { BuildContext } from '../src/renderers/three';
 
 const registry = new PartRegistry(placeholderRegistry);
@@ -23,7 +23,7 @@ describe('placeholder content', () => {
 
   it('only uses tint channels the registry defines', () => {
     for (const asset of Object.values(placeholderPack2D.parts)) {
-      const layers = [...asset.layers, ...Object.values(asset.variants ?? {}).flat()];
+      const layers = [...asset.layers, ...(asset.icon ?? []), ...Object.values(asset.variants ?? {}).flat()];
       for (const layer of layers) {
         if (layer.tint) expect(registry.channel(layer.tint), layer.tint).toBeDefined();
       }
@@ -33,7 +33,7 @@ describe('placeholder content', () => {
   it('draws every 2D layer as well-formed SVG at the canvas size', () => {
     const parser = new DOMParser();
     for (const [id, asset] of Object.entries(placeholderPack2D.parts)) {
-      const layers = [...asset.layers, ...Object.values(asset.variants ?? {}).flat()];
+      const layers = [...asset.layers, ...(asset.icon ?? []), ...Object.values(asset.variants ?? {}).flat()];
       for (const layer of layers) {
         const doc = parser.parseFromString(decodeSvg(layer.src), 'image/svg+xml');
         expect(doc.getElementsByTagName('parsererror').length, id).toBe(0);
@@ -44,13 +44,24 @@ describe('placeholder content', () => {
     }
   });
 
-  it('gives each outfit one drawing per body type', () => {
+  it('gives everything worn on the torso one drawing per body type', () => {
     const bodies = registry.partsFor('body').map((p) => p.id);
-    for (const part of registry.partsFor('outfit')) {
+    for (const part of ['top', 'chest', 'shoulders', 'belt', 'back'].flatMap((slot) => registry.partsFor(slot))) {
       const asset = placeholderPack2D.parts[part.id]!;
       expect(asset.variantsBy).toBe('body');
       expect(Object.keys(asset.variants ?? {}).sort()).toEqual([...bodies].sort());
     }
+  });
+
+  it('pictures the parts that are out of frame on the bust', () => {
+    const character = createCharacter(registry);
+    for (const part of registry.parts) {
+      const asset = placeholderPack2D.parts[part.id]!;
+      if (asset.layers.length === 0) expect(asset.icon?.length, part.id).toBeGreaterThan(0);
+      expect(planIcon(registry, placeholderPack2D, character, part.id)?.length, part.id).toBe(asset.icon?.length);
+    }
+    const [boot, toe] = planIcon(registry, placeholderPack2D, character, 'shoes.boots')!;
+    expect([boot!.tint, toe!.tint]).toEqual([character.tints.shoes, character.tints.armor]);
   });
 
   it('plans hair behind and in front of the face', () => {
@@ -75,7 +86,7 @@ describe('placeholder content', () => {
       };
       for (const [id, binding] of Object.entries(placeholderPackThree.parts)) {
         const slot = registry.part(id)!.slot;
-        const expected = ['eyes', 'brows', 'mouth', 'beard'].includes(slot) ? 'face' : slot === 'outfit' ? 'texture' : 'procedural';
+        const expected = ['eyes', 'brows', 'mouth', 'beard'].includes(slot) ? 'face' : ['bottom', 'top', 'shoes', 'gloves'].includes(slot) ? 'texture' : 'procedural';
         expect(binding.kind, id).toBe(expected);
         if (binding.kind !== 'procedural') continue;
         if (binding.anchor) expect(placeholderPackThree.anchors?.[binding.anchor], id).toBeDefined();

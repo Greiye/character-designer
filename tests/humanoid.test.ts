@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { PartRegistry } from '../src/core';
 import { placeholderRegistry } from '../src/content/placeholder';
 import {
+  HUMANOID_CLOTHES,
+  HUMANOID_CLOTHES_SLOTS,
   HUMANOID_FACE_LAYOUT,
-  HUMANOID_OUTFITS,
   HUMANOID_TEXTURE_CHANNELS,
   HUMANOID_TRIANGLES,
   faceUnitToCm,
   humanoidData,
   humanoidTriangles,
 } from '../src/content/humanoid';
+import { above, below, clip, crossing, outside } from '../src/content/humanoid/planes';
 import { humanoidGeometry, placeholderPackThree } from '../src/content/placeholder/three';
 
 const registry = new PartRegistry(placeholderRegistry);
@@ -59,20 +61,34 @@ describe('Humanoid base mesh', () => {
     expect(wider).toBeGreaterThan(100);
   });
 
-  it('paints every outfit part with registry tint channels', () => {
-    for (const part of registry.partsFor('outfit')) {
-      const rules = HUMANOID_OUTFITS[part.id];
-      expect(rules, part.id).toBeDefined();
-      for (const t of humanoidTriangles()) {
-        for (const rule of rules!) {
-          const paint = rule(t);
-          if (!paint) continue;
-          expect(registry.channel(paint.channel), paint.channel).toBeDefined();
-          expect(HUMANOID_TEXTURE_CHANNELS).toContain(paint.channel);
-          break;
-        }
-      }
+  it('paints every piece of clothing, in registry tint channels', () => {
+    for (const part of ['bottom', 'top', 'shoes', 'gloves'].flatMap((slot) => registry.partsFor(slot))) {
+      const paints = HUMANOID_CLOTHES[part.id];
+      expect(paints?.some((p) => 'fill' in p), part.id).toBe(true);
+      expect(HUMANOID_CLOTHES_SLOTS).toContain(part.slot);
     }
+    for (const channel of HUMANOID_TEXTURE_CHANNELS) expect(registry.channel(channel), channel).toBeDefined();
+  });
+
+  it('cuts triangles along planes, the same on both sides of the body', () => {
+    const area = (polygon: number[][]) => {
+      let sum = 0;
+      polygon.forEach(([x, y], i) => {
+        const [u, v] = polygon[(i + 1) % polygon.length]!;
+        sum += x! * v! - u! * y!;
+      });
+      return Math.abs(sum) / 2;
+    };
+    // The 4th number stands for anything carried along, such as a texture coordinate.
+    const right = [[0, 0, 0, 0], [4, 0, 0, 4], [0, 4, 0, 0]];
+    const cut = clip(right, [outside(2)]);
+    expect(area(cut)).toBeCloseTo(2);
+    for (const p of cut) expect(p[3]).toBeCloseTo(p[0]!);
+    expect(area(clip(right.map(([x, ...rest]) => [-x!, ...rest]), [outside(2)]))).toBeCloseTo(2);
+    expect(area(clip(right, [below(1), above(0)]))).toBeCloseTo(3.5);
+    expect(clip(right, [above(5)])).toEqual([]);
+    expect(crossing(right, above(1))!.map((p) => p[0]).sort()).toEqual([0, 3]);
+    expect(crossing(right, above(5))).toBeNull();
   });
 
   it('fits attach points onto the Humanoid head and neck', () => {

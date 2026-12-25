@@ -1,0 +1,61 @@
+/** Shared drawing kit for the placeholder 2D art: canvas, grayscale ramp and the body outlines clothes follow. */
+import type { LayerDef } from '../../renderers/layered2d/types';
+
+export const CANVAS = { width: 512, height: 768 } as const;
+export const CX = CANVAS.width / 2;
+
+// Grayscale ramp for tintable art.
+export const BASE = '#ffffff';
+export const LIGHT = '#e4e4e4';
+export const SHADE = '#c4c4c4';
+export const DEEP = '#999999';
+export const LINE = '#4d4d4d';
+// Untinted line color.
+export const INK = '#2a2024';
+
+function svg(body: string): string {
+  const markup =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${CANVAS.width}" height="${CANVAS.height}" ` +
+    `viewBox="0 0 ${CANVAS.width} ${CANVAS.height}">${body}</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+}
+
+/** Draws `body` on the left and mirrored on the right. */
+export function mirrored(body: string): string {
+  return `<g>${body}</g><g transform="translate(${CANVAS.width} 0) scale(-1 1)">${body}</g>`;
+}
+
+export const layer = (body: string, z: number, tint: string | null = null): LayerDef => ({ src: svg(body), z, tint });
+
+export interface BodyShape {
+  /** Half the shoulder width. */
+  sw: number;
+  /** Half the neck width. */
+  nw: number;
+  /** How far the sides stand out past the shoulders at chest, waist and bottom edge (default FLARE). */
+  sides?: readonly [number, number, number];
+}
+
+export const FLARE = [14, 20, 24] as const;
+
+export const BODY_SHAPES: Record<string, BodyShape> = {
+  'body.slim': { sw: 118, nw: 24 },
+  'body.average': { sw: 146, nw: 28 },
+  'body.broad': { sw: 180, nw: 34 },
+  'body.female': { sw: 126, nw: 24, sides: [4, -10, -6] },
+};
+
+/** Shoulders and chest, from the neck base down to the bottom edge. `grow` widens it for clothes. */
+export function torsoPath({ sw, nw, sides = FLARE }: BodyShape, grow = 0, neckY = 400, dipY = neckY): string {
+  const l = CX - nw - grow;
+  const r = CX + nw + grow;
+  const sl = CX - sw - grow;
+  const sr = CX + sw + grow;
+  const [chest, waist, hem] = sides;
+  return (
+    `M ${l} ${neckY} C ${l - 30} ${neckY + 12} ${sl + 18} ${neckY + 18} ${sl - 2} 448 ` +
+    `C ${sl - chest} 500 ${sl - waist} 640 ${sl - hem} 768 L ${sr + hem} 768 ` +
+    `C ${sr + waist} 640 ${sr + chest} 500 ${sr + 2} 448 C ${sr - 18} ${neckY + 18} ${r + 30} ${neckY + 12} ${r} ${neckY} ` +
+    `Q ${CX} ${dipY} ${l} ${neckY} Z`
+  );
+}

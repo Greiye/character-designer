@@ -4,6 +4,7 @@ import type {
   CategoryId,
   PartDef,
   PartId,
+  PartSetDef,
   RegistryDef,
   SlotDef,
   SlotId,
@@ -58,6 +59,29 @@ export function validateRegistry(def: RegistryDef): string[] {
     if (!slot.optional && options.length === 0) problems.push(`required slot "${slot.id}" has no parts`);
   }
 
+  const checkParts = (owner: string, parts: Record<SlotId, PartId | null>) => {
+    for (const [slotId, partId] of Object.entries(parts)) {
+      const slot = def.slots.find((s) => s.id === slotId);
+      if (!slot) problems.push(`${owner} uses unknown slot "${slotId}"`);
+      else if (partId === null) {
+        if (!slot.optional) problems.push(`${owner} empties required slot "${slotId}"`);
+      } else if (!def.parts.some((p) => p.id === partId && p.slot === slotId)) problems.push(`${owner} has no part "${partId}" for slot "${slotId}"`);
+    }
+  };
+  dupes('set', (def.sets ?? []).map((s) => s.id));
+  for (const set of def.sets ?? []) {
+    if (!categories.has(set.category)) problems.push(`set "${set.id}" uses unknown category "${set.category}"`);
+    checkParts(`set "${set.id}"`, set.parts);
+    for (const [channel, color] of Object.entries(set.tints ?? {})) {
+      if (!channels.has(channel)) problems.push(`set "${set.id}" uses unknown tint channel "${channel}"`);
+      if (!isHexColor(color)) problems.push(`set "${set.id}" has bad color "${color}"`);
+    }
+  }
+  for (const [id, parts] of Object.entries(def.retired ?? {})) {
+    if (def.parts.some((p) => p.id === id)) problems.push(`retired part "${id}" is still a part`);
+    checkParts(`retired part "${id}"`, parts);
+  }
+
   return problems;
 }
 
@@ -93,6 +117,15 @@ export class PartRegistry {
 
   get tintChannels(): readonly TintChannelDef[] {
     return this.def.tintChannels;
+  }
+
+  get sets(): readonly PartSetDef[] {
+    return this.def.sets ?? [];
+  }
+
+  /** What replaces a part this registry no longer has. */
+  replacementFor(id: PartId): Record<SlotId, PartId | null> | undefined {
+    return this.def.retired?.[id];
   }
 
   slot(id: SlotId): SlotDef | undefined {

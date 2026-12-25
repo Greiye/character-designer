@@ -25,6 +25,20 @@ export function layersForPart(pack: Layered2DPack, character: CharacterData, par
   return asset.layers;
 }
 
+function resolveTint(registry: PartRegistry, character: CharacterData, { tint }: LayerDef): HexColor | null {
+  return tint ? (character.tints[tint] ?? registry.channel(tint)?.default ?? null) : null;
+}
+
+/** Layers of a part's own picture in the character's colors, or null when it has none. */
+export function planIcon(registry: PartRegistry, pack: Layered2DPack, character: CharacterData, part: PartId): PlannedLayer[] | null {
+  const icon = pack.parts[part]?.icon;
+  const slot = registry.part(part)?.slot;
+  if (!icon || !slot) return null;
+  return icon
+    .map((layer) => ({ slot, part, src: layer.src, z: layer.z, tint: resolveTint(registry, character, layer) }))
+    .sort((a, b) => a.z - b.z);
+}
+
 /**
  * The full draw list for a character, back to front. Pure, so it is tested
  * without a canvas. Ties in z keep registry slot order, then layer order.
@@ -46,7 +60,7 @@ export function planLayers(
         part: partId,
         src: layer.src,
         z: layer.z,
-        tint: layer.tint ? (character.tints[layer.tint] ?? registry.channel(layer.tint)?.default ?? null) : null,
+        tint: resolveTint(registry, character, layer),
         ...(moves ? { moves } : {}),
         order: order++,
       });

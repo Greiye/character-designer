@@ -85,6 +85,23 @@ export function setTint(
   return { ...character, tints: { ...character.tints, [channel]: hex }, updated: now() };
 }
 
+/** Puts on a set of the registry: its parts, and its colors if it has any. Returns a new object. */
+export function applySet(registry: PartRegistry, character: CharacterData, setId: string): CharacterData {
+  const set = registry.sets.find((s) => s.id === setId);
+  if (!set) throw new Error(`Unknown set "${setId}"`);
+  return { ...character, parts: { ...character.parts, ...set.parts }, tints: { ...character.tints, ...set.tints }, updated: now() };
+}
+
+/** Whether the character wears every part of a set, in the set's colors. */
+export function wearsSet(registry: PartRegistry, character: CharacterData, setId: string): boolean {
+  const set = registry.sets.find((s) => s.id === setId);
+  return (
+    !!set &&
+    Object.entries(set.parts).every(([slot, part]) => (character.parts[slot] ?? null) === part) &&
+    Object.entries(set.tints ?? {}).every(([channel, color]) => character.tints[channel] === color)
+  );
+}
+
 /**
  * Back to registry defaults. Keeps id, name, meta, personality, stats and
  * created. The face goes back to its default expression without paint, the
@@ -107,7 +124,7 @@ export interface RandomizeOptions {
   slots?: SlotId[];
   /** Limit randomizing to these tint channels (default: all). */
   tintChannels?: TintChannelId[];
-  /** Chance an optional slot ends up empty (default 0.35). */
+  /** Chance an optional slot ends up empty (default: the slot's own, or 0.35). */
   emptyChance?: number;
   /** Chance a tint comes from outside the channel palette (default 0.15). */
   offPaletteChance?: number;
@@ -120,7 +137,6 @@ export function randomizeCharacter(
   rng: Rng,
   options: RandomizeOptions = {},
 ): CharacterData {
-  const emptyChance = options.emptyChance ?? 0.35;
   const offPalette = options.offPaletteChance ?? 0.15;
   const parts = { ...character.parts };
   const tints = { ...character.tints };
@@ -130,7 +146,7 @@ export function randomizeCharacter(
     const slot = registry.slot(slotId);
     if (!slot) continue;
     const choices = registry.partsFor(slotId);
-    if (slot.optional && (choices.length === 0 || rng() < emptyChance)) {
+    if (slot.optional && (choices.length === 0 || rng() < (options.emptyChance ?? slot.emptyChance ?? 0.35))) {
       parts[slotId] = null;
     } else if (choices.length) {
       parts[slotId] = pick(rng, choices).id;
