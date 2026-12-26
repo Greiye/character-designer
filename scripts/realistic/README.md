@@ -12,7 +12,7 @@ pip install numpy scipy pillow open3d numba
 MAKEHUMAN_DATA=/path/to/makehuman/makehuman/data REALISTIC_OUT=public/realistic scripts/realistic/build.sh
 ```
 
-Steps: `prep.py` (bodies, UV raster, ambient occlusion), `skin.py` (skin, brow, beard and scalp masks), `export.py` (runs `parts.py` for clothes, which hangs each fabric garment on the body with the simulator in `cloth.py` to get real folds, and `hair.py` for hair, then writes the files). Intermediate files go to a temporary folder.
+Steps: `prep.py` (bodies, UV raster, ambient occlusion), `skin.py` (skin, brow, beard and scalp masks), `export.py` (runs `parts.py` for clothes, which hangs each fabric garment on the body with the simulator in `cloth.py` to get real folds, and `hair.py` for hair, then writes the files), `gear.py` (the soldier's uniform, armor and backpack, into `gear.bin` and `gear.json`; needs only `prep.py`'s output). `tailor.py` has the cutting and sewing tools both share, `store.py` the file writer. Intermediate files go to a temporary folder.
 
 ## Source and license
 

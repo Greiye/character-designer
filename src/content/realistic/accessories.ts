@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { springJoint } from '../../renderers/three/springs';
 import type { BuildContext, ThreeBinding } from '../../renderers/three/types';
-import { ANCHORS, EAR_X, EAR_Y, HEAD_R, HEAD_SCALE, HEAD_Y, HELMETS, at, decal, fitted, group, mesh, pair, procedural, type Fit } from '../placeholder/three';
+import { HELMETS } from './helmet';
+import { ANCHORS, EAR_X, EAR_Y, HEAD_R, HEAD_SCALE, HEAD_Y, at, decal, fitted, group, mesh, pair, procedural, type Fit } from '../placeholder/three';
 
 const HEAD_SEGMENTS = 10;
 const TUBE_SEGMENTS = 4;

@@ -62,32 +62,45 @@ export interface Morph {
   scale: number;
 }
 
-/** Decoded view on `human.bin`. */
+/** `gear.json`: more garments on the same base vertices, with their own binary file. */
+export type GearMeta = Pick<HumanMeta, 'parts' | 'sections'>;
+
+/** Decoded view on `human.bin`, and on `gear.bin` if there is one. */
 export class HumanAsset {
   private readonly cache = new Map<string, Morph | null>();
   constructor(
     readonly meta: HumanMeta,
     private readonly buffer: ArrayBuffer,
+    private readonly gear?: { meta: GearMeta; buffer: ArrayBuffer },
   ) {}
 
   has(name: string): boolean {
-    return name in this.meta.sections;
+    return !!this.section(name);
+  }
+
+  private section(name: string): Section | undefined {
+    return this.meta.sections[name] ?? this.gear?.meta.sections[name];
+  }
+
+  garment(name: string): GarmentInfo | undefined {
+    return this.meta.parts[`g.${name}`] ?? this.gear?.meta.parts[`g.${name}`];
   }
 
   raw(name: string): Num {
-    const s = this.meta.sections[name];
+    const s = this.section(name);
     if (!s) throw new Error(`Realistic asset has no "${name}"`);
+    const buffer = name in this.meta.sections ? this.buffer : this.gear!.buffer;
     switch (s.t) {
-      case 'i16': return new Int16Array(this.buffer, s.o, s.n);
-      case 'u16': return new Uint16Array(this.buffer, s.o, s.n);
-      case 'i8': return new Int8Array(this.buffer, s.o, s.n);
-      case 'u32': return new Uint32Array(this.buffer, s.o, s.n);
-      default: return new Uint8Array(this.buffer, s.o, s.n);
+      case 'i16': return new Int16Array(buffer, s.o, s.n);
+      case 'u16': return new Uint16Array(buffer, s.o, s.n);
+      case 'i8': return new Int8Array(buffer, s.o, s.n);
+      case 'u32': return new Uint32Array(buffer, s.o, s.n);
+      default: return new Uint8Array(buffer, s.o, s.n);
     }
   }
 
   scale(name: string): number {
-    return this.meta.sections[name]?.s ?? 1;
+    return this.section(name)?.s ?? 1;
   }
 
   floats(name: string): Float32Array {

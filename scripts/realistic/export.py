@@ -1,13 +1,6 @@
-import os,sys; from hair import *; from PIL import Image
+import os,sys; from hair import *; from store import Store,i16; from PIL import Image
 OUTD=os.path.abspath(os.environ['REALISTIC_OUT'])+'/'; os.makedirs(OUTD,exist_ok=True)
-blob=bytearray(); sec={}
-def put(n,a,scale=None):
-    a=np.ascontiguousarray(a); ty={'int16':'i16','uint16':'u16','uint8':'u8','int8':'i8','uint32':'u32'}[a.dtype.name]
-    while len(blob)%4: blob.append(0)
-    sec[n]=dict(o=len(blob),n=int(a.size),t=ty,**({'s':scale} if scale else {})); blob.extend(a.tobytes())
-i16=lambda a,s:np.round(np.asarray(a)/s).clip(-32767,32767).astype('i2')
-g_=['body','helper-l-eye','helper-r-eye','helper-l-eyelashes-1','helper-l-eyelashes-2','helper-r-eyelashes-1','helper-r-eyelashes-2','helper-upper-teeth','helper-lower-teeth','helper-tongue','helper-tights','helper-skirt']
-used=np.unique(F[np.isin(G,g_)]); used=used[used>=0]; mp=np.full(19158,-1); mp[used]=np.arange(len(used)); nU=len(used); print('base verts',nU)
+store=Store(); put,blob,sec=store.put,store.blob,store.sec
 PS=1/16000
 meta=dict(count=nU,bones=BONES,bodies={},parts={},outfits={},hair={},sliders=[],expr={})
 for k in ('slim','average','broad','female'):
@@ -39,13 +32,7 @@ ls=np.frombuffer(bytes(blob[sec['lashes.src']['o']:sec['lashes.src']['o']+2*sec[
 surf('teeth',['helper-upper-teeth','helper-lower-teeth']); surf('tongue',['helper-tongue'])
 for s in 'lr': put(f'eye.{s}',mp[np.unique(F[G==f'helper-{s}-eye'])].astype('u2'))
 put('drape.idx',mp[CT].astype('u2').ravel()); put('skirt.idx',mp[tri(F[G=='helper-skirt'])].astype('u2').ravel())
-for n,q in GAR.items():
-    R=q['R']; ref=np.zeros((len(R),4),int); wt=np.zeros((len(R),4))
-    for i,r in enumerate(R):
-        r=sorted(r,key=lambda a:-a[1])[:4]
-        for j,(v,x) in enumerate(r): ref[i,j]=mp[v]; wt[i,j]=x
-    wt/=wt.sum(1,keepdims=True); wq=np.round(wt*255).astype(int); wq[:,0]+=255-wq.sum(1)
-    put(f'g.{n}.ref',ref.astype('u2')); put(f'g.{n}.w',wq.astype('u1')); put(f'g.{n}.h',i16(q['h'],1e-5),1e-5); put(f'g.{n}.off',i16(q['off'],2e-5),2e-5); put(f'g.{n}.ao',np.round(q['ao'].clip(0,1)*255).astype('u1')); put(f'g.{n}.st',np.round((q['stitch']/.0005).clip(-127,127)).astype('i1')); put(f'g.{n}.uv',i16(q['uv'],1e-4),1e-4); put(f'g.{n}.idx',q['t'].astype('u2').ravel() if len(R)<65536 else q['t'].astype('u4').ravel()); meta['parts']['g.'+n]=dict(verts=len(R),tris=len(q['t']),tint=q['chan'],mat=q['mat'],shade=q['shade'])
+for n,q in GAR.items(): meta['parts']['g.'+n]=store.garment(n,q,mp)
 HS=1e-5*2
 for n,h in HAIR.items():
     gs=[]; o=0
