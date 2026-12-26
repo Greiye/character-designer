@@ -5,15 +5,20 @@ import { CharacterStore, PartRegistry, checkCoverage, createCharacter, importCha
 import { PLACEHOLDER_EXPRESSIONS, PLACEHOLDER_SHAPE, placeholderPack2D, placeholderRegistry } from '../src/content/placeholder';
 import { planLayers } from '../src/renderers/layered2d';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
-import { EXPRESSION_UNITS, HumanAsset, addMorph, faceUnits, type HumanMeta } from '../src/content/realistic/human';
+import { EXPRESSION_UNITS, HumanAsset, addMorph, faceUnits, type GearMeta, type HumanMeta } from '../src/content/realistic/human';
 import { ClothSheet } from '../src/content/realistic/cloth';
 import { memoryFaceScans, readFaceScan, type FaceScan } from '../src/content/realistic/likeness';
-import { outfitFor, realisticPack, type RealisticAssets } from '../src/content/realistic/pack';
+import { realisticPack, type RealisticAssets } from '../src/content/realistic/pack';
+import { WORN_PARTS, WORN_SLOTS, dress } from '../src/content/realistic/wear';
 
 const file = (name: string) => readFileSync(new URL(`../public/realistic/${name}`, import.meta.url));
 const meta = JSON.parse(file('human.json').toString()) as HumanMeta;
-const bin = file('human.bin');
-const human = new HumanAsset(meta, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
+const buffer = (name: string) => {
+  const bin = file(name);
+  return bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer;
+};
+const gear = JSON.parse(file('gear.json').toString()) as GearMeta;
+const human = new HumanAsset(meta, buffer('human.bin'), { meta: gear, buffer: buffer('gear.bin') });
 const registry = new PartRegistry(placeholderRegistry);
 
 const scan: FaceScan = {
@@ -43,7 +48,7 @@ describe('realistic asset', () => {
   });
 
   it('keeps every index inside the mesh', () => {
-    for (const name of Object.keys(meta.sections)) {
+    for (const name of [...Object.keys(meta.sections), ...Object.keys(gear.sections)]) {
       if (!/^(skin|lashes|teeth|tongue)\.src$|\.ref$|^m\..*\.i$|^(drape|skirt)\.idx$/.test(name)) continue;
       expect(Array.from<number>(human.raw(name)).reduce((a, b) => Math.max(a, b), 0), name).toBeLessThan(meta.count);
     }
@@ -79,18 +84,58 @@ describe('realistic asset', () => {
 });
 
 describe('clothes', () => {
-  it('has every garment of every outfit, with folds, shading and stitching', () => {
-    const base = createCharacter(registry).parts;
-    const worn = [...registry.partsFor('top').map(({ id }) => ({ ...base, top: id })), { ...base, chest: 'chest.soldier' }].map(outfitFor);
-    expect(new Set(worn)).toEqual(new Set(Object.keys(meta.outfits)));
-    for (const id of worn) {
-      for (const name of meta.outfits[id]!.parts) {
-        const n = meta.parts[`g.${name}`]!.verts;
-        for (const [key, per] of [['ref', 4], ['w', 4], ['h', 1], ['off', 3], ['ao', 1], ['st', 3], ['uv', 2]] as const) {
-          expect(human.raw(`g.${name}.${key}`), `${name}.${key}`).toHaveLength(n * per);
+  const base = createCharacter(registry).parts;
+  const sample = { along: -1, y: 1.2, z: 0 };
+
+  it('dresses in every clothes and armor part of the registry', () => {
+    const parts = WORN_SLOTS.flatMap((slot) => registry.partsFor(slot).map(({ id }) => id));
+    expect([...WORN_PARTS].sort()).toEqual(parts.sort());
+    for (const id of parts) {
+      const slot = id.split('.')[0]!;
+      const without = dress({ ...base, [slot]: null }).garments;
+      expect(dress({ ...base, [slot]: id }).garments.filter((g) => !without.includes(g)), id).not.toEqual([]);
+    }
+  });
+
+  it('has every garment, with folds, shading and stitching', () => {
+    const names = new Set(WORN_PARTS.flatMap((id) => dress({ [id.split('.')[0]!]: id }).garments));
+    for (const name of names) {
+      const n = human.garment(name)!.verts;
+      for (const [key, per] of [['ref', 4], ['w', 4], ['h', 1], ['off', 3], ['ao', 1], ['st', 3], ['uv', 2]] as const) {
+        expect(human.raw(`g.${name}.${key}`), `${name}.${key}`).toHaveLength(n * per);
+      }
+      expect(Math.max(...Array.from(human.raw(`g.${name}.idx`)).slice(0, 5000)), name).toBeLessThan(n);
+    }
+  });
+
+  it('wears any top with any bottom and shoes, never bare', () => {
+    for (const { id: top } of registry.partsFor('top')) {
+      for (const { id: bottom } of registry.partsFor('bottom')) {
+        for (const { id: shoes } of registry.partsFor('shoes')) {
+          const { garments } = dress({ ...base, top, bottom, shoes });
+          expect(new Set(garments).size).toBe(garments.length);
+          expect(garments.some((g) => ['tee', 'jacket', 'robeTop', 'under', 'field'].includes(g)), top).toBe(true);
+          expect(garments.some((g) => ['pants', 'cargo'].includes(g)), bottom).toBe(true);
+          expect(garments.some((g) => ['shoes', 'boots'].includes(g)), shoes).toBe(true);
         }
       }
     }
+  });
+
+  it('keeps the plate suit of old files, and swaps its pieces for other armor', () => {
+    const suit = dress({ ...base, top: 'top.padded' }).garments;
+    expect(suit).toEqual(expect.arrayContaining(['under', 'chest', 'gorget', 'paul0', 'bracer', 'tasset', 'greave']));
+    const chest = dress({ ...base, top: 'top.padded', chest: 'chest.soldier' }).garments;
+    expect(chest).toContain('breast');
+    expect(chest).toContain('paul0');
+    expect(chest).not.toContain('gorget');
+  });
+
+  it('lays clothes flat only under armor', () => {
+    expect(dress(base).press(sample)).toBe(0);
+    expect(dress({ ...base, chest: 'chest.soldier' }).press(sample)).toBe(1);
+    expect(dress({ ...base, legs: 'legs.soldier' }).press(sample)).toBe(0);
+    expect(dress({ ...base, legs: 'legs.soldier' }).press({ ...sample, y: 0.52 })).toBe(1);
   });
 
   /** A strip of cloth hanging from one bone: two columns, ten rows, 4 cm apart. */

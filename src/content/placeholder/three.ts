@@ -550,8 +550,8 @@ function helmetShell(): { shell: THREE.BufferGeometry; edge: THREE.BufferGeometr
   };
 }
 
-/** Solid and lit like the rest of the armor, so the realistic look wears it too. */
-export const HELMETS: Record<string, ThreeBinding> = {
+/** Solid and lit like the rest of the armor. */
+const HELMETS: Record<string, ThreeBinding> = {
   'hat.helmet': procedural((ctx) => {
     const plate = ctx.material('armor', { shade: 0.82 });
     const light = ctx.material('armor');

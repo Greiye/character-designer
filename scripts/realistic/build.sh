@@ -8,4 +8,4 @@ export MAKEHUMAN_DATA REALISTIC_OUT
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-for step in prep skin export; do python3 "$PYTHONPATH/$step.py"; done
+for step in prep skin export gear; do python3 "$PYTHONPATH/$step.py"; done

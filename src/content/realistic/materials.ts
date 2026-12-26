@@ -174,7 +174,7 @@ export function lashTexture(): THREE.CanvasTexture {
   return texture(c);
 }
 
-export type Fabric = 'cloth' | 'canvas' | 'linen' | 'rib' | 'leather' | 'metal';
+export type Fabric = 'cloth' | 'canvas' | 'linen' | 'rib' | 'leather' | 'metal' | 'plate' | 'webbing' | 'rubber' | 'suede' | 'glass';
 interface FabricDef {
   /** Texture tiles per metre. */
   repeat: number;
@@ -195,6 +195,12 @@ const FABRIC: Record<Fabric, FabricDef> = {
   rib: { repeat: 9, bump: 1.2, rough: 0.95, metal: 0, sheen: 0.35, heather: 0.4, stitch: 0 },
   leather: { repeat: 9, bump: 0.5, rough: 0.5, metal: 0, sheen: 0, heather: 0.25, stitch: 0.7 },
   metal: { repeat: 4, bump: 0.35, rough: 0.34, metal: 0.88, sheen: 0, heather: 0, stitch: 0 },
+  // Soldier gear: painted hard plates, woven straps, soles, glove palms and a wrist display.
+  plate: { repeat: 7, bump: 0.16, rough: 0.62, metal: 0.12, sheen: 0, heather: 0.16, stitch: 0 },
+  webbing: { repeat: 10, bump: 0.9, rough: 0.85, metal: 0, sheen: 0.12, heather: 0.4, stitch: 0 },
+  rubber: { repeat: 9, bump: 0.25, rough: 0.92, metal: 0, sheen: 0, heather: 0, stitch: 0 },
+  suede: { repeat: 12, bump: 0.35, rough: 0.9, metal: 0, sheen: 0.3, heather: 0.3, stitch: 0.4 },
+  glass: { repeat: 1, bump: 0, rough: 0.12, metal: 0, sheen: 0, heather: 0, stitch: 0 },
 };
 
 const weaves = new Map<Fabric, THREE.CanvasTexture>();
@@ -242,6 +248,16 @@ function weave(kind: Fabric): THREE.CanvasTexture {
         h = 0.34 + 0.34 * Math.sin(a * Math.PI) + 0.3 * (slub - 0.4);
         dye = 0.25 + 0.6 * slub + (rnd() - 0.5) * 0.15;
       } else if (kind === 'leather') h = 0.5 + 0.18 * Math.sin(x * tau * 13 + 3 * Math.sin(y * tau * 7)) * Math.sin(y * tau * 11 + 3 * Math.sin(x * tau * 6));
+      else if (kind === 'webbing') {
+        // Narrow ribs across the strap, each a row of slanted threads.
+        const n = 48;
+        const u = ((x * n) / S) % 1;
+        h = 0.3 + 0.45 * Math.sin(u * Math.PI) + 0.12 * Math.sin((y * n * Math.PI * 2) / S + Math.floor((x * n) / S) * 2.1);
+        dye = 0.35 + 0.4 * warp[Math.floor((x * n) / S)]!;
+      } else if (kind === 'plate') {
+        // Fine cast grain and soft wear.
+        dye = 0.5 + 0.25 * Math.sin(x * tau * 2 + 2 * Math.sin(y * tau * 3)) * Math.sin(y * tau * 2 + 1.7 * Math.sin(x * tau));
+      }
       const b = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v)));
       image.data.set([b(h + (rnd() - 0.5) * 0.1), b(dye), 0, 255], (y * S + x) * 4);
     }
@@ -297,7 +313,7 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
         float thread = (texture2D(bumpMap, vBumpMapUv).g - 0.5) * detail * ${f.heather.toFixed(2)};
         float worn = smoothstep(4.0, 0.0, vStitch.x) * detail * ${(0.12 * f.stitch).toFixed(3)};
         diffuseColor.rgb *= (1.0 + thread * 0.7 + worn) * (1.0 - 0.45 * seams - 0.3 * hem);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(pow(vShade, 1.35)), ${kind === 'metal' ? '0.6' : '0.95'});`,
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(pow(vShade, 1.35)), ${kind === 'metal' || kind === 'plate' ? '0.6' : '0.95'});`,
       )
       .replace(
         '#include <normal_fragment_maps>',
