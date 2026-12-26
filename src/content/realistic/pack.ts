@@ -9,6 +9,8 @@ import type { CharacterData } from '../../core';
 import type { ViewOptions } from '../../core/options';
 import { springJoint } from '../../renderers/three/springs';
 import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack } from '../../renderers/three/types';
+import { HUMANOID_ARMOR } from '../humanoid/armor';
+import { HUMANOID_CLOTHES } from '../humanoid/clothes';
 import { HUMANOID_BONES, humanoidClips, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
 import { DESIGN_HEAD, type Fit } from '../placeholder/three';
 import { headAccessories } from './accessories';
@@ -348,7 +350,7 @@ class HumanFigure {
     }
   }
 
-  private addGarment(name: string, seen?: (y: number, z: number) => boolean): void {
+  private addGarment(name: string, seen?: (y: number, z: number) => boolean, plated = false): void {
     const { human } = this.assets;
     const id = `g.${name}`;
     const info = human.meta.parts[id]!;
@@ -374,7 +376,7 @@ class HumanFigure {
     }
     geometry.setIndex(new THREE.BufferAttribute(triangles, 1));
     HumanFigure.setSkin(geometry, this.weightsFor(ref, w, 4, count));
-    const mesh = this.skinned(id, geometry, fabricMaterial(info.mat as Fabric, info.tint, info.shade));
+    const mesh = this.skinned(id, geometry, fabricMaterial(info.mat as Fabric, plated && info.mat === 'metal' ? 'armor' : info.tint, info.shade));
     const normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
     geometry.setAttribute('normal', normal);
     const index = geometry.getIndex()!.array;
@@ -704,10 +706,11 @@ class HumanFigure {
     const ownHair = !!data?.hair && character.likeness?.hair !== false;
     let added = false;
 
-    // An outfit this pack doesn't know falls back to the plain one: the figure is always dressed.
-    const outfit = human.meta.outfits[parts.outfit ?? ''] ? parts.outfit! : 'outfit.tee';
-    if (outfit !== this.outfitKey) {
-      this.outfitKey = outfit;
+    const outfit = outfitFor(parts);
+    const plated = !!parts.chest;
+    const outfitKey = `${outfit}|${plated}`;
+    if (outfitKey !== this.outfitKey) {
+      this.outfitKey = outfitKey;
       this.remove('g.');
       this.garments.clear();
       const def = human.meta.outfits[outfit]!;
@@ -717,7 +720,7 @@ class HumanFigure {
       const seen: Record<string, (y: number, z: number) => boolean> = {};
       if (def.parts.includes('robeSkirt')) seen.pants = (y) => y < knee;
       if (def.parts.includes('jacket')) seen.teeS = (y, z) => z > 0.035 || y < waist;
-      for (const name of def.parts) this.addGarment(name, seen[name]);
+      for (const name of def.parts) this.addGarment(name, seen[name], plated);
       this.addCloth(def.parts);
       this.hideCovered(1 << def.bit);
       added = true;
@@ -834,6 +837,17 @@ class HumanFigure {
   }
 }
 
+/**
+ * The closest of the garment sets in the asset. It has whole outfits only, so
+ * tops, pants and armor of their own show here as the outfit most like them.
+ */
+export function outfitFor(parts: CharacterData['parts']): string {
+  if (parts.chest || parts.top === 'top.padded') return 'outfit.armor';
+  if (parts.top === 'top.robe') return 'outfit.robe';
+  if (parts.top === 'top.jacket' || parts.top === 'top.field') return 'outfit.jacket';
+  return 'outfit.tee';
+}
+
 /** How far a vertex may sway: the strand between it and the skin, less where that is short and stiff. */
 function strandFlex(off: ArrayLike<number>, i: number, scale: number): number {
   const length = Math.hypot(off[i * 3]!, off[i * 3 + 1]!, off[i * 3 + 2]!) * scale;
@@ -889,6 +903,9 @@ function eyeGeometry(): THREE.BufferGeometry {
 }
 
 // ---------------------------------------------------------------- pack
+
+/** Clothes and armor the figure's own garments stand in for (see `outfitFor`). */
+const DRESSED_BY_BODY = [...Object.keys(HUMANOID_CLOTHES), ...HUMANOID_ARMOR];
 
 /** The mesh is modeled with its legs apart; stand with the feet under the hips. */
 const leg = (x: number) => ({ upper: { aim: [x * 0.035, -1, 0.01] as THREE.Vector3Tuple }, lower: { aim: [x * 0.02, -1, -0.025] as THREE.Vector3Tuple }, foot: { aim: [x * 0.13, -0.27, 1] as THREE.Vector3Tuple } });
@@ -1092,7 +1109,7 @@ export function realisticPack(assets: RealisticAssets, options: RealisticOptions
   }
   // Drawn by the body itself: sliders, skin texture, garments and hair.
   for (const id of [
-    ...Object.keys(meta.outfits), ...Object.keys(meta.hair), ...Object.keys(HAIR_STAND_IN), 'beard.stubble',
+    ...DRESSED_BY_BODY, ...Object.keys(meta.hair), ...Object.keys(HAIR_STAND_IN), 'beard.stubble',
     'eyes.round', 'eyes.sharp', 'eyes.sleepy', 'eyes.wide', 'eyes.narrow',
     'brows.soft', 'brows.straight', 'brows.stern', 'brows.worried',
     'mouth.smile', 'mouth.neutral', 'mouth.open', 'mouth.smirk',

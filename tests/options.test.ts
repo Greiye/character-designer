@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VIEW_OPTIONS, PartRegistry, createCharacter, hideableSlots, mergeViewOptions, withHidden } from '../src/core';
+import { DEFAULT_VIEW_OPTIONS, PartRegistry, applySet, createCharacter, hideableSlots, mergeViewOptions, withHidden } from '../src/core';
 import { placeholderRegistry } from '../src/content/placeholder';
 
 const registry = new PartRegistry(placeholderRegistry);
@@ -14,11 +14,13 @@ describe('view options', () => {
     expect(DEFAULT_VIEW_OPTIONS.hidden).toEqual([]);
   });
 
-  it('hides hair and extras, never the body, face or outfit', () => {
-    expect(hideableSlots(registry).map((s) => s.id)).toEqual(['hair', 'beard', 'hat', 'glasses', 'earrings', 'neck']);
-    const character = { ...createCharacter(registry), likeness: { id: 'x', name: 'X' } };
-    const shown = withHidden(registry, character, ['hair', 'outfit', 'body', 'eyes']);
-    expect(shown.parts).toEqual({ ...character.parts, hair: null });
+  it('hides hair, gloves, armor and extras, never the body, face or clothes that must be worn', () => {
+    expect(hideableSlots(registry).map((s) => s.id)).toEqual([
+      'hair', 'beard', 'gloves', 'chest', 'shoulders', 'arms', 'belt', 'legs', 'back', 'hat', 'glasses', 'earrings', 'neck',
+    ]);
+    const character = { ...applySet(registry, createCharacter(registry), 'soldier'), likeness: { id: 'x', name: 'X' } };
+    const shown = withHidden(registry, character, ['hair', 'top', 'chest', 'body', 'eyes']);
+    expect(shown.parts).toEqual({ ...character.parts, hair: null, chest: null });
     expect(shown.likeness?.hair).toBe(false);
     expect(character.parts.hair).toBe('hair.crop');
     expect(withHidden(registry, character, [])).toBe(character);

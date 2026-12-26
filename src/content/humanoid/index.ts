@@ -4,7 +4,7 @@
  *
  * This module is three-free: it decodes the mesh data, knows which body
  * region every triangle belongs to, and paints the character texture
- * (skin, outfit regions, face decals) with the 2D canvas API. The 3D pack
+ * (skin, clothes, face decals) with the 2D canvas API. The 3D pack
  * builds the geometry from the same data.
  */
 import type { CharacterData } from '../../core';
@@ -17,6 +17,8 @@ import {
   UV_OVERLAPPING,
 } from './mesh.data';
 import type { FaceLayout } from '../placeholder/face';
+import { HUMANOID_CLOTHES, HUMANOID_CLOTHES_SLOTS, type ClothesPaint } from './clothes';
+import { clip, crossing } from './planes';
 
 export type HumanoidRegion = (typeof HUMANOID_REGIONS)[number];
 export type UvLayout = 'nonOverlapping' | 'overlapping';
@@ -114,62 +116,17 @@ export function faceUnitToCm(fx: number, fy: number): [number, number] {
   return [(fx - 128) * HUMANOID_FACE_SPACE.cmPerUnit, HUMANOID_FACE_SPACE.centerY - (fy - 128) * HUMANOID_FACE_SPACE.cmPerUnit];
 }
 
-// ---------------------------------------------------------------- outfits as texture regions
-
-type Paint = { channel: string; shade?: number } | null;
-/** Picks a color for one triangle; null keeps what's below (skin). */
-export type OutfitRule = (t: TriangleInfo) => Paint;
-
-const ARM: HumanoidRegion[] = ['armL', 'armR'];
-const LEG: HumanoidRegion[] = ['legL', 'legR'];
-const isArm = (t: TriangleInfo) => ARM.includes(t.region);
-const isLeg = (t: TriangleInfo) => LEG.includes(t.region);
-const absX = (t: TriangleInfo) => Math.abs(t.center[0]);
-/** Hips: the bottom of the torso island. */
-const isHip = (t: TriangleInfo) => t.region === 'torso' && t.center[1] < 96;
-const isFoot = (t: TriangleInfo) => t.region === 'foot' || t.region === 'sole';
-
-const pants = (t: TriangleInfo): Paint => (isLeg(t) || isHip(t) ? { channel: 'pants' } : null);
-const shoes = (t: TriangleInfo): Paint => (isFoot(t) ? { channel: 'shoes', shade: t.region === 'sole' ? 0.6 : 1 } : null);
-
-/** Outfit part id -> how each triangle is painted. Rules run in order; the first non-null wins. */
-export const HUMANOID_OUTFITS: Record<string, OutfitRule[]> = {
-  'outfit.tee': [
-    shoes,
-    pants,
-    (t) => (t.region === 'torso' && t.center[1] > 147 && absX(t) < 9 ? { channel: 'outfitSecondary' } : null),
-    (t) => (t.region === 'torso' || (isArm(t) && absX(t) < 30) ? { channel: 'outfitPrimary' } : null),
-  ],
-  'outfit.jacket': [
-    shoes,
-    pants,
-    // Open front shows the shirt underneath.
-    (t) => (t.region === 'torso' && absX(t) < 4.5 && t.center[1] > 128 && t.normal[2] > 0.3 ? { channel: 'outfitSecondary' } : null),
-    (t) => (t.region === 'torso' || isArm(t) ? { channel: 'outfitPrimary' } : null),
-  ],
-  'outfit.robe': [
-    shoes,
-    (t) => (t.region === 'torso' && t.center[1] > 100 && t.center[1] < 108 ? { channel: 'outfitSecondary' } : null),
-    (t) => (isArm(t) && absX(t) > 52 ? { channel: 'outfitSecondary' } : null),
-    (t) => (t.region === 'torso' || isArm(t) || isLeg(t) ? { channel: 'outfitPrimary' } : null),
-  ],
-  'outfit.armor': [
-    shoes,
-    pants,
-    (t) => (isArm(t) && absX(t) < 34 ? { channel: 'outfitSecondary' } : null),
-    (t) => (t.region === 'torso' && t.center[1] > 96 && t.center[1] < 102 ? { channel: 'outfitSecondary' } : null),
-    (t) => (t.region === 'torso' ? { channel: 'outfitPrimary', shade: 0.75 } : null),
-    (t) => (isArm(t) ? { channel: 'outfitPrimary', shade: 0.6 } : null),
-  ],
-};
-
-/** The scalp: head triangles under the hair, painted in a dark hair color so gaps between hair ribbons show hair, not skin. */
-const isScalp = (t: TriangleInfo) => t.region === 'head' && ((t.center[2] < 0.5 && t.center[1] > 165) || t.center[1] > 175.5);
-
-/** Shirts, pants and shoes all come from the outfit part; these are its tint channels. */
-export const HUMANOID_TEXTURE_CHANNELS = ['skin', 'hair', 'outfitPrimary', 'outfitSecondary', 'pants', 'shoes'];
-
 // ---------------------------------------------------------------- texture painting
+
+export { HUMANOID_CLOTHES, HUMANOID_CLOTHES_SLOTS } from './clothes';
+
+/** Tint channels the character texture uses. */
+export const HUMANOID_TEXTURE_CHANNELS = [
+  'skin',
+  ...new Set(Object.values(HUMANOID_CLOTHES).flatMap((paints) => paints.flatMap((p) => ('fill' in p ? [p.fill] : [])))),
+];
+
+const INK = '#17131c';
 
 export interface HumanoidTextureOptions {
   layout: UvLayout;
@@ -180,44 +137,69 @@ export interface HumanoidTextureOptions {
 }
 
 /**
- * Paints the whole character texture: every triangle in skin, outfit
- * regions in their tints, then the face square warped onto the head's
- * front triangles so the decals sit where the eye and mouth marks are.
+ * Paints the whole character texture: every triangle in skin, the clothes
+ * over it, then the face square warped onto the head's front triangles so
+ * the decals sit where the eye and mouth marks are.
  */
 export function drawHumanoidTexture(ctx: CanvasRenderingContext2D, character: CharacterData, options: HumanoidTextureOptions): void {
   const size = Math.min(ctx.canvas.width, ctx.canvas.height);
   const { positions, uv } = humanoidData();
   const uvs = uv[options.layout];
   const tris = humanoidTriangles();
-  const rules = HUMANOID_OUTFITS[character.parts.outfit ?? ''] ?? [];
   const tint = (channel: string, shade = 1) => scale(character.tints[channel] ?? '#888888', shade);
-  const px = (t: number, k: number): [number, number] => [uvs[(3 * t + k) * 2]! * size, (1 - uvs[(3 * t + k) * 2 + 1]!) * size];
+  /** Corners as x, y, z (centimeters) and texture pixels. */
+  const corners = tris.map(({ index: t }) =>
+    [0, 1, 2].map((k) => {
+      const i = 3 * t + k;
+      return [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!, uvs[i * 2]! * size, (1 - uvs[i * 2 + 1]!) * size];
+    }),
+  );
 
   ctx.save();
   ctx.clearRect(0, 0, size, size);
   ctx.lineJoin = 'round';
-  // Stroke as well as fill: the extra pixels around each island stop seams when the texture is filtered.
-  ctx.lineWidth = Math.max(2, size / 512);
-  for (const t of tris) {
-    let paint: Paint = null;
-    for (const rule of rules) {
-      paint = rule(t);
-      if (paint) break;
-    }
-    const color = paint ? tint(paint.channel, paint.shade) : isScalp(t) ? tint('hair', 0.5) : tint('skin', t.region === 'sole' ? 0.85 : 1);
-    const [a, b, c] = [px(t.index, 0), px(t.index, 1), px(t.index, 2)];
+  const fill = (points: number[][], color: string) => {
     ctx.fillStyle = ctx.strokeStyle = color;
+    // Stroke as well as fill: the extra pixels around each island stop seams when the texture is filtered.
+    ctx.lineWidth = Math.max(2, size / 512);
     ctx.beginPath();
-    ctx.moveTo(...a);
-    ctx.lineTo(...b);
-    ctx.lineTo(...c);
+    for (const p of points) ctx.lineTo(p[3]!, p[4]!);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-  }
+  };
+  const put = (paint: ClothesPaint) => {
+    tris.forEach((t, i) => {
+      if (paint.on ? !paint.on.includes(t.region) : t.region === 'head') return;
+      if (paint.facing && paint.facing !== facing(t)) return;
+      const points = clip(corners[i]!, paint.where ?? []);
+      if (points.length < 3) return;
+      if ('fill' in paint) return fill(points, tint(paint.fill, paint.shade));
+      const cut = crossing(points, paint.line);
+      if (!cut) return;
+      const [a, b] = cut;
+      const cm = Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+      if (cm < 0.01) return;
+      ctx.strokeStyle = INK;
+      ctx.globalAlpha = paint.ink ?? 0.6;
+      ctx.lineWidth = ((paint.width ?? 0.5) * Math.hypot(a[3]! - b[3]!, a[4]! - b[4]!)) / cm;
+      ctx.beginPath();
+      ctx.moveTo(a[3]!, a[4]!);
+      ctx.lineTo(b[3]!, b[4]!);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    });
+  };
+  tris.forEach((t, i) => fill(corners[i]!, tint('skin', t.region === 'sole' ? 0.85 : 1)));
+  for (const slot of HUMANOID_CLOTHES_SLOTS) for (const paint of HUMANOID_CLOTHES[character.parts[slot] ?? ''] ?? []) put(paint);
 
   if (options.face) warpHumanoidFace(ctx, options.face, options.faceSize ?? 256, options.layout);
   ctx.restore();
+}
+
+/** The main way a triangle faces, seen from above. */
+function facing({ normal: [x, , z] }: TriangleInfo): 'front' | 'back' | 'side' {
+  return Math.abs(x) > Math.abs(z) * 1.4 ? 'side' : z > 0 ? 'front' : 'back';
 }
 
 /** Draws the `src` triangle of `image` onto the `dst` triangle (affine), slightly grown to hide seams. */

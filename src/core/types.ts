@@ -44,6 +44,8 @@ export interface SlotDef {
   defaultPart?: PartId;
   /** Tint channels the UI offers next to this slot. */
   tintChannels?: TintChannelId[];
+  /** Chance Randomize leaves this optional slot empty, when it differs from the rest. */
+  emptyChance?: number;
 }
 
 /** One option for a slot. Renderer assets live in asset packs keyed by `id`. */
@@ -53,6 +55,17 @@ export interface PartDef {
   label: string;
   /** Free-form tags (style, faction, unlock group...). */
   tags?: string[];
+}
+
+/** Parts (and colors) put on together, e.g. a full armor set. The character only stores the parts. */
+export interface PartSetDef {
+  id: string;
+  label: string;
+  /** UI tab that offers it. */
+  category: CategoryId;
+  /** Slots it fills, or empties with `null`. Other slots stay as they are. */
+  parts: Record<SlotId, PartId | null>;
+  tints?: Record<TintChannelId, HexColor>;
 }
 
 /** A UI tab grouping one or more slots. */
@@ -70,6 +83,12 @@ export interface RegistryDef {
   slots: SlotDef[];
   parts: PartDef[];
   tintChannels: TintChannelDef[];
+  sets?: PartSetDef[];
+  /**
+   * Part ids this registry no longer has, and what to wear instead, so older
+   * saves keep their look (e.g. one outfit that became a top, pants and shoes).
+   */
+  retired?: Record<PartId, Record<SlotId, PartId | null>>;
 }
 
 /** The saved character. This is the portable JSON other projects import. */

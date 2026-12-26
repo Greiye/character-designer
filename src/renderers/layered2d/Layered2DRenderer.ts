@@ -2,7 +2,7 @@ import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptions } 
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
-import { planLayers, type PlannedLayer } from './plan';
+import { planIcon, planLayers, type PlannedLayer } from './plan';
 import type { LayerMove, Layered2DPack, Rect } from './types';
 
 type Ctx2D = CanvasRenderingContext2D;
@@ -93,7 +93,8 @@ export class Layered2DRenderer implements CharacterRenderer {
 
   /**
    * Draws the character with `part` swapped into `slot`, cropped to the slot's
-   * focus rect, into `target`. The designer uses this for option thumbnails.
+   * focus rect, into `target`; a part with an `icon` is pictured alone. The
+   * designer uses this for option thumbnails.
    */
   async drawThumbnail(
     target: HTMLCanvasElement,
@@ -101,9 +102,11 @@ export class Layered2DRenderer implements CharacterRenderer {
     slot: SlotId,
     part: PartId | null,
   ): Promise<void> {
-    const variant: CharacterData = { ...character, parts: { ...character.parts, [slot]: part } };
+    const parts = { ...character.parts, [slot]: part };
+    for (const covering of this.pack.thumbnailWithout?.[slot] ?? []) parts[covering] = null;
+    const variant: CharacterData = { ...character, parts };
     const focus = this.pack.focus?.[slot] ?? { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height };
-    const layers = planLayers(this.registry, this.pack, variant);
+    const layers = (part && planIcon(this.registry, this.pack, variant, part)) || planLayers(this.registry, this.pack, variant);
     const images = await this.loadAll(layers);
     const ctx = target.getContext('2d');
     if (!ctx) return;

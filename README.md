@@ -1,6 +1,6 @@
 # Character Designer
 
-A "create your character" editor built as a module. One character profile shows as **realistic 3D**, **low-poly 3D** and **2D**. It has tabs for hair, face, face shape, outfit, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
+A "create your character" editor built as a module. One character profile shows as **realistic 3D**, **low-poly 3D** and **2D**. It has tabs for hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
 - **2D renderer** (`src/renderers/layered2d`): stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
@@ -95,7 +95,9 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
   "name": "Wren",
   "registry": "placeholder",
   "parts": { "hair": "hair.long", "eyes": "eyes.sharp", "brows": "brows.stern", "mouth": "mouth.smirk",
-             "outfit": "outfit.robe", "body": "body.slim",
+             "top": "top.field", "bottom": "bottom.cargo", "shoes": "shoes.boots", "gloves": null,
+             "chest": "chest.soldier", "shoulders": null, "arms": null, "belt": "belt.soldier", "legs": null, "back": null,
+             "body": "body.slim",
              "hat": null, "glasses": "acc.glasses", "earrings": "earrings.studs", "neck": null },
   "tints": { "skin": "#e0b08f", "hair": "#c0392b", "eyes": "#3f8f6b",
              "outfitPrimary": "#1e272e", "outfitSecondary": "#c9a227", "accent": "#c0392b" },
@@ -118,7 +120,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
 
 - `parts` maps slot id to part id (`null` = empty optional slot). `tints` maps tint channel to `#rrggbb`.
 - `meta` belongs to other tools. The designer never touches it, so lore links or stats survive a round trip.
-- Import is forgiving: a part or color the current registry doesn't know falls back to the default and comes back as a warning, so a character made with a bigger art pack still opens in a smaller one.
+- Import is forgiving: a part or color the current registry doesn't know falls back to the default and comes back as a warning, so a character made with a bigger art pack still opens in a smaller one. Parts the registry has `retired` turn into what replaced them, so files with the old single `outfit` keep their clothes.
 - `personality` is optional. Each trait keeps the die result, the entry id and the text, so a game can show or use the text without the roll tables.
 - `stats` (v2) holds point-buy stats, e.g. `{ "str": 7, "int": 6, "luck": 4 }`. They are **cosmetic**: games show them as flavor (titles, dialogue, idle animations) and never use them for gameplay numbers.
 - `face` (v2) holds the default expression and an optional painted layer: `{ "expression": "smug", "paint": "data:image/png;base64,…" }`.
@@ -192,7 +194,25 @@ An entry covers `min` to `max` (inclusive), so weighting is just a wider range: 
 3. **3D asset** (later): add an entry to the 3D pack under the same id.
 4. `checkCoverage(registry, pack)` lists parts a pack is missing and entries the registry doesn't know. `tests/packs.test.ts` runs it on the placeholder packs; copy that test for your own packs.
 
-For outfits that need a different drawing per body type, use `variantsBy: 'body'` with `variants: { 'body.slim': [...], 'body.broad': [...] }`. The 3D binding takes the same option.
+For clothes that need a different drawing per body type, use `variantsBy: 'body'` with `variants: { 'body.slim': [...], 'body.broad': [...] }`. The 3D binding takes the same option.
+
+A 2D part that is out of frame on the character (shoes on a bust) has empty `layers` and an `icon`: layers that picture it alone, for its thumbnail.
+
+## Clothes and armor
+
+| Tab | Slots |
+| --- | --- |
+| Clothes | `top`, `bottom`, `shoes`, `gloves` (may be empty) |
+| Armor | `chest`, `shoulders`, `arms`, `belt`, `legs`, `back` (all may be empty); helmets are in the `hat` slot |
+
+Any piece goes with any other. Armor is looks only, like stats.
+
+- **Sets** (`sets` in the registry) put on several parts, and their colors, in one tap: `store.applySet('soldier')`. A character only stores its parts, so a set can change later without touching saves. A set can also empty slots, like `no-armor`.
+- **Renaming or splitting parts:** list the old part id under `retired` with what replaces it. Old files then load without warnings. Slots the file already names win.
+- **Colors:** armor plates use the `armor` channel, straps, pouches and packs use `straps`.
+- **Low-poly 3D:** clothes are paint and armor is meshes, see [Low-poly 3D](#low-poly-3d).
+- **2D:** the canvas ends at the hips, so pants, shoes, gloves, arm and leg armor only show as thumbnails.
+- **Realistic 3D** has no separate pieces yet. It shows the closest of its four whole outfits (`outfitFor` in `src/content/realistic/pack.ts`): any chest armor becomes plate armor in the armor color. The helmet does show.
 
 ## Art spec (your own 2D parts)
 
@@ -208,10 +228,12 @@ Every layer is a full-canvas image, already in position. The renderer draws laye
 
 | z | Layer |
 | --- | --- |
+| 5 | backpack |
 | 10 | hair back |
 | 20 | body / skin |
 | 25 | beard |
-| 30–32 | outfit, outfit trim, outfit details |
+| 30–32 | top, its trim, its details |
+| 34–36 | chest armor and belt, plates over them, shoulder armor and backpack straps |
 | 40 | neck accessory (scarf) |
 | 44 | mouth |
 | 45–47 | eye whites, iris (tinted), lines + highlights |
@@ -246,16 +268,19 @@ const view = new ThreeRenderer(registry, pack);
 It is built on the **Humanoid base mesh** (`assets-src/humanoid`: `Humanoid.blend`/`.fbx`, 402 triangles, 1.8 m, T-pose, no rig) using its **NonOverlapping** UV layout. The Overlapping layout is shipped as well (`humanoidPack('overlapping')`).
 
 - `scripts/humanoid-to-ts.mjs` converts the FBX into `src/content/humanoid/mesh.data.ts` (positions, both UV sets, and a body region per triangle read from the colored islands of `NonOverlapping.png`: head, torso, arms, hands, legs, feet, soles). Rerun it after editing the model.
-- One character texture (2048 px) is painted per character: skin everywhere, then the outfit's regions in their tints (`HUMANOID_OUTFITS`: shirt, sleeves, pants, shoes), then the face square (decals for the expression + face paint) warped onto the head's front triangles. The decal layout (`HUMANOID_FACE_LAYOUT`) sits on the eye and mouth marks of the supplied textures.
+- One character texture (2048 px) is painted per character: skin everywhere, then the clothes in their tints, then the face square (decals for the expression + face paint) warped onto the head's front triangles. The decal layout (`HUMANOID_FACE_LAYOUT`) sits on the eye and mouth marks of the supplied textures.
+- **Clothes** (`src/content/humanoid/clothes.ts`) are lists of fills and ink lines, cut by planes in body space (centimeters on the average body, mirrored), e.g. `{ fill: 'shoes', on: LEGS, where: [below(24)] }`. Edges land where the plane is, not at the nearest triangle, and a new garment works on every body type.
+- **Armor** (`src/content/humanoid/armor.ts`) is built from *shells* (the body's own triangles inside some planes, pushed out along the surface; they keep the body's skin weights, so they bend with it) and *plates* (stiff beveled polygons on one bone, or shared between two at a joint). It is placed on the average body and goes through the body type's reshape. Straps that lie flat are painted like clothes. The full soldier set is about 1,470 triangles on the average body, against 402 for the body itself; `tests/armor.test.ts` holds the budget at 1,900 on any body.
+- **Your own skinned armor:** put `userData.wornBones` (bone names in the order of the mesh's `skinIndex`) on a skinned mesh made in the body's bind pose, and the renderer hangs it on the body's skeleton.
 - Body types widen or slim the torso and legs; the head stays as modeled.
-- **Female body** (`body.female`, `src/content/humanoid/female.ts`): the same mesh reshaped (narrower shoulders and waist, slimmer limbs, rounded chest and glutes). Its curved areas are subdivided, so it has more triangles than the other types, but it shares their UVs, outfits, anchors, bone names and clips. The numbers at the top of the file (`WIDTH`, `DEPTH`, `CHEST`, `GLUTE`) set the shape.
+- **Female body** (`body.female`, `src/content/humanoid/female.ts`): the same mesh reshaped (narrower shoulders and waist, slimmer limbs, rounded chest and glutes). Its curved areas are subdivided, so it has more triangles than the other types, but it shares their UVs, clothes, armor, anchors, bone names and clips. The numbers at the top of the file (`WIDTH`, `DEPTH`, `CHEST`, `GLUTE`) set the shape.
 - **Hair and accessories are 2.5D:** drawings on a few flat strips and cards, unlit, with cut-out edges (`src/content/placeholder/drawn.ts`: strands, knit, chain links, lenses...). The drawings are computed per pixel and tinted like the 2D art, so there are no image files. A crown of fixed ribbons covers the skull, the scalp under it is painted into the character texture, and bangs, sides and tails are ribbons on springs. `tests/drawn.test.ts` holds the budget: at most 150 triangles and 20 spring joints per hairstyle, 80 triangles and 2 joints per accessory.
 - Hair and accessories are modeled in a roomy design-head space and fitted onto the Humanoid head and neck; their attach points (`crown`, `eyes`, `head`, `earL`, `earR`, `neck`) are exported fitted.
 
 - Faces on the Humanoid use the **anime** decal style (`FaceLayout.style`): large glossy eyes with two catchlights, bold lashes, thin brows, a small shaded nose and mouth, soft blush, for every expression. `realistic` (shaded eyes, hair-stroke brows, lips) and `cartoon` are also available.
 - **Face animation:** `FaceAnimator` (core) drives any renderer with `setFaceState`/`setExpression`: `talk(text)` flaps the lips through visemes made from the text, it blinks on its own, and `react('angry', ms)` shows an expression for a moment (hit, attack...). The 3D renderer only re-warps the face over a cached body texture, so this is cheap. The maker's 3D view has a test panel that plays every clip by group, with its weapon or seat and some face reactions.
 - **Spring physics:** each hair ribbon hangs on a chain of one or two spring joints (`springJoint`, `SpringBones`), and hoop earrings, the pendant and the scarf tail on one each, so they sway and settle. Head and shoulder spheres (`pack.springColliders`) keep them out of the body. In the maker, orbiting the camera swings them as if the character turned (`springs: 'camera'`, the default). Games that put `renderer.object` in their own scene call `renderer.updateSprings(dt)` each frame. A glTF part can bring its own hair armature: `springs: { match: '^Hair' }` turns the matching bones into spring chains.
-- **Soft bones:** the female body adds four spring bones after the 17 rig bones, `left/rightBust` under `chest` and `left/rightGlute` under `hips`. They lag slightly behind jumps and turns and settle in under a second. `maxAngle` (a spring option any joint can use) caps them at a few degrees. Tune or stiffen them in `CHEST_REST` and `GLUTE_REST`; clips never animate them, and `springs: false` turns them off with the rest.
+- **Soft bones:** the female body adds four spring bones after the 17 rig bones, `left/rightBust` under `chest` and `left/rightGlute` under `hips`. They lag slightly behind jumps and turns and settle in under a second; chest armor holds the bust still. `maxAngle` (a spring option any joint can use) caps them at a few degrees. Tune or stiffen them in `CHEST_REST` and `GLUTE_REST`; clips never animate them, and `springs: false` turns them off with the rest.
 
 - **Rig:** the body is a skinned mesh with a 17-bone skeleton (VRM names: `hips`, `spine`, `chest`, `neck`, `head`, `left/rightUpperArm`, `LowerArm`, `Hand`, `UpperLeg`, `LowerLeg`, `Foot`; `src/content/humanoid/rig.ts`). Skin weights come from vertex positions, so the flat-shaded mesh never cracks. Anchors (hats, glasses, earrings, hair, neckwear) and spring colliders follow the head and neck bones. Poses are written as limb directions and turned into clips: `idle` loops (relaxed arms, breathing), `renderer.play('jump' | 'attack' | 'hit' | 'cheer' | 'talk')` plays one and blends back. Games that render `object` themselves call `renderer.update(dt)` each frame.
 
@@ -285,9 +310,9 @@ node scripts/ual-to-clips.mjs UAL1_Standard.glb UAL2_Standard.glb
 The 3D path reuses everything except the asset pack:
 
 - **Same registry and part ids.** A `ThreePack` maps each part id to a binding. Saved characters load unchanged.
-- **Bindings:** hair and accessories are procedural strips and cards (`ctx.material(channel, { unlit: true, map })`); face parts use `{ kind: 'face' }` (drawn into the face square, `pack.face`) and outfits `{ kind: 'texture' }` (painted into the character texture, `pack.texture`, which meshes get through `ctx.textureMaterial()`).
+- **Bindings:** hair and accessories are procedural strips and cards (`ctx.material(channel, { unlit: true, map })`); face parts use `{ kind: 'face' }` (drawn into the face square, `pack.face`) and clothes `{ kind: 'texture' }` (painted into the character texture, `pack.texture`, which meshes get through `ctx.textureMaterial()`).
 - **Real models later:** use `{ kind: 'gltf', url, node, materials }`. One GLB can hold every hairstyle as named nodes (`node: 'Hair_Long'`). `materials` maps glTF material names to tint channels (`{ Hair: 'hair', Tie: 'accent' }`); give those materials white or grayscale base colors/textures in Blender so the tint multiplies cleanly, the same rule as the 2D art.
-- **Body types:** either one outfit mesh per body type (`variantsBy: 'body'` + `variants`) or one mesh with shape keys/morph targets (not wired up yet).
+- **Body types:** either one clothing mesh per body type (`variantsBy: 'body'` + `variants`) or one mesh with shape keys/morph targets (not wired up yet).
 - **Posing/animation:** for a rigged character, skin every part mesh to the same armature in Blender so swapped parts follow one skeleton. The renderer currently places parts statically; binding them to a shared skeleton is the next step once a rigged base exists.
 - **Renderer contract:** anything that implements `CharacterRenderer` (`mount`, `render`, `dispose`, optional `exportImage`) plugs into the designer UI.
 

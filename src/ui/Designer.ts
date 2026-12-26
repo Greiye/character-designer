@@ -1,12 +1,13 @@
 import { MAX_PAINT_LENGTH, type ExpressionDef } from '../core/face';
 import { rangeLabel, type PersonalityDef, type RollTable } from '../core/personality';
+import { wearsSet } from '../core/character';
 import type { PartRegistry } from '../core/registry';
 import type { CharacterRenderer } from '../core/renderer';
 import { importCharacter, serializeCharacter } from '../core/schema';
 import { canSetStat, defaultStats, remainingPoints, type StatsDef } from '../core/stats';
 import { CharacterStore } from '../core/store';
 import type { ShapeSliderDef } from '../core/shape';
-import type { CharacterData, PartId, SlotDef, SlotId, TintChannelId } from '../core/types';
+import type { CharacterData, PartId, PartSetDef, SlotDef, SlotId, TintChannelId } from '../core/types';
 import { DEFAULT_VIEW_OPTIONS, hideableSlots, mergeViewOptions, type ViewOptions } from '../core/options';
 import { button, el } from './dom';
 import { OptionsPanel } from './OptionsPanel';
@@ -433,6 +434,8 @@ export class Designer {
     const face = this.options.face;
     const faceTab = !!face && id === (face.category ?? 'face');
     if (faceTab) this.body.appendChild(this.expressionSection(face));
+    const sets = this.registry.sets.filter((s) => s.category === id);
+    if (sets.length) this.body.appendChild(this.setSection(sets));
     const slots = this.registry.slotsIn(id);
     for (const slot of slots) this.body.appendChild(this.slotSection(slot));
     const channels = [...new Set(slots.flatMap((s) => s.tintChannels ?? []))];
@@ -440,6 +443,17 @@ export class Designer {
     if (faceTab) this.body.appendChild(this.paintSection());
     this.syncSelection();
     this.drawThumbnails();
+  }
+
+  /** One-tap sets: each fills several slots at once. */
+  private setSection(sets: PartSetDef[]): HTMLElement {
+    const row = el('div', { class: 'cd-chips' });
+    for (const set of sets) {
+      const chip = button(set.label, () => this.store.applySet(set.id), 'cd-chip');
+      chip.dataset.set = set.id;
+      row.appendChild(chip);
+    }
+    return el('section', { class: 'cd-section' }, [el('h3', {}, ['Sets']), row]);
   }
 
   private slotSection(slot: SlotDef): HTMLElement {
@@ -918,6 +932,11 @@ export class Designer {
       tile.classList.toggle('is-selected', selected);
       tile.setAttribute('aria-checked', String(selected));
       tile.tabIndex = selected ? 0 : -1;
+    }
+    for (const chip of this.body.querySelectorAll<HTMLElement>('.cd-chip[data-set]')) {
+      const worn = wearsSet(this.registry, character, chip.dataset.set!);
+      chip.classList.toggle('is-selected', worn);
+      chip.setAttribute('aria-pressed', String(worn));
     }
     for (const swatch of this.body.querySelectorAll<HTMLElement>('.cd-swatch')) {
       swatch.classList.toggle('is-selected', character.tints[swatch.dataset.channel!] === swatch.dataset.color);

@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   CHARACTER_FORMAT,
   CharacterStore,
+  PartRegistry,
+  applySet,
   createCharacter,
   createRng,
   randomizeCharacter,
   resetCharacter,
   setPart,
   setTint,
+  wearsSet,
 } from '../src/core';
-import { tiny } from './helpers';
+import { tiny, tinyDef } from './helpers';
 
 describe('character', () => {
   it('starts at registry defaults', () => {
@@ -65,6 +68,37 @@ describe('character', () => {
       expect(c.parts.hat === null || c.parts.hat === 'hat.cap').toBe(true);
       expect(c.tints.skin).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+
+  it('puts on sets and knows when one is worn', () => {
+    const r = new PartRegistry({
+      ...structuredClone(tinyDef),
+      sets: [
+        { id: 'capped', label: 'Capped', category: 'extras', parts: { hat: 'hat.cap' }, tints: { hair: '#ff0000' } },
+        { id: 'bare', label: 'Bare', category: 'extras', parts: { hat: null } },
+      ],
+    });
+    const c = createCharacter(r);
+    expect(wearsSet(r, c, 'bare')).toBe(true);
+    const on = applySet(r, c, 'capped');
+    expect(on.parts).toEqual({ ...c.parts, hat: 'hat.cap' });
+    expect(on.tints).toEqual({ ...c.tints, hair: '#ff0000' });
+    expect(wearsSet(r, on, 'capped')).toBe(true);
+    expect(wearsSet(r, setTint(r, on, 'hair', '#00ff00'), 'capped')).toBe(false);
+    expect(wearsSet(r, on, 'nope')).toBe(false);
+    expect(() => applySet(r, c, 'nope')).toThrow(/Unknown set/);
+    const store = new CharacterStore(r);
+    store.applySet('capped');
+    expect(store.get().parts.hat).toBe('hat.cap');
+  });
+
+  it('leaves a slot empty as often as it asks', () => {
+    const def = structuredClone(tinyDef);
+    def.slots[2]!.emptyChance = 1;
+    const r = new PartRegistry(def);
+    const hats = Array.from({ length: 30 }, (_, seed) => randomizeCharacter(r, createCharacter(r), createRng(seed)).parts.hat);
+    expect(hats.every((h) => h === null)).toBe(true);
+    expect(randomizeCharacter(r, createCharacter(r), createRng(1), { emptyChance: 0 }).parts.hat).toBe('hat.cap');
   });
 
   it('can randomize only some slots', () => {

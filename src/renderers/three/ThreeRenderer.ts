@@ -316,7 +316,7 @@ export class ThreeRenderer implements CharacterRenderer {
       const part = character.parts[slot.id];
       const binding = part ? this.pack.parts[part] : undefined;
       if (!part || !binding) continue;
-      const variant = binding.variantsBy ? (character.parts[binding.variantsBy] ?? '') : '';
+      const variant = [binding.variantsBy ?? []].flat().map((s) => character.parts[s] ?? '').join('|');
       wanted.set(slot.id, { part, key: `${part}|${variant}`, binding });
     }
 
@@ -363,6 +363,7 @@ export class ThreeRenderer implements CharacterRenderer {
     if ([...built.values()].some((e) => e.object.getObjectByProperty('isBone', true))) rigChanged = true;
     if (rigChanged) this.bindRig(character);
     if (built.size) {
+      this.bindWorn();
       this.springs.rebuild();
       this.kickSprings();
     }
@@ -373,6 +374,33 @@ export class ThreeRenderer implements CharacterRenderer {
     this.applyTints(character);
     await this.updateFace(character, token);
     this.requestFrame();
+  }
+
+  /** Hangs worn skinned meshes (`userData.wornBones`) on the body's bones. */
+  private bindWorn(): void {
+    const worn: THREE.SkinnedMesh[] = [];
+    let body: THREE.SkinnedMesh | undefined;
+    this.root.traverse((node) => {
+      const mesh = node as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      if (mesh.userData.wornBones) worn.push(mesh);
+      else if (mesh.skeleton?.bones.some((b) => b.name === 'hips')) body ??= mesh;
+    });
+    if (!body) return;
+    const { bones, boneInverses } = body.skeleton;
+    const skeletons = new Map<string, THREE.Skeleton>();
+    for (const mesh of worn) {
+      const names = mesh.userData.wornBones as readonly string[];
+      const key = names.join();
+      let skeleton = skeletons.get(key);
+      if (!skeleton) {
+        const at = names.map((name) => Math.max(0, bones.findIndex((b) => b.name === name)));
+        skeletons.set(key, (skeleton = new THREE.Skeleton(at.map((i) => bones[i]!), at.map((i) => boneInverses[i]!))));
+      }
+      if (mesh.skeleton?.bones[0] === skeleton.bones[0]) continue; // still on this body
+      mesh.skeleton?.dispose();
+      mesh.bind(skeleton, body.bindMatrix);
+    }
   }
 
   /**
@@ -866,6 +894,7 @@ function disposeObject(object: THREE.Object3D): void {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
     if (!sharedGeometry) mesh.geometry?.dispose();
+    (mesh as Partial<THREE.SkinnedMesh>).skeleton?.dispose();
     for (const material of asArray(mesh.material)) {
       if (material.userData.shared !== true) material.dispose();
     }

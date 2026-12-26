@@ -1,4 +1,5 @@
 import {
+  applySet,
   createCharacter,
   randomizeCharacter,
   resetCharacter,
@@ -73,6 +74,11 @@ export class CharacterStore {
 
   setPart(slot: SlotId, part: PartId | null): void {
     this.set(setPart(this.registry, this.current, slot, part));
+  }
+
+  /** Put on a whole set of the registry in one step. */
+  applySet(id: string): void {
+    this.set(applySet(this.registry, this.current, id));
   }
 
   setTint(channel: TintChannelId, color: string): void {

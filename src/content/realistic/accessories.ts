@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { springJoint } from '../../renderers/three/springs';
 import type { BuildContext, ThreeBinding } from '../../renderers/three/types';
-import { ANCHORS, EAR_X, EAR_Y, HEAD_R, HEAD_SCALE, HEAD_Y, at, decal, fitted, group, mesh, pair, procedural, type Fit } from '../placeholder/three';
+import { ANCHORS, EAR_X, EAR_Y, HEAD_R, HEAD_SCALE, HEAD_Y, HELMETS, at, decal, fitted, group, mesh, pair, procedural, type Fit } from '../placeholder/three';
 
 const HEAD_SEGMENTS = 10;
 const TUBE_SEGMENTS = 4;
@@ -125,7 +125,7 @@ const EARRINGS: Record<string, ThreeBinding> = {
 /** All of them, fitted onto a head. */
 export function headAccessories(head: Fit): Record<string, ThreeBinding> {
   const parts: Record<string, ThreeBinding> = {};
-  for (const [id, binding] of Object.entries({ ...HATS, ...GLASSES, ...EARRINGS })) {
+  for (const [id, binding] of Object.entries({ ...HATS, ...HELMETS, ...GLASSES, ...EARRINGS })) {
     const anchor = (binding.kind === 'procedural' && binding.anchor) as keyof typeof ANCHORS;
     parts[id] = fitted(binding, head, ANCHORS[anchor]);
   }

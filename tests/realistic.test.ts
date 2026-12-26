@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CharacterStore, PartRegistry, checkCoverage, importCharacter, serializeCharacter } from '../src/core';
+import { CharacterStore, PartRegistry, checkCoverage, createCharacter, importCharacter, serializeCharacter } from '../src/core';
 import { PLACEHOLDER_EXPRESSIONS, PLACEHOLDER_SHAPE, placeholderPack2D, placeholderRegistry } from '../src/content/placeholder';
 import { planLayers } from '../src/renderers/layered2d';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
 import { EXPRESSION_UNITS, HumanAsset, addMorph, faceUnits, type HumanMeta } from '../src/content/realistic/human';
 import { ClothSheet } from '../src/content/realistic/cloth';
 import { memoryFaceScans, readFaceScan, type FaceScan } from '../src/content/realistic/likeness';
-import { realisticPack, type RealisticAssets } from '../src/content/realistic/pack';
+import { outfitFor, realisticPack, type RealisticAssets } from '../src/content/realistic/pack';
 
 const file = (name: string) => readFileSync(new URL(`../public/realistic/${name}`, import.meta.url));
 const meta = JSON.parse(file('human.json').toString()) as HumanMeta;
@@ -80,7 +80,10 @@ describe('realistic asset', () => {
 
 describe('clothes', () => {
   it('has every garment of every outfit, with folds, shading and stitching', () => {
-    for (const { id } of registry.partsFor('outfit')) {
+    const base = createCharacter(registry).parts;
+    const worn = [...registry.partsFor('top').map(({ id }) => ({ ...base, top: id })), { ...base, chest: 'chest.soldier' }].map(outfitFor);
+    expect(new Set(worn)).toEqual(new Set(Object.keys(meta.outfits)));
+    for (const id of worn) {
       for (const name of meta.outfits[id]!.parts) {
         const n = meta.parts[`g.${name}`]!.verts;
         for (const [key, per] of [['ref', 4], ['w', 4], ['h', 1], ['off', 3], ['ao', 1], ['st', 3], ['uv', 2]] as const) {

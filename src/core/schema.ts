@@ -120,6 +120,12 @@ export function importCharacter(
   const parts = isPlainObject(data.parts) ? (data.parts as Record<string, unknown>) : {};
   const relocated: [string, string][] = [];
   for (const [slotId, partId] of Object.entries(parts)) {
+    const replacement = typeof partId === 'string' ? registry.replacementFor(partId) : undefined;
+    if (replacement) {
+      // An older save: same clothes, now in slots of their own. What the file says about those slots wins.
+      for (const [slot, part] of Object.entries(replacement)) if (!(slot in parts) || slot === slotId) base.parts[slot] = part;
+      continue;
+    }
     const slot = registry.slot(slotId);
     if (!slot) {
       // A slot this registry dropped, holding a part it moved elsewhere: follow the part.

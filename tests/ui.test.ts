@@ -53,7 +53,7 @@ describe('Designer', () => {
   it('shows a tab per category and the first tab’s options', () => {
     setup();
     const tabs = [...document.querySelectorAll('.cd-tab')].map((t) => t.textContent);
-    expect(tabs).toEqual(['Hair', 'Face', 'Outfit', 'Body Type', 'Accessories']);
+    expect(tabs).toEqual(['Hair', 'Face', 'Clothes', 'Armor', 'Body Type', 'Accessories']);
     const tiles = [...document.querySelectorAll<HTMLElement>('.cd-tile')].map((t) => t.dataset.part);
     expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', 'hair.swept', '', 'beard.stubble', 'beard.short', 'beard.full']);
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('hair.crop');
@@ -76,6 +76,24 @@ describe('Designer', () => {
     expect(designer.store.get().parts.neck).toBe('acc.scarf');
     document.querySelector<HTMLElement>('.cd-tile[data-slot="neck"][data-part=""]')!.click();
     expect(designer.store.get().parts.neck).toBeNull();
+  });
+
+  it('puts on a whole set in one step and marks the one worn', () => {
+    const { designer } = setup();
+    document.querySelector<HTMLElement>('[data-category="armor"]')!.click();
+    const chip = (id: string) => document.querySelector<HTMLElement>(`.cd-chip[data-set="${id}"]`)!;
+    expect(chip('soldier').getAttribute('aria-pressed')).toBe('false');
+    expect(chip('no-armor').getAttribute('aria-pressed')).toBe('true');
+    chip('soldier').click();
+    expect(designer.store.get().parts).toMatchObject({ hat: 'hat.helmet', chest: 'chest.soldier', top: 'top.field', back: 'back.pack' });
+    expect(chip('soldier').getAttribute('aria-pressed')).toBe('true');
+    [...document.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!.click();
+    expect(designer.store.get().parts).toMatchObject({ hat: null, chest: null, top: 'top.jacket' });
+    chip('soldier').click();
+    document.querySelector<HTMLElement>('.cd-tile[data-slot="shoulders"][data-part=""]')!.click();
+    expect(chip('soldier').getAttribute('aria-pressed')).toBe('false');
+    chip('no-armor').click();
+    expect(designer.store.get().parts).toMatchObject({ hat: null, chest: null, top: 'top.field' });
   });
 
   it('sets tints from swatches', () => {
@@ -109,7 +127,7 @@ describe('Designer', () => {
     const { designer } = setup();
     const undo = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!;
     expect(undo.disabled).toBe(true);
-    designer.store.setPart('outfit', 'outfit.robe');
+    designer.store.setPart('top', 'top.robe');
     for (let i = 0; i < 5; i++) designer.store.setTint('hair', `#00000${i}`);
     const tinted = designer.store.get();
     designer.store.reset();
@@ -119,7 +137,7 @@ describe('Designer', () => {
     expect(designer.store.get()).toBe(tinted);
     undo.click();
     while (!undo.disabled) undo.click();
-    expect(designer.store.get().parts.outfit).toBe('outfit.jacket');
+    expect(designer.store.get().parts.top).toBe('top.jacket');
   });
 
   it('moves between tabs with the arrow keys', () => {
