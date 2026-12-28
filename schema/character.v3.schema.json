@@ -147,7 +147,7 @@
     },
     "likeness": {
       "type": "object",
-      "description": "Face scan worn in the realistic look. Only a reference: the scan is a private file that never travels in this JSON. Tools without the file show the slider face.",
+      "description": "Face scan worn in the stylized look. Only a reference: the scan is a private file that never travels in this JSON. Tools without the file show the slider face.",
       "required": [
         "id",
         "name"

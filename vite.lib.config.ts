@@ -15,7 +15,7 @@ export default defineConfig({
         'renderer-three': 'src/renderers/three/index.ts',
         ui: 'src/ui/index.ts',
         'content-placeholder': 'src/content/placeholder/index.ts',
-        'content-realistic': 'src/content/realistic/index.ts',
+        'content-stylized': 'src/content/stylized/index.ts',
         'content-placeholder-three': 'src/content/placeholder/three.ts',
       },
     },

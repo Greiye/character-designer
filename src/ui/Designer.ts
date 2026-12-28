@@ -46,6 +46,8 @@ export interface ScanOptions {
   /** View that shows scans; the designer switches to it when one is put on. */
   view?: string;
   list(): Promise<ScanInfo[]>;
+  /** That view can show a scan's own hair and beard. */
+  hair?: boolean;
   /** Reads and stores a scan file. */
   add(text: string): Promise<ScanInfo>;
   remove(id: string): Promise<void>;
@@ -620,7 +622,7 @@ export class Designer {
     section.replaceChildren(
       el('h3', {}, ['Face scan']),
       row,
-      el('label', { class: 'cd-paint-tool' }, [hair, ' Use the scan’s own hair and beard']),
+      ...(scans.hair ? [el('label', { class: 'cd-paint-tool' }, [hair, ' Use the scan’s own hair and beard'])] : []),
       missing,
       el('div', { class: 'cd-actions' }, [
         button('Add scan file', () => this.scanInput.click(), 'cd-btn cd-btn-small'),

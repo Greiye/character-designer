@@ -219,7 +219,7 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   /**
    * Called after parts are built, and again whenever the character, its
    * expression, a viseme or a blink changes. Packs whose bodies are real
-   * geometry (the realistic look) update their meshes here.
+   * geometry (the stylized look) update their meshes here.
    */
   update?(root: Object3D, character: CharacterData, state: LiveState): void | Promise<void>;
   /**

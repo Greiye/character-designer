@@ -1,4 +1,4 @@
-import { browserFaceScans, readFaceScan, type FaceScanStore } from '../content/realistic/likeness';
+import { browserFaceScans, readFaceScan, type FaceScanStore } from '../content/stylized/likeness';
 
 const REMOVED = 'character-designer.removed-faces';
 

@@ -28,7 +28,7 @@ export interface ViewOptions {
   hidden: SlotId[];
   /** Weave, seams and stitching. */
   fabricDetail: boolean;
-  /** Pores and fine lines. */
+  /** Fine relief on the skin. */
   skinDetail: boolean;
   shadows: boolean;
   /** 1 is normal. */

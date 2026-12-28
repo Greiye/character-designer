@@ -394,10 +394,11 @@ describe('Designer', () => {
     const designer = new Designer(host, {
       registry,
       storageKey: null,
-      renderers: [stub('2d'), stub('realistic')],
-      shape: [{ id: 'jaw', label: 'Jaw', group: 'Jaw', looks: ['realistic'] }],
+      renderers: [stub('2d'), stub('stylized')],
+      shape: [{ id: 'jaw', label: 'Jaw', group: 'Jaw', looks: ['stylized'] }],
       scans: {
-        view: 'realistic',
+        view: 'stylized',
+        hair: true,
         list: async () => [{ id: 'me', name: 'Me', defaults: { parts: { hair: 'hair.spiky', beard: 'nope' }, tints: { skin: '#906d52' } } }],
         add: async () => ({ id: 'me', name: 'Me' }),
         remove: async () => {},

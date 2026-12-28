@@ -42,7 +42,7 @@ const GROUPS: { label: string; rows: Row[] }[] = [
   { label: 'Show', rows: [{ type: 'slots', key: 'hidden' }] },
   { label: 'Detail', rows: [
     { type: 'toggle', key: 'fabricDetail', label: 'Fabric weave and seams' },
-    { type: 'toggle', key: 'skinDetail', label: 'Skin texture' },
+    { type: 'toggle', key: 'skinDetail', label: 'Skin relief' },
     { type: 'toggle', key: 'shadows', label: 'Shadows' },
   ] },
   { label: 'Lighting', rows: [
