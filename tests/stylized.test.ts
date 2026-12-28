@@ -55,8 +55,9 @@ describe('stylized asset', () => {
   });
 
   it('has both ends of every slider, and every slider in the UI list', () => {
-    expect(meta.sliders.map((s) => s.id).sort()).toEqual(PLACEHOLDER_SHAPE.map((s) => s.id).sort());
-    for (const def of PLACEHOLDER_SHAPE) {
+    const own = PLACEHOLDER_SHAPE.filter((s) => !s.looks || s.looks.includes('stylized'));
+    expect(meta.sliders.map((s) => s.id).sort()).toEqual(own.map((s) => s.id).sort());
+    for (const def of own) {
       expect(human.morph(`${def.id}+`), def.id).not.toBeNull();
       if ((def.min ?? -1) < 0) expect(human.morph(`${def.id}-`), def.id).not.toBeNull();
     }

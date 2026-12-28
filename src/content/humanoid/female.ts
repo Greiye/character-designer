@@ -1,17 +1,13 @@
 /**
- * The female body type: the Humanoid mesh reshaped, not a second model. It
- * keeps the UVs, texture painting, bone names and clips of the other types.
+ * The female body type: the low-poly body reshaped, not a second model. It
+ * keeps the bone names, clips, clothes and armor of the other types.
  *
- * - `refineFemale` splits the long triangles of the chest, hips and thighs so
- *   there are enough vertices to curve. Edges split by a rule that only looks
- *   at their two endpoints, so neighboring triangles always agree and the
- *   non-indexed mesh never cracks.
  * - `reshapeFemaleCm` narrows the shoulders and waist, slims the arms and
  *   legs, and rounds the chest and glutes.
  * - `FEMALE_SOFT_BONES` are four extra spring bones under `chest` and `hips`
  *   for secondary motion. Clips don't animate them; SpringBones does.
  *
- * All positions are in mesh centimeters, before reshaping unless noted.
+ * All positions are in body centimeters, before reshaping unless noted.
  */
 import type { SoftBone } from './rig';
 
@@ -100,73 +96,6 @@ export function reshapeFemaleCm(x: number, y: number, z: number): Vec3 {
     out += m.facing * m.height * Math.max(moundAt(m, 1, x, y, z), moundAt(m, -1, x, y, z));
   }
   return [x * WIDTH(y), y, out];
-}
-
-/** Splits where the body needs to curve: around these points, down to edges of about `edge`. */
-const REFINE: { center: Vec3; radius: number; edge: number }[] = [
-  { center: [CHEST.x, CHEST.y, 12], radius: 11, edge: 10.5 },
-  { center: [-CHEST.x, CHEST.y, 12], radius: 11, edge: 10.5 },
-  { center: [GLUTE.x, GLUTE.y, -8], radius: 12, edge: 11 },
-  { center: [-GLUTE.x, GLUTE.y, -8], radius: 12, edge: 11 },
-];
-
-const distance = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
-
-function splits(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
-  // Symmetric in a and b, bit for bit, so both triangles on an edge decide the same.
-  const length = distance(a, b);
-  return REFINE.some(({ center, radius, edge }) => {
-    if (length <= edge) return false;
-    const d = Math.hypot((a[0]! + b[0]!) / 2 - center[0], (a[1]! + b[1]!) / 2 - center[1], (a[2]! + b[2]!) / 2 - center[2]);
-    return d < radius + length * 0.25;
-  });
-}
-
-/** Vertex: x, y, z, u, v. */
-type Vertex = number[];
-type Triangle = [Vertex, Vertex, Vertex];
-const middle = (a: Vertex, b: Vertex): Vertex => a.map((v, i) => (v + b[i]!) / 2);
-
-/** The mesh (3 positions and 2 UVs per corner) with the curved areas subdivided. Shape and UVs don't change. */
-export function refineFemale(positions: Float32Array, uvs: Float32Array): { positions: Float32Array; uvs: Float32Array } {
-  const corner = (i: number): Vertex => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!, uvs[i * 2]!, uvs[i * 2 + 1]!];
-  let triangles: Triangle[] = [];
-  for (let i = 0; i < positions.length / 3; i += 3) triangles.push([corner(i), corner(i + 1), corner(i + 2)]);
-  for (let pass = 0; pass < 4; pass++) {
-    const next: typeof triangles = [];
-    for (const tri of triangles) {
-      const cut = [0, 1, 2].map((i) => splits(tri[i]!, tri[(i + 1) % 3]!));
-      const count = cut.filter(Boolean).length;
-      if (!count) {
-        next.push(tri);
-        continue;
-      }
-      // Turn the triangle so the cases below are the only ones: cut edges first, starting at a-b.
-      const start = count === 1 ? cut.indexOf(true) : count === 2 ? (cut.indexOf(false) + 1) % 3 : 0;
-      const [a, b, c] = [tri[start]!, tri[(start + 1) % 3]!, tri[(start + 2) % 3]!];
-      const ab = middle(a, b);
-      if (count === 1) {
-        next.push([a, ab, c], [ab, b, c]);
-        continue;
-      }
-      const bc = middle(b, c);
-      if (count === 2) {
-        // Cut the rest along its shorter diagonal, so left and right come out alike.
-        next.push([ab, b, bc]);
-        if (distance(a, bc) <= distance(ab, c)) next.push([a, ab, bc], [a, bc, c]);
-        else next.push([a, ab, c], [ab, bc, c]);
-        continue;
-      }
-      const ca = middle(c, a);
-      next.push([a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]);
-    }
-    triangles = next;
-  }
-  const flat = triangles.flat();
-  return {
-    positions: Float32Array.from(flat.flatMap((v) => v.slice(0, 3))),
-    uvs: Float32Array.from(flat.flatMap((v) => v.slice(3))),
-  };
 }
 
 const soft = (name: string, parent: SoftBone['parent'], m: Mound, side: 1 | -1, rest: Pick<SoftBone, 'joint' | 'tail' | 'spring'>, most: number): SoftBone => ({

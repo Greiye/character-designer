@@ -11,7 +11,7 @@ import type { ViewOptions } from '../../core/options';
 import { springJoint } from '../../renderers/three/springs';
 import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack } from '../../renderers/three/types';
 import { HUMANOID_BONES, humanoidClips, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
-import { DESIGN_HEAD, type Fit } from '../placeholder/three';
+import { DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { headAccessories } from './accessories';
 import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './cloth';
 import {

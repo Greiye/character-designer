@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PartRegistry, createCharacter } from '../src/core';
-import { humanoidData } from '../src/content/humanoid';
+import { skinTriangles } from '../src/content/lowpoly/figure';
 import { HUMANOID_BONES, HUMANOID_POSES, humanoidClips, humanoidWeights, poseRotations } from '../src/content/humanoid/rig';
 import { placeholderRegistry } from '../src/content/placeholder';
 import { placeholderPackThree } from '../src/content/placeholder/three';
@@ -18,7 +18,7 @@ const ctx = (): BuildContext => ({
 
 describe('Humanoid rig', () => {
   it('skins every vertex with normalized weights on the right side', () => {
-    const { positions } = humanoidData();
+    const positions = skinTriangles();
     for (let i = 0; i < positions.length; i += 3) {
       const [x, y, z] = [positions[i]!, positions[i + 1]!, positions[i + 2]!];
       const weights = humanoidWeights(x, y, z);
@@ -40,7 +40,7 @@ describe('Humanoid rig', () => {
     if (binding.kind !== 'procedural') throw new Error('body');
     const body = binding.build(ctx()) as THREE.SkinnedMesh;
     expect(body.isSkinnedMesh).toBe(true);
-    expect(body.skeleton.bones.map((b) => b.name)).toEqual([...HUMANOID_BONES]);
+    expect(body.skeleton.bones.slice(0, 17).map((b) => b.name)).toEqual([...HUMANOID_BONES]);
     expect(body.geometry.getAttribute('skinWeight').count).toBe(body.geometry.getAttribute('position').count);
   });
 
@@ -57,7 +57,5 @@ describe('Humanoid rig', () => {
     expect(placeholderPackThree.idleAnimation).toBe('idle');
     expect(placeholderPackThree.anchors?.head?.bone).toBe('head');
     expect(placeholderPackThree.anchors?.neck?.bone).toBe('neck');
-    const hair = placeholderPackThree.parts['hair.long']!;
-    expect(hair.kind === 'procedural' && hair.anchor).toBe('head');
   });
 });

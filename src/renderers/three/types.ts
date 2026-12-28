@@ -99,7 +99,13 @@ export interface TextureBinding {
   variantsBy?: SlotId;
 }
 
-export type ThreeBinding = ProceduralBinding | GltfBinding | FaceBinding | TextureBinding;
+/** A part the pack draws into the body's own mesh (`update`), so a character stays one draw call. */
+export interface MergedBinding {
+  kind: 'merged';
+  variantsBy?: SlotId;
+}
+
+export type ThreeBinding = ProceduralBinding | GltfBinding | FaceBinding | TextureBinding | MergedBinding;
 
 /** A named attach point on the character (crown, ears, neck...). */
 export interface AnchorDef {
@@ -135,6 +141,9 @@ export interface FaceTextureDef {
   slots?: SlotId[];
   tintChannels?: TintChannelId[];
 }
+
+/** `springs` when the update put new spring joints on the character. */
+export type UpdateResult = void | undefined | 'springs';
 
 /** What a live pack is told when the character or its face changes. */
 export interface LiveState {
@@ -221,7 +230,7 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
    * expression, a viseme or a blink changes. Packs whose bodies are real
    * geometry (the stylized look) update their meshes here.
    */
-  update?(root: Object3D, character: CharacterData, state: LiveState): void | Promise<void>;
+  update?(root: Object3D, character: CharacterData, state: LiveState): UpdateResult | Promise<UpdateResult>;
   /**
    * Physics the pack runs itself (cloth), every frame after the pose. Inertia is
    * measured in `frame`'s space, or in the world without it, as for the spring

@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
-import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PartRegistry, checkCoverage, createCharacter, createRng, randomizeCharacter } from '../src/core';
+import { PartRegistry, checkCoverage, createCharacter } from '../src/core';
 import { PLACEHOLDER_CANVAS, placeholderPack2D, placeholderRegistry } from '../src/content/placeholder';
 import { placeholderPackThree } from '../src/content/placeholder/three';
 import { planIcon, planLayers } from '../src/renderers/layered2d';
-import type { BuildContext } from '../src/renderers/three';
 
 const registry = new PartRegistry(placeholderRegistry);
 
@@ -71,91 +69,7 @@ describe('placeholder content', () => {
     expect(order.lastIndexOf('hair')).toBeGreaterThan(order.lastIndexOf('eyes'));
   });
 
-  it('builds every 3D placeholder part', () => {
-    for (let seed = 0; seed < 6; seed++) {
-      const character = randomizeCharacter(registry, createCharacter(registry), createRng(seed));
-      const ctx: BuildContext = {
-        character,
-        faceMaterial: () => new THREE.MeshBasicMaterial(),
-        textureMaterial: () => new THREE.MeshBasicMaterial(),
-        material: (channel, options = {}) => {
-          const material = new THREE.MeshBasicMaterial({ color: options.color ?? '#ffffff' });
-          if (channel) material.userData.tintChannel = channel;
-          return material;
-        },
-      };
-      for (const [id, binding] of Object.entries(placeholderPackThree.parts)) {
-        const slot = registry.part(id)!.slot;
-        const expected = ['eyes', 'brows', 'mouth', 'beard'].includes(slot) ? 'face' : ['bottom', 'top', 'shoes', 'gloves'].includes(slot) ? 'texture' : 'procedural';
-        expect(binding.kind, id).toBe(expected);
-        if (binding.kind !== 'procedural') continue;
-        if (binding.anchor) expect(placeholderPackThree.anchors?.[binding.anchor], id).toBeDefined();
-        const object = binding.build(ctx);
-        let meshes = 0;
-        object.traverse((node) => {
-          if ((node as THREE.Mesh).isMesh) meshes++;
-        });
-        expect(meshes, id).toBeGreaterThan(0);
-      }
-    }
-  });
-
-  it('tags 3D materials with registry tint channels', () => {
-    const character = createCharacter(registry);
-    const channels = new Set<string>();
-    const ctx: BuildContext = {
-      character,
-      faceMaterial: () => new THREE.MeshBasicMaterial(),
-        textureMaterial: () => new THREE.MeshBasicMaterial(),
-      material: (channel) => {
-        if (channel) channels.add(channel);
-        return new THREE.MeshBasicMaterial();
-      },
-    };
-    for (const binding of Object.values(placeholderPackThree.parts)) {
-      if (binding.kind === 'procedural') binding.build(ctx);
-    }
-    for (const channel of placeholderPackThree.face?.tintChannels ?? []) channels.add(channel);
-    for (const channel of placeholderPackThree.texture?.tintChannels ?? []) channels.add(channel);
-    for (const channel of channels) expect(registry.channel(channel), channel).toBeDefined();
-    expect([...channels].sort()).toEqual(registry.tintChannels.map((t) => t.id).sort());
-  });
-
-  it('keeps every 3D part low-poly', () => {
-    const character = createCharacter(registry);
-    const ctx: BuildContext = {
-      character,
-      faceMaterial: () => new THREE.MeshBasicMaterial(),
-        textureMaterial: () => new THREE.MeshBasicMaterial(),
-      material: () => new THREE.MeshBasicMaterial(),
-    };
-    let total = 0;
-    for (const part of registry.parts) {
-      const binding = placeholderPackThree.parts[part.id]!;
-      if (binding.kind !== 'procedural') continue;
-      binding.build(ctx).traverse((node) => {
-        const mesh = node as THREE.Mesh;
-        if (!mesh.isMesh || mesh.name === 'face') return;
-        const g = mesh.geometry;
-        const tris = (g.index ? g.index.count : g.getAttribute('position').count) / 3;
-        total += tris;
-      });
-    }
-    // Every option in the pack built at once, which is far more than one character wears.
-    expect(total).toBeLessThan(12000);
-  });
-
-  it('gives each accessory area its own attach point', () => {
-    const anchorsBySlot: Record<string, Set<string>> = {};
-    for (const slot of ['hat', 'glasses', 'earrings', 'neck']) {
-      anchorsBySlot[slot] = new Set();
-      for (const part of registry.partsFor(slot)) {
-        const binding = placeholderPackThree.parts[part.id]!;
-        expect(binding.kind).toBe('procedural');
-        if (binding.kind === 'procedural') anchorsBySlot[slot]!.add(binding.anchor ?? '');
-      }
-      expect(anchorsBySlot[slot]!.size, slot).toBe(1);
-      expect([...anchorsBySlot[slot]!][0], slot).not.toBe('');
-    }
+  it('draws every low-poly part into the body', () => {
+    for (const [id, binding] of Object.entries(placeholderPackThree.parts)) expect(binding.kind, id).toBe(registry.part(id)!.slot === 'body' ? 'procedural' : 'merged');
   });
 });

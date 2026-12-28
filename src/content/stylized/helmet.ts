@@ -1,7 +1,7 @@
 /** The soldier's helmet for the stylized look: a smooth shell with rails, a mount, and a headset with a microphone. */
 import * as THREE from 'three';
 import type { BuildContext, ThreeBinding } from '../../renderers/three/types';
-import { ANCHORS, HEAD_R, HEAD_SCALE, HEAD_Y, at, group, mesh, pair, procedural } from '../placeholder/three';
+import { ANCHORS, HEAD_R, HEAD_SCALE, HEAD_Y, at, group, mesh, pair, procedural } from '../placeholder/design';
 
 /** Size against the head, just over the flattened hair. */
 const SIZE = HEAD_SCALE.clone().multiply(new THREE.Vector3(1.02, 1, 1.1)).multiplyScalar(HEAD_R * 1.32);

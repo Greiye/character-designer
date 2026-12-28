@@ -368,7 +368,11 @@ export class ThreeRenderer implements CharacterRenderer {
       this.kickSprings();
     }
     // Live packs add their meshes here, so tints go on afterwards.
-    await this.pack.update?.(this.root, character, this.liveState(character));
+    const changed = await this.pack.update?.(this.root, character, this.liveState(character));
+    if (changed === 'springs') {
+      this.springs.rebuild();
+      this.kickSprings();
+    }
     if (token !== this.token) return;
     this.pack.setOptions?.(this.root, this.view);
     this.applyTints(character);
@@ -721,7 +725,8 @@ export class ThreeRenderer implements CharacterRenderer {
   }
 
   private async build(binding: ThreeBinding, character: CharacterData): Promise<THREE.Object3D> {
-    if (binding.kind === 'face' || binding.kind === 'texture') return new THREE.Group(); // drawn into a texture
+    // Drawn into a texture, or into the body's mesh.
+    if (binding.kind === 'face' || binding.kind === 'texture' || binding.kind === 'merged') return new THREE.Group();
     if (binding.kind === 'procedural') return binding.build(this.context(character));
     return this.buildGltf(binding, character);
   }

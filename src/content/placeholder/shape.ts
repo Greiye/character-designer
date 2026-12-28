@@ -9,6 +9,7 @@ const FINE = { looks: ['stylized'] };
  * them; the low-poly and 2D looks use the ones that list them, or have no `looks`.
  */
 export const PLACEHOLDER_SHAPE: ShapeSliderDef[] = [
+  def('Head', 'proportions', 'Proportions', { looks: ['three'] }),
   def('Head', 'faceWidth', 'Face width', MESH),
   def('Head', 'faceLength', 'Face length', FINE),
   def('Head', 'fullness', 'Fullness', FINE),

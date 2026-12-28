@@ -1,0 +1,341 @@
+/** One low-poly character: a skeleton and a single mesh with everything it wears, rebuilt when that changes. */
+import * as THREE from 'three';
+import type { CharacterData } from '../../core';
+import type { TextureStyle } from '../../core/options';
+import type { BuildContext, ThreeBinding } from '../../renderers/three/types';
+import { FACE_ROOM, features } from './features';
+import { HUMANOID_FACE_SPACE } from '../humanoid';
+import { HUMANOID_ARMOR, buildArmor } from '../humanoid/armor';
+import { FEMALE_SOFT_BONES, reshapeFemaleCm } from '../humanoid/female';
+import { HUMANOID_BONES, buildHumanoidSkeleton } from '../humanoid/rig';
+import { HATS } from '../placeholder/accessories';
+import { ANCHORS, DESIGN_HEAD, type Fit } from '../placeholder/design';
+import { HELMETS } from '../placeholder/helmet';
+import { placeholderRegistry } from '../placeholder/registry';
+import { atlasMaterial, colorAtlas, type TileName } from './atlas';
+import { Body, HEAD_CENTER, head, wrap, type Reshape } from './body';
+import { dress, layers, neckwear } from './clothes';
+import { gear } from './gear';
+import { beard, hairdo } from './hair';
+import { lerp, Sculpt, type Vec3 } from './sculpt';
+
+const FEMALE = 'body.female';
+const SHAPES: Record<string, { width: number; depth: number }> = {
+  'body.slim': { width: 0.88, depth: 0.9 },
+  'body.average': { width: 1, depth: 1 },
+  'body.broad': { width: 1.16, depth: 1.12 },
+};
+export const BODIES: readonly string[] = [...Object.keys(SHAPES), FEMALE];
+const SHOULDER_CM = 18;
+
+/** Reshapes a point of the average body (centimeters) for a body type: torso and legs widen or slim, arms move with the shoulders, the head stays. */
+export function reshapeCm(body: string): Reshape {
+  if (body === FEMALE) return reshapeFemaleCm;
+  const shape = SHAPES[body] ?? SHAPES['body.average']!;
+  return (x, y, z) => {
+    // Ease out over the neck, so collars don't tear.
+    const k = Math.min(1, Math.max(0, (154 - y) / 6));
+    const ax = Math.abs(x);
+    const nx = ax <= SHOULDER_CM ? x * lerp(1, shape.width, k) : x + Math.sign(x) * SHOULDER_CM * (shape.width - 1);
+    return [nx, y, ax > SHOULDER_CM && y > 97 ? z : z * lerp(1, shape.depth, k)];
+  };
+}
+
+/** Puts design-space accessories onto this head, over the hair. */
+export const FIT_HEAD: Fit = {
+  from: new THREE.Vector3(...DESIGN_HEAD.center),
+  to: new THREE.Vector3(...HEAD_CENTER).multiplyScalar(0.01),
+  scale: new THREE.Vector3(0.0885, 0.118, 0.106).divide(new THREE.Vector3(...DESIGN_HEAD.radii)),
+};
+/** Hats sit over the hair, so they are roomier than the head. */
+const FIT_HAT: Fit = { ...FIT_HEAD, scale: FIT_HEAD.scale.clone().multiply(new THREE.Vector3(1.2, 1.13, 1.2)) };
+
+interface Accessory {
+  binding: ThreeBinding;
+  fit: Fit;
+  tile?: TileName;
+}
+const each = (set: Record<string, ThreeBinding>, fit: Fit, tile?: TileName): Record<string, Accessory> => Object.fromEntries(Object.entries(set).map(([id, binding]) => [id, { binding, fit, tile }]));
+const { 'acc.headband': _own, ...COVERS } = HATS;
+/** Hats and the helmet: solid objects baked into the mesh. */
+export const ACCESSORIES: Record<string, Accessory> = {
+  ...each(COVERS, FIT_HAT, 'leather'),
+  ...each(HELMETS, FIT_HEAD, 'metal'),
+};
+ACCESSORIES['hat.beanie']!.tile = 'knit';
+/** Hats that cover the top of the head: the hair is tucked in under them. */
+const COVERING = ['hat.cap', 'hat.beanie', 'hat.wizard', 'hat.helmet'];
+
+/** Accessories tag their materials like any pack's; the sculptor reads the tags. */
+const tagging = (character: CharacterData): BuildContext => ({
+  character,
+  faceMaterial: () => new THREE.MeshBasicMaterial(),
+  textureMaterial: () => new THREE.MeshBasicMaterial(),
+  material: (channel, options = {}) => {
+    const material = new THREE.MeshBasicMaterial({ color: options.color ?? '#ffffff' });
+    if (channel) Object.assign(material.userData, { tintChannel: channel, shade: options.shade ?? 1 });
+    return material;
+  },
+});
+
+function accessory(s: Sculpt, id: string, character: CharacterData): void {
+  const def = ACCESSORIES[id];
+  if (!def || def.binding.kind !== 'procedural') return;
+  const { fit, binding } = def;
+  // Built around its attach point, in design space.
+  const anchor = new THREE.Vector3(...ANCHORS[binding.anchor as keyof typeof ANCHORS]);
+  const place = new THREE.Matrix4().compose(anchor.sub(fit.from).multiply(fit.scale).add(fit.to), new THREE.Quaternion(), fit.scale);
+  s.bake(binding.build(tagging(character)), 'head', place, id.replace(/\W/g, '_'), def.tile);
+}
+
+const DEFAULT_TINTS: Record<string, string> = Object.fromEntries(placeholderRegistry.tintChannels.map((c) => [c.id, c.default]));
+
+let bare: Float32Array | null = null;
+/** The skin of the average body from the neck down, for armor to be cut from. */
+export function skinTriangles(): Float32Array {
+  if (bare) return bare;
+  const s = new Sculpt();
+  const body = new Body((x, y, z) => [x, y, z]);
+  const paint = { tint: 'skin' };
+  wrap(s, body, 'torso', { from: 86.5, to: 150.5, grow: 0, paint, caps: true });
+  s.both(() => {
+    wrap(s, body, 'arm', { from: -6, to: 54, grow: 0, paint });
+    wrap(s, body, 'leg', { from: 7, to: 95, grow: 0, paint });
+  });
+  return (bare = Float32Array.from(s.position));
+}
+
+/** Sizes for the proportions slider: -1 is lifelike, 0 the look's own, 1 cartoonish. */
+export function proportions(value = 0): { head: number; hands: number; feet: number } {
+  const at = (low: number, own: number, high: number) => (value < 0 ? lerp(own, low, -value) : lerp(own, high, value));
+  return { head: at(1, 1.24, 1.55), hands: at(0.95, 1.14, 1.4), feet: at(0.97, 1.1, 1.32) };
+}
+
+interface FaceNow {
+  expression?: string | null;
+  mouth?: string | null;
+  blink?: number;
+}
+
+export class Figure {
+  readonly mesh: THREE.SkinnedMesh;
+  private readonly material = atlasMaterial();
+  private readonly paint: THREE.SkinnedMesh;
+  private readonly bones: THREE.Bone[];
+  private jointBones: THREE.Bone[] = [];
+  private solid = new Sculpt();
+  private face = new Sculpt();
+  private body: Body;
+  private shapeKey = '';
+  private faceKey = '';
+  private tintKey = '';
+  /** Colors this character holds in the atlas. */
+  private held: string[] = [];
+
+  constructor(
+    readonly id: string,
+    faceMaterial: THREE.Material,
+  ) {
+    const { root, skeleton } = buildHumanoidSkeleton(reshapeCm(id), this.soft);
+    this.bones = skeleton.bones;
+    this.body = new Body(reshapeCm(id), this.soft);
+    this.mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), this.material);
+    this.mesh.frustumCulled = false; // bones move it past its bind-pose bounds
+    this.mesh.add(root);
+    this.mesh.userData.figure = this;
+    // What people paint on the face lies over it, and is only drawn when there is some.
+    this.paint = new THREE.SkinnedMesh(new THREE.BufferGeometry(), faceMaterial);
+    this.paint.name = 'face';
+    this.paint.frustumCulled = false;
+    this.paint.visible = false;
+    this.mesh.add(this.paint);
+    this.material.addEventListener('dispose', () => this.hold([]));
+  }
+
+  /** The character under a renderer's root. */
+  static of(root: THREE.Object3D): Figure | undefined {
+    let found: Figure | undefined;
+    root.traverse((o) => (found ??= o.userData.figure as Figure | undefined));
+    return found;
+  }
+
+  private get soft() {
+    return this.id === FEMALE ? FEMALE_SOFT_BONES : [];
+  }
+
+  setStyle(style: TextureStyle): void {
+    this.material.setStyle(style);
+  }
+
+  /** Redraws what changed. True when the spring bones are new. */
+  update(character: CharacterData, state: FaceNow = {}): boolean {
+    const { eyes, brows, mouth, ...worn } = character.parts;
+    const shape = character.shape ?? {};
+    const key = JSON.stringify([worn, shape.faceWidth, shape.jaw, shape.proportions]);
+    const rebuilt = key !== this.shapeKey;
+    if (rebuilt) {
+      this.shapeKey = key;
+      this.sculpt(character);
+    }
+    const expression = state.expression ?? character.face?.expression ?? null;
+    const faceKey = JSON.stringify([key, eyes, brows, mouth, shape, expression, state.mouth, state.blink]);
+    if (faceKey !== this.faceKey) {
+      this.faceKey = faceKey;
+      this.face = new Sculpt();
+      features(this.face, this.body, character, { ...state, expression });
+      this.write(this.face, this.solid.corners);
+      this.mesh.geometry.setDrawRange(0, this.solid.corners + this.face.corners);
+      this.tintKey = '';
+    }
+    const tintKey = JSON.stringify(character.tints);
+    if (rebuilt || tintKey !== this.tintKey) {
+      this.tintKey = tintKey;
+      this.color(character.tints);
+    }
+    this.paint.visible = !!character.face?.paint;
+    this.mesh.skeleton.bones.find((b) => b.name === 'head')?.scale.setScalar(proportions(shape.proportions).head);
+    this.holdUnderArmor(!!character.parts.chest);
+    return rebuilt;
+  }
+
+  private sculpt(character: CharacterData): void {
+    const { parts, shape = {} } = character;
+    const size = proportions(shape.proportions);
+    const body = (this.body = new Body(reshapeCm(this.id), this.soft, size, { width: 0.09 * (shape.faceWidth ?? 0), jaw: 0.17 * (shape.jaw ?? 0) }));
+    const s = (this.solid = new Sculpt());
+    head(s, body);
+    dress(s, body, parts);
+    const under = layers(parts);
+    for (const slot of ['chest', 'shoulders', 'arms', 'belt', 'legs', 'back']) {
+      const id = parts[slot];
+      if (id && HUMANOID_ARMOR.includes(id)) buildArmor(id, { positions: skinTriangles(), reshape: reshapeCm(this.id), lift: under }, s, parts);
+    }
+    if (parts.neck) neckwear(s, body, parts.neck, under.torso + (parts.chest ? 2.6 : 0));
+    if (parts.hair) hairdo(s, body, parts.hair, COVERING.includes(parts.hat ?? ''));
+    if (parts.beard) beard(s, body, parts.beard);
+    for (const slot of ['hat', 'glasses', 'earrings']) {
+      const id = parts[slot];
+      if (!id) continue;
+      gear(s, body, id);
+      accessory(s, id, character);
+    }
+
+    this.rig();
+    // The solid parts, then room for any expression's face.
+    const from = s.geometry(this.mesh.skeleton.bones.map((b) => b.name));
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(from.attributes) as [string, THREE.BufferAttribute][]) {
+      const array = new (attribute.array.constructor as Float32ArrayConstructor)((s.corners + FACE_ROOM) * attribute.itemSize);
+      array.set(attribute.array);
+      geometry.setAttribute(name, new THREE.BufferAttribute(array, attribute.itemSize));
+    }
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = geometry;
+    this.canvas();
+  }
+
+  /** Hangs new spring joints on the bones and binds the mesh to all of them. */
+  private rig(): void {
+    for (const bone of this.jointBones) bone.removeFromParent();
+    const joints = this.solid.joints;
+    /** Joints in the bind pose, meters. Bind rotations are all identity. */
+    const at = new Map<string, THREE.Vector3>();
+    for (const bone of this.bones) at.set(bone.name, (bone.userData.bind ??= this.bindOf(bone)) as THREE.Vector3);
+    const byName = new Map(this.bones.map((b) => [b.name, b]));
+    this.jointBones = joints.map(({ name, parent, at: point, spring }) => {
+      const bone = new THREE.Bone();
+      bone.name = name;
+      bone.userData.spring = spring;
+      const position = new THREE.Vector3(...point).multiplyScalar(0.01);
+      bone.position.subVectors(position, at.get(parent)!);
+      byName.get(parent)!.add(bone);
+      byName.set(name, bone);
+      at.set(name, position);
+      return bone;
+    });
+    const all = [...this.bones, ...this.jointBones];
+    const inverses = all.map((b) => new THREE.Matrix4().makeTranslation(at.get(b.name)!.clone().negate()));
+    (this.mesh.skeleton as THREE.Skeleton | undefined)?.dispose();
+    const skeleton = new THREE.Skeleton(all, inverses);
+    this.mesh.bind(skeleton, new THREE.Matrix4());
+    this.paint.bind(skeleton, new THREE.Matrix4());
+  }
+
+  /** Where a bone's joint is before any pose: only right the first time, before clips play. */
+  private bindOf(bone: THREE.Bone): THREE.Vector3 {
+    const at = new THREE.Vector3();
+    for (let b: THREE.Object3D | null = bone; b && b !== this.mesh; b = b.parent) at.add(b.position);
+    return at;
+  }
+
+  /** Copies a sculpted piece into the mesh's buffers. */
+  private write(piece: Sculpt, first: number): void {
+    if (piece.corners > FACE_ROOM) throw new Error('The face has too many triangles');
+    const from = piece.geometry(this.mesh.skeleton.bones.map((b) => b.name));
+    for (const [name, attribute] of Object.entries(from.attributes) as [string, THREE.BufferAttribute][]) {
+      const to = this.mesh.geometry.getAttribute(name) as THREE.BufferAttribute;
+      to.array.set(attribute.array, first * attribute.itemSize);
+      to.needsUpdate = true;
+    }
+  }
+
+  /** Points every corner at its color in the atlas. */
+  private color(tints: CharacterData['tints']): void {
+    const hexes = [this.solid, this.face].map((s) => s.swatches.map(({ tint, color }) => color ?? tints[tint!] ?? DEFAULT_TINTS[tint!] ?? '#888888'));
+    const cells = this.hold(hexes.flat());
+    let first = 0;
+    let offset = 0;
+    for (const s of [this.solid, this.face]) {
+      s.paintSwatches(this.mesh.geometry, cells.slice(offset, offset + s.swatches.length), first);
+      first += s.corners;
+      offset += s.swatches.length;
+    }
+  }
+
+  /** Takes swatches for these colors, then lets go of the ones held before. */
+  private hold(hexes: string[]): number[] {
+    const cells = hexes.map((hex) => colorAtlas().acquire(hex));
+    for (const hex of this.held) colorAtlas().release(hex);
+    this.held = hexes;
+    return cells;
+  }
+
+  /** The sheet over the face that carries face paint, seen straight from the front like the paint editor. */
+  private canvas(): void {
+    const { cmPerUnit, centerY } = HUMANOID_FACE_SPACE;
+    const [columns, rows] = [10, 9];
+    const position: number[] = [];
+    const uv: number[] = [];
+    const index: number[] = [];
+    for (let r = 0; r <= rows; r++) {
+      for (let c = 0; c <= columns; c++) {
+        const [x, y] = [lerp(-7.4, 7.4, c / columns), lerp(158, 179, r / rows)];
+        const p: Vec3 = this.body.onHead([x, y, this.body.faceZ(x, y) + 0.32]).p;
+        position.push(p[0] / 100, p[1] / 100, p[2] / 100);
+        uv.push(x / cmPerUnit / 256 + 0.5, (y - centerY) / cmPerUnit / 256 + 0.5);
+        const i = r * (columns + 1) + c;
+        if (r < rows && c < columns) index.push(i, i + 1, i + columns + 1, i + 1, i + columns + 2, i + columns + 1);
+      }
+    }
+    const n = position.length / 3;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : HUMANOID_BONES.indexOf('head'))), 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    this.paint.geometry.dispose();
+    this.paint.geometry = g;
+  }
+
+  /** Holds the soft bones still under a chest plate. */
+  private holdUnderArmor(plated: boolean): void {
+    for (const bone of this.bones) {
+      const spring = bone.userData.spring as { maxAngle?: number } | undefined;
+      if (!spring || !/Bust$/.test(bone.name)) continue;
+      bone.userData.freeAngle ??= spring.maxAngle;
+      spring.maxAngle = plated ? 0 : (bone.userData.freeAngle as number);
+    }
+  }
+}

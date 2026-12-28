@@ -2,30 +2,22 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PartRegistry, checkCoverage, createCharacter } from '../src/core';
-import { humanoidData } from '../src/content/humanoid';
-import { FEMALE_SOFT_BONES, refineFemale } from '../src/content/humanoid/female';
+import { FEMALE_SOFT_BONES } from '../src/content/humanoid/female';
 import { HUMANOID_BONES, humanoidClips } from '../src/content/humanoid/rig';
 import { placeholderPack2D, placeholderRegistry } from '../src/content/placeholder';
-import { humanoidBody, humanoidGeometry, placeholderPackThree } from '../src/content/placeholder/three';
+import { Figure } from '../src/content/lowpoly/figure';
+import { placeholderPackThree } from '../src/content/placeholder/three';
 import { SpringBones } from '../src/renderers/three';
 
 const registry = new PartRegistry(placeholderRegistry);
-const build = () => humanoidBody('nonOverlapping', 'body.female', new THREE.MeshBasicMaterial());
+const build = (body = 'body.female') => {
+  const figure = new Figure(body, new THREE.MeshBasicMaterial());
+  const character = createCharacter(registry);
+  // Bare, so only the body itself is measured.
+  figure.update({ ...character, parts: { body } });
+  return figure.mesh;
+};
 const SOFT = FEMALE_SOFT_BONES.map((b) => b.name);
-
-/** Edges (by position) that don't have exactly one partner running the other way. */
-function openEdges(position: ArrayLike<number>): number {
-  const key = (i: number) => `${position[i * 3]},${position[i * 3 + 1]},${position[i * 3 + 2]}`;
-  const edges = new Map<string, number>();
-  for (let t = 0; t < position.length / 3; t += 3) {
-    for (let k = 0; k < 3; k++) {
-      const [a, b] = [key(t + k), key(t + ((k + 1) % 3))];
-      if (edges.get(`${b}|${a}`)) edges.set(`${b}|${a}`, edges.get(`${b}|${a}`)! - 1);
-      else edges.set(`${a}|${b}`, (edges.get(`${a}|${b}`) ?? 0) + 1);
-    }
-  }
-  return [...edges.values()].reduce((a, n) => a + n, 0);
-}
 
 describe('female body', () => {
   it('is a selectable body type in both packs', () => {
@@ -35,25 +27,9 @@ describe('female body', () => {
     expect(createCharacter(registry).parts.body).toBe('body.average');
   });
 
-  it('subdivides without opening cracks, and stays low-poly', () => {
-    const { positions, uv } = humanoidData();
-    const refined = refineFemale(positions, uv.nonOverlapping);
-    const triangles = refined.positions.length / 9;
-    expect(triangles).toBeGreaterThan(402);
-    expect(triangles).toBeLessThan(900);
-    expect(refined.uvs.length).toBe(triangles * 6);
-    expect(openEdges(refined.positions)).toBe(openEdges(positions));
-    // Left and right are cut alike: every triangle of the trunk has a mirror image.
-    const centers = Array.from({ length: triangles }, (_, t) =>
-      [0, 1, 2].map((i) => (refined.positions[t * 9 + i]! + refined.positions[t * 9 + 3 + i]! + refined.positions[t * 9 + 6 + i]!) / 3),
-    ).filter(([x, y]) => Math.abs(x!) < 18 && y! > 85 && y! < 150);
-    const alone = centers.filter((a) => !centers.some((b) => Math.hypot(a[0]! + b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) < 0.4));
-    expect(alone).toEqual([]);
-  });
-
   it('is symmetric, narrower at the shoulders and waist, and keeps the head', () => {
     const extent = (body: string, y0: number, y1: number) => {
-      const p = humanoidGeometry('nonOverlapping', body).getAttribute('position');
+      const p = build(body).geometry.getAttribute('position');
       const box = { left: 0, right: 0, front: 0 };
       for (let i = 0; i < p.count; i++) {
         if (p.getY(i) < y0 || p.getY(i) > y1) continue;
@@ -63,7 +39,7 @@ describe('female body', () => {
       }
       return box;
     };
-    for (const [lo, hi] of [[1.48, 1.51], [1.17, 1.19]] as const) {
+    for (const [lo, hi] of [[1.43, 1.44], [1.07, 1.09]] as const) {
       expect(extent('body.female', lo, hi).left).toBeLessThan(extent('body.average', lo, hi).left);
     }
     const all = extent('body.female', 0, 2);
@@ -76,7 +52,7 @@ describe('female body', () => {
     expect(body.skeleton.bones.map((b) => b.name)).toEqual([...HUMANOID_BONES, ...SOFT]);
     expect(body.getObjectByName('leftBust')!.parent!.name).toBe('chest');
     expect(body.getObjectByName('rightGlute')!.parent!.name).toBe('hips');
-    const average = humanoidBody('nonOverlapping', 'body.average', new THREE.MeshBasicMaterial());
+    const average = build('body.average');
     expect(average.skeleton.bones.map((b) => b.name)).toEqual([...HUMANOID_BONES]);
     // No clip fights the springs.
     for (const clip of Object.values(humanoidClips())) {
@@ -86,9 +62,10 @@ describe('female body', () => {
 
   it('gives every vertex normalized weights, and each soft bone its own side', () => {
     const { geometry } = build();
+    const used = geometry.drawRange.count;
     const [index, weight, position] = ['skinIndex', 'skinWeight', 'position'].map((n) => geometry.getAttribute(n)!) as THREE.BufferAttribute[];
     const strongest = new Map<string, number>();
-    for (let i = 0; i < weight!.count; i++) {
+    for (let i = 0; i < used; i++) {
       let sum = 0;
       for (let k = 0; k < 4; k++) {
         const w = weight!.getComponent(i, k);

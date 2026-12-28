@@ -176,16 +176,47 @@ function animated(expression: ExpressionDecals, options: DrawFaceOptions): Expre
   return { ...expression, eyes, mouth: mouth ?? expression.mouth };
 }
 
+export interface ResolvedFace {
+  /** Feature positions with the face sliders applied. */
+  layout: FaceLayout;
+  /** [screen-left, screen-right] */
+  eyes: [EyeKind, EyeKind];
+  brows: [BrowPose, BrowPose];
+  mouth: MouthKind;
+  eyeStyle: EyeStyle;
+  browStyle: BrowStyle;
+  mouthWidth: number;
+}
+
+/** What a character's face looks like right now: its parts and sliders, the expression, talking and blinking. */
+export function resolveFace(character: CharacterData, options: DrawFaceOptions = {}): ResolvedFace {
+  const shape = character.shape ?? {};
+  const expression = animated(EXPRESSIONS[options.expression ?? character.face?.expression ?? 'neutral'] ?? EXPRESSIONS.neutral!, options);
+  const eye = EYE_STYLES[character.parts.eyes ?? ''] ?? EYE_STYLES['eyes.round']!;
+  const eyeScale = 1 + 0.25 * (shape.eyeSize ?? 0);
+  const mouth = MOUTH_STYLES[character.parts.mouth ?? ''] ?? MOUTH_STYLES['mouth.smile']!;
+  return {
+    layout: shapedLayout(options.layout ?? FACE_LAYOUT, character.shape),
+    eyes: expression.eyes,
+    brows: expression.brows,
+    mouth: expression.mouth ?? mouth.rest,
+    eyeStyle: { ...eye, rx: eye.rx * eyeScale, ry: eye.ry * eyeScale },
+    browStyle: BROW_STYLES[character.parts.brows ?? ''] ?? BROW_STYLES['brows.soft']!,
+    mouthWidth: mouth.width * (1 + 0.28 * (shape.mouthWidth ?? 0)),
+  };
+}
+
 /** Draws the face decals for `character` over the whole of `ctx`'s canvas. */
 export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData, options: DrawFaceOptions = {}): void {
   const size = Math.min(ctx.canvas.width, ctx.canvas.height);
-  const layout = shapedLayout(options.layout ?? FACE_LAYOUT, character.shape);
+  const resolved = resolveFace(character, options);
+  const layout = resolved.layout;
   const u = size / layout.units;
   /** Size unit for features; `u` places them. */
   const f = u * (layout.featureScale ?? 1);
   const c = size / 2;
   const tints = character.tints;
-  const expression = animated(EXPRESSIONS[options.expression ?? character.face?.expression ?? 'neutral'] ?? EXPRESSIONS.neutral!, options);
+  const expression = resolved;
   const features = new Set<FaceFeature>(options.features ?? ['beard', 'eyes', 'brows', 'mouth']);
 
   ctx.save();
@@ -204,13 +235,7 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
     ctx.stroke();
   }
 
-  const shape = character.shape ?? {};
-  const baseEye = EYE_STYLES[character.parts.eyes ?? ''] ?? EYE_STYLES['eyes.round']!;
-  const eyeScale = 1 + 0.25 * (shape.eyeSize ?? 0);
-  const eyeStyle = { ...baseEye, rx: baseEye.rx * eyeScale, ry: baseEye.ry * eyeScale };
-  const browStyle = BROW_STYLES[character.parts.brows ?? ''] ?? BROW_STYLES['brows.soft']!;
-  const baseMouth = MOUTH_STYLES[character.parts.mouth ?? ''] ?? MOUTH_STYLES['mouth.smile']!;
-  const mouthStyle = { ...baseMouth, width: baseMouth.width * (1 + 0.28 * (shape.mouthWidth ?? 0)) };
+  const { eyeStyle, browStyle, mouthWidth, mouth } = resolved;
   const eyeColor = mix(tints.eyes ?? '#5a7fb0', INK, 0.55);
   const browColor = mix(tints.hair ?? '#3b2a2a', INK, 0.5);
 
@@ -227,10 +252,10 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
       mouthY: layout.mouthY,
       eyes: expression.eyes,
       brows: expression.brows,
-      mouth: expression.mouth ?? mouthStyle.rest,
+      mouth,
       eyeStyle,
       browStyle,
-      mouthWidth: mouthStyle.width,
+      mouthWidth,
       skin: tints.skin ?? '#f2d0b5',
       iris: tints.eyes ?? '#5a7fb0',
       hair: mix(tints.hair ?? '#3b2a2a', INK, 0.25),
@@ -248,7 +273,7 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
     if (features.has('brows')) drawBrow(ctx, expression.brows[i]!, ex, layout.browY * u, side, browStyle, browColor, f);
   });
   if (features.has('mouth')) {
-    drawMouth(ctx, expression.mouth ?? mouthStyle.rest, c, layout.mouthY * u, 30 * f * mouthStyle.width, f);
+    drawMouth(ctx, mouth, c, layout.mouthY * u, 30 * f * mouthWidth, f);
   }
   if (options.paint) ctx.drawImage(options.paint, 0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.restore();
