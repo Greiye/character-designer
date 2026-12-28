@@ -9,14 +9,14 @@
  *
  * Everything is placed in mesh centimeters on the average body, on the
  * character's left (+x) and mirrored, then goes through the same reshape as
- * the body, so one model fits every body type. Edges get a dark wall down to
- * the body, which reads as an ink line around each piece. Straps that lie
- * flat are painted on the body instead (see `./clothes`).
+ * the body, so one model fits every body type. It stands off by the thickness
+ * of the clothes under it. Edges get a dark wall down to the body.
  */
 import * as THREE from 'three';
-import type { BuildContext } from '../../renderers/three/types';
+import type { CharacterData } from '../../core';
+import type { Corner, Paint, Sculpt } from '../lowpoly/sculpt';
 import { HUMANOID_BONES, humanoidWeights, type HumanoidBone } from './rig';
-import { above, axis, below, clip, frontOf, outside, within, type Plane, type Vec3 } from './planes';
+import { ARM, above, axis, below, clip, frontOf, outside, within, type Plane, type Vec3 } from './planes';
 
 type Weights = [HumanoidBone, number][];
 /** Bones for a stiff piece, named for the left side. */
@@ -26,25 +26,25 @@ export interface ArmorBody {
   /** Corners of the body's triangles before reshaping, centimeters. */
   positions: Float32Array;
   reshape(x: number, y: number, z: number): THREE.Vector3Tuple;
+  /** Thickness of the clothes under it. */
+  lift: { torso: number; hips: number; legs: number; arms: number };
 }
 
-interface Look {
-  /** Tint channel. */
-  tint: string;
-  shade?: number;
-}
-const PLATE: Look = { tint: 'armor', shade: 0.82 };
-const EDGE: Look = { tint: 'armor', shade: 1 };
-const PLATE_DARK: Look = { tint: 'armor', shade: 0.6 };
+type Look = Paint;
+const PLATE: Look = { tint: 'armor', shade: 0.82, tile: 'metal' };
+const EDGE: Look = { tint: 'armor', shade: 1, tile: 'metal' };
+const PLATE_DARK: Look = { tint: 'armor', shade: 0.6, tile: 'metal' };
 const PLATE_WALL: Look = { tint: 'armor', shade: 0.28 };
-const STRAP: Look = { tint: 'straps', shade: 1 };
-const STRAP_LIGHT: Look = { tint: 'straps', shade: 0.85 };
+const STRAP: Look = { tint: 'straps', shade: 1, tile: 'leather' };
+const STRAP_LIGHT: Look = { tint: 'straps', shade: 0.85, tile: 'leather' };
 const STRAP_WALL: Look = { tint: 'straps', shade: 0.4 };
 
 interface Shell {
   where: readonly Plane[];
   /** Centimeters off the body. */
   grow: number;
+  /** Clothes it lies on (default torso). */
+  over?: keyof ArmorBody['lift'];
   look: Look;
   wall: Look;
 }
@@ -85,23 +85,23 @@ const PLACE = 3;
 const NORMAL = 6;
 const WEIGHTS = 9;
 
-/** Triangles of one piece of armor, collected per material. */
+/** Shapes one piece of armor onto a body. */
 class Forge {
-  private readonly buckets = new Map<string, { look: Look; position: number[]; index: number[]; weight: number[] }>();
   private surface: SurfacePoint[][] | null = null;
+  private pending: Corner[] = [];
 
-  constructor(private readonly body: ArmorBody) {}
+  constructor(
+    private readonly body: ArmorBody,
+    private readonly out: Sculpt,
+  ) {}
 
-  /** Adds a corner, in centimeters on this body. */
+  /** Adds a corner, in centimeters on this body. Every third one closes a triangle. */
   private corner(look: Look, p: ArrayLike<number>, weights: Weights): void {
-    const key = `${look.tint}|${look.shade ?? 1}`;
-    let bucket = this.buckets.get(key);
-    if (!bucket) this.buckets.set(key, (bucket = { look, position: [], index: [], weight: [] }));
-    bucket.position.push(p[0]! / 100, p[1]! / 100, p[2]! / 100);
-    for (let k = 0; k < 4; k++) {
-      bucket.index.push(weights[k] ? HUMANOID_BONES.indexOf(weights[k]![0]) : 0);
-      bucket.weight.push(weights[k]?.[1] ?? 0);
-    }
+    this.pending.push({ p: [p[0]!, p[1]!, p[2]!], w: weights });
+    if (this.pending.length < 3) return;
+    const [a, b, c] = this.pending as [Corner, Corner, Corner];
+    this.pending = [];
+    this.out.tri(look, a, b, c);
   }
 
   /** The body's triangles, with one normal per point so neighbors stay joined when pushed out. */
@@ -131,7 +131,8 @@ class Forge {
     return (this.surface = triangles);
   }
 
-  shell({ where, grow, look, wall }: Shell): this {
+  shell({ where, grow: off, over = 'torso', look, wall }: Shell): this {
+    const grow = off + this.body.lift[over];
     /** Cut edges, by their ends; the ones only one polygon has are the rim. */
     const rim = new Map<string, [SurfacePoint, SurfacePoint] | null>();
     const add = (as: Look, p: SurfacePoint, by: number) => {
@@ -168,9 +169,11 @@ class Forge {
         shape.outline.map(([u, v]) => {
           const x = u * scale;
           const drop = shape.wrap ? shape.wrap - Math.sqrt(Math.max(0, shape.wrap ** 2 - x * x)) : 0;
-          const p = new THREE.Vector3(...shape.at).addScaledVector(right, x).addScaledVector(up, v * scale).addScaledVector(out, height - drop);
+          const p = new THREE.Vector3(...shape.at).addScaledVector(right, x).addScaledVector(up, v * scale).addScaledVector(out, height - drop + lift);
           return [p.x * side, p.y, p.z];
         });
+      const under = /Leg|Foot/.test(shape.bones[0]![0]) ? 'legs' : /Arm|Hand/.test(shape.bones[0]![0]) ? 'arms' : shape.bones[0]![0] === 'hips' ? 'hips' : 'torso';
+      const lift = this.body.lift[under];
       const bones = shape.bones.map(([bone, w]) => [side === 1 ? bone : (bone.replace(/^left/, 'right') as HumanoidBone), w]) as Weights;
       const inset = shape.inset ?? 0.72;
       const rings = [ring(1, 0), ring(1, shape.wall), ring(inset, shape.wall + shape.bevel)];
@@ -189,23 +192,6 @@ class Forge {
     }
     return this;
   }
-
-  /** One skinned mesh per material. They hang on the body's bones once the renderer binds them. */
-  build(ctx: BuildContext): THREE.Group {
-    const group = new THREE.Group();
-    for (const { look, position, index, weight } of this.buckets.values()) {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-      geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4));
-      geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
-      geometry.computeVertexNormals();
-      const mesh = new THREE.SkinnedMesh(geometry, ctx.material(look.tint, { shade: look.shade }));
-      mesh.userData.wornBones = HUMANOID_BONES;
-      mesh.frustumCulled = false;
-      group.add(mesh);
-    }
-    return group;
-  }
 }
 
 const pointKey = (p: ArrayLike<number>) => `${Math.round(p[0]! * 200)},${Math.round(p[1]! * 200)},${Math.round(p[2]! * 200)}`;
@@ -219,11 +205,15 @@ const TORSO_PLATE: Plane[] = [above(119), below(143), within(13.2), [-0.9, -1, 0
 const FOREARM = axis([45, 131.5, 0], [64, 118, 0]);
 const down = (v: Vec3): Vec3 => [-v[0], -v[1], -v[2]];
 
-type Smith = (forge: Forge, ctx: BuildContext) => unknown;
+type Smith = (forge: Forge, parts: CharacterData['parts']) => unknown;
+const WEBBING = { look: { ...STRAP, shade: 0.9 }, wall: STRAP_WALL };
 
 const SMITHS: Record<string, Smith> = {
   'chest.soldier': (f) => {
     const metal = { look: PLATE, wall: PLATE_WALL };
+    // Webbing under the plates, and straps over the shoulders.
+    f.shell({ where: [above(103), below(119)], grow: 0.7, ...WEBBING });
+    f.shell({ where: [outside(6.4), within(10.4), above(138)], grow: 0.9, ...WEBBING });
     f.shell({ where: TORSO_PLATE, grow: 2.1, ...metal });
     // Raised breastbone.
     f.shell({ where: [above(123), below(140), [-1, 0.32, 0, 35.5], frontOf(0)], grow: 2.9, look: EDGE, wall: PLATE_WALL });
@@ -240,6 +230,7 @@ const SMITHS: Record<string, Smith> = {
     f.plate({ ...common, at: [27.6, 145.3, -1.2], outline: [[-5.6, -2.5], [-3.6, -5], [3.6, -5], [5.6, -2.5], [5.6, 3], [-5.6, 3]], wall: 0.5, bevel: 0.9, wrap: 7.5, look: PLATE_DARK });
   },
   'arms.soldier': (f) => {
+    for (const d of [28, 41]) f.shell({ where: [ARM.past(d), ARM.upTo(d + 2), above(100)], grow: 0.6, over: 'arms', ...WEBBING });
     const elbow: Stiff = [['leftUpperArm', 0.5], ['leftLowerArm', 0.5]];
     f.plate({ at: [41.8, 129.8, -6], out: [0.25, 0.45, -0.86], up: [-0.87, 0.5, 0], outline: [[-3, -4], [3, -4], [4, 0], [3, 4], [-3, 4], [-4, 0]], wall: 0.8, bevel: 1, wrap: 6, bones: elbow, look: PLATE, edge: EDGE, wallLook: PLATE_WALL });
     const guard = { out: [-FOREARM.dir[1], FOREARM.dir[0], 0] as Vec3, up: down(FOREARM.dir), bones: [['leftLowerArm', 1]] as Stiff, wallLook: PLATE_WALL };
@@ -250,21 +241,23 @@ const SMITHS: Record<string, Smith> = {
   'belt.soldier': (f) => {
     const hips: Stiff = [['hips', 1]];
     const pouch = { up: [0, 1, 0] as Vec3, bones: hips, wall: 2, bevel: 0.7, inset: 0.86, look: STRAP, edge: STRAP_LIGHT, wallLook: STRAP_WALL };
-    f.shell({ where: [above(96.5), below(101.5), within(22)], grow: 1.3, look: STRAP, wall: STRAP_WALL });
+    f.shell({ where: [above(96.5), below(101.5), within(22)], grow: 1.3, over: 'hips', look: { ...STRAP, tile: 'belt' }, wall: STRAP_WALL });
     f.plate({ at: [0, 99, 13.4], out: [0, 0, 1], up: [0, 1, 0], outline: rect(3.4, 2.6), wall: 1, bevel: 0.5, bones: hips, look: PLATE, edge: EDGE, wallLook: PLATE_WALL, mirror: false });
     f.plate({ ...pouch, at: [12.4, 97, 10.6], out: [0.62, 0, 0.78], outline: rect(3, 4.2) });
     f.plate({ ...pouch, at: [18, 97, 0.5], out: [1, 0, -0.05], outline: rect(3.6, 4.8) });
   },
-  'legs.soldier': (f) => {
+  'legs.soldier': (f, parts) => {
+    for (const y of [43.5, 56.5]) f.shell({ where: [above(y), below(y + 2.4)], grow: 0.6, over: 'legs', ...WEBBING });
     const knee: Stiff = [['leftUpperLeg', 0.45], ['leftLowerLeg', 0.55]];
     f.plate({ at: [12.8, 50.8, 7.6], out: [0.08, 0, 1], up: [0, 1, 0], outline: [[-3.4, -7.5], [3.4, -7.5], [5.4, -2], [5, 5], [2.6, 7.5], [-2.6, 7.5], [-5, 5], [-5.4, -2]], wall: 1, bevel: 1.5, inset: 0.66, wrap: 6.6, bones: knee, look: PLATE, edge: EDGE, wallLook: PLATE_WALL });
-    // Cargo pockets, in the color of the pants.
+    // Pockets, in the color of the pants, unless those have their own.
+    if (parts.bottom === 'bottom.cargo') return;
     const pocket = { out: [1, 0, 0] as Vec3, up: [0, 1, 0] as Vec3, bones: [['leftUpperLeg', 1]] as Stiff, inset: 0.88, look: { tint: 'pants', shade: 0.95 }, edge: { tint: 'pants', shade: 0.85 }, wallLook: { tint: 'pants', shade: 0.4 } };
     f.plate({ ...pocket, at: [17.6, 63.5, 0.4], outline: rect(4.6, 5.6), wall: 1.1, bevel: 0.6 });
     f.plate({ ...pocket, at: [17.6, 67.4, 0.4], outline: rect(5, 1.7), wall: 1.7, bevel: 0.5 });
   },
-  'back.pack': (f, ctx) => {
-    const plated = !!ctx.character.parts.chest;
+  'back.pack': (f, parts) => {
+    const plated = !!parts.chest;
     const lift = plated ? 2.4 : 0; // over the backplate
     const pack = { out: [0, 0, -1] as Vec3, up: [0, 1, 0] as Vec3, bones: [['chest', 1]] as Stiff, look: STRAP, edge: STRAP_LIGHT, wallLook: { tint: 'straps', shade: 0.66 }, inset: 0.86, mirror: false };
     const back = -7.4 - lift;
@@ -278,9 +271,7 @@ const SMITHS: Record<string, Smith> = {
 
 export const HUMANOID_ARMOR: readonly string[] = Object.keys(SMITHS);
 
-/** Builds a piece of armor for a body, as skinned meshes in the body's bind pose. */
-export function buildArmor(id: string, body: ArmorBody, ctx: BuildContext): THREE.Group {
-  const forge = new Forge(body);
-  SMITHS[id]!(forge, ctx);
-  return forge.build(ctx);
+/** Adds a piece of armor to a character's mesh. */
+export function buildArmor(id: string, body: ArmorBody, out: Sculpt, parts: CharacterData['parts']): void {
+  out.piece(() => SMITHS[id]?.(new Forge(body, out), parts));
 }

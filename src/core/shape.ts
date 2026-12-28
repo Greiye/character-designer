@@ -2,7 +2,7 @@
  * Face shape sliders and the optional face scan a character uses.
  *
  * Slider values are plain numbers, -1 to 1 with 0 as the art's own shape, so
- * they mean the same thing to every look: the realistic view moves the mesh,
+ * they mean the same thing to every look: the stylized view moves the mesh,
  * the low-poly and 2D views move and scale the features they can. The core
  * only stores the values.
  */
@@ -24,7 +24,7 @@ export interface ShapeSliderDef {
 export type ShapeData = Record<ShapeId, number>;
 
 /**
- * A personal face scan the character wears in the realistic view. The scan
+ * A personal face scan the character wears in the stylized view. The scan
  * itself is a private file that never travels in the character JSON; this is
  * only its id. Without the file the character shows its slider face.
  */

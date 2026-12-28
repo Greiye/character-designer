@@ -1,13 +1,13 @@
 # Character Designer
 
-A "create your character" editor built as a module. One character profile shows as **realistic 3D**, **low-poly 3D** and **2D**. It has tabs for hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
+A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **low-poly 3D** and **2D**. It has tabs for hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
 - **2D renderer** (`src/renderers/layered2d`): stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
 - **3D renderer** (`src/renderers/three`): one Object3D per equipped slot, keyed by the same part ids; tint channels live on materials. Draws the face texture, hangs accessories off attach points, and can switch expressions at runtime. Ships with low-poly placeholder parts and a glTF binding for real models.
-- **Realistic look** (`src/content/realistic`, assets in `public/realistic`): a detailed human for the 3D renderer, with face sliders, expressions, cloth, strand hair and private face scans.
+- **Stylized look** (`src/content/stylized`, assets in `public/stylized`): hand-painted characters on Quaternius' base bodies, with face sliders, expressions, cloth, swaying hair and private face scans.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
-- **Placeholder content** (`src/content/placeholder`): original SVG shapes, flat-shaded three.js primitives, canvas-drawn face decals and stats, so everything runs before real art exists.
+- **Placeholder content** (`src/content/placeholder`): original SVG shapes, low-poly three.js characters, canvas-drawn face decals and stats, so everything runs before real art exists.
 
 **Play it:** https://greiye.github.io/character-designer/ (deployed from `main` by `.github/workflows/deploy.yml`; Pages source: GitHub Actions).
 
@@ -21,7 +21,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in the realistic look; **Low poly** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
+The demo opens in the stylized look; **Low poly** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -41,8 +41,8 @@ Entry points:
 | `@greiye/character-designer/ui` | `Designer` (injects its own CSS) |
 | `@greiye/character-designer/content/placeholder` | placeholder registry + 2D pack |
 | `@greiye/character-designer/content/placeholder/three` | placeholder 3D pack |
-| `@greiye/character-designer/content/realistic` | realistic 3D pack, face scan reader and store |
-| `@greiye/character-designer/realistic/*` | its asset files (about 18 MB), to serve from your own site |
+| `@greiye/character-designer/content/stylized` | stylized 3D pack, face scan reader and store |
+| `@greiye/character-designer/stylized/*` | its asset files (about 19 MB), to serve from your own site |
 
 Embed the full editor:
 
@@ -125,7 +125,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
 - `stats` (v2) holds point-buy stats, e.g. `{ "str": 7, "int": 6, "luck": 4 }`. They are **cosmetic**: games show them as flavor (titles, dialogue, idle animations) and never use them for gameplay numbers.
 - `face` (v2) holds the default expression and an optional painted layer: `{ "expression": "smug", "paint": "data:image/png;base64,…" }`.
 - `shape` (v3) holds the face sliders, `-1` to `1`; sliders at 0 are left out.
-- `likeness` (v3) names the face scan the realistic look wears: `{ "id": "me", "name": "Me" }`. The scan itself is never in the file.
+- `likeness` (v3) names the face scan the stylized look wears: `{ "id": "me", "name": "Me" }`. The scan itself is never in the file.
 - `check` (v2) is a checksum of everything else, written on export. `importCharacter` returns `integrity: 'ok' | 'modified' | 'unsealed'`. A `modified` file was hand-edited after export: it **still loads**, and the designer shows an "Edited outside the designer" tag. Anyone can recompute the checksum, so treat it as a tamper hint between friends, not security.
 - v1 and v2 files load and upgrade. The old single `accessory` slot moves to its new area slot (a part saved under a slot the registry no longer has follows the part to its new slot).
 - Changing the format: bump `CHARACTER_VERSION` and add a step to `migrations` in `src/core/schema.ts`. Old files then upgrade on import.
@@ -145,7 +145,7 @@ Import clamps out-of-range values, drops unknown stats and reports an over-budge
 
 ## Face: expressions and paint
 
-Eyes, brows and mouth are face decals drawn into one texture (`src/content/placeholder/face.ts`). The eye, brow and mouth parts set the shapes; the expression picks the decals. Every expression (neutral, happy, laugh, angry, sad, surprised, smug, wink, shout, sleepy) has its own eyes, brows and mouth. The saved `face.expression` is the character's default; the Face tab also has a paint editor whose layer is drawn over the decals.
+The eye, brow and mouth parts set the shapes; the expression picks the pose (`resolveFace` in `src/content/placeholder/face.ts`). 2D draws them as decals, the low-poly look as small shapes. Every expression (neutral, happy, laugh, angry, sad, surprised, smug, wink, shout, sleepy) has its own eyes, brows and mouth. The saved `face.expression` is the character's default; the Face tab also has a paint editor whose layer is drawn over the face.
 
 In a game, show a reaction without touching the profile:
 
@@ -210,9 +210,9 @@ Any piece goes with any other. Armor is looks only, like stats.
 - **Sets** (`sets` in the registry) put on several parts, and their colors, in one tap: `store.applySet('soldier')`. A character only stores its parts, so a set can change later without touching saves. A set can also empty slots, like `no-armor`.
 - **Renaming or splitting parts:** list the old part id under `retired` with what replaces it. Old files then load without warnings. Slots the file already names win.
 - **Colors:** armor plates use the `armor` channel, straps, pouches and packs use `straps`.
-- **Low-poly 3D:** clothes are paint and armor is meshes, see [Low-poly 3D](#low-poly-3d).
+- **Low-poly 3D:** clothes and armor are shapes in the body's mesh, see [Low-poly 3D](#low-poly-3d).
 - **2D:** the canvas ends at the hips, so pants, shoes, gloves, arm and leg armor only show as thumbnails.
-- **Realistic 3D:** cloth garments, plates shaped to the body and stiff bags, see [Realistic look](#realistic-look). Layers make room for each other: folds lie flat under armor and belts, cargo pants tuck into boots, tops tuck into the robe skirt.
+- **Stylized 3D:** cloth garments, plates shaped to the body and stiff bags, see [Stylized look](#stylized-look). Layers make room for each other: folds lie flat under armor and belts, cargo pants tuck into boots, tops tuck into the robe skirt.
 
 ## Art spec (your own 2D parts)
 
@@ -247,41 +247,44 @@ Every layer is a full-canvas image, already in position. The renderer draws laye
 
 **AI-generated art:** generators don't keep parts aligned on their own. Generate on top of the base template at the canvas size, remove the background, split the result into layers, and convert tintable layers to grayscale. Run `check:art` before adding them to the pack.
 
-## Realistic look
+## Stylized look
 
 ```ts
-import { loadRealisticPack, browserFaceScans } from '@greiye/character-designer/content/realistic';
+import { loadStylizedPack, browserFaceScans } from '@greiye/character-designer/content/stylized';
 
-const pack = await loadRealisticPack('/realistic/', { scans: browserFaceScans() }); // folder with the asset files
+const pack = await loadStylizedPack('/stylized/', { scans: browserFaceScans() }); // folder with the asset files
 const view = new ThreeRenderer(registry, pack);
 ```
 
-- **Same ids as the other looks.** Every registry part has a realistic version, on the same 17 bones, clips and attach points as the low-poly body.
-- **One mesh topology** for every body type. Sliders, expressions and scans are shape changes on it; clothes, hair and beards are bound to it, so they follow any face or body.
-- **Clothes** carry folds from an offline cloth simulation, plus weave, seams, hems and fold shading. At runtime `ClothSheet` (`src/content/realistic/cloth.ts`) hangs them on a net of springs: hems, open jackets, wide sleeves and the robe lag, swing and settle, and can't sink into the body or legs. How loose each garment is where is set in `CLOTH` in `pack.ts`. It runs with the spring bones: `renderer.update(dt)` or `updateSprings(dt)` in a game, off with `springs: false` or `setOptions({ clothPhysics: false })`. Armor plates stay rigid. Realistic hair leans with one spring bone in the head, long strands more than short ones, and follows the hair physics, bounce and wind options.
-- **What goes with what** is in `src/content/realistic/wear.ts`: `WEAR` maps each part to its garments, `dress()` settles the layers (what is hidden, pressed flat, or moved out of the way). A new garment needs a line there and one in the builder. `top.padded` is the plate suit of old saves; soldier pieces take the place of the plates they cover.
-- **Two asset files:** `human.bin` has the body, hair and everyday clothes, `gear.bin` the uniform, armor and backpack.
+- **Hand-painted characters** built on [Quaternius'](https://quaternius.com) Universal Base Characters (CC0): male and female body, eyes, brows, hair and beard.
+- **Same ids as the other looks.** Every registry part has a stylized version, on the same 17 bones, clips and attach points as the low-poly body.
+- **One hidden control mesh, the cage,** carries everything. Sliders, expressions, scans and clothes change the cage; the visible meshes follow the cage triangle each of their vertices sits on (`ride()` in `pack.ts`). So a new body or hairstyle needs binding to the cage once, and then has all sliders and expressions.
+- **Clothes** carry simulated folds with painted shading. At runtime `ClothSheet` (`src/content/stylized/cloth.ts`) hangs them on a net of springs: hems, open jackets, wide sleeves and the robe lag, swing and settle, and can't sink into the body or legs. How loose each garment is where is set in `CLOTH` in `pack.ts`. It runs with the spring bones: `renderer.update(dt)` or `updateSprings(dt)` in a game, off with `springs: false` or `setOptions({ clothPhysics: false })`. Armor plates stay rigid. Hair leans with one spring bone in the head, long locks more than short ones, and follows the hair physics, bounce and wind options.
+- **What goes with what** is in `src/content/stylized/wear.ts`: `WEAR` maps each part to its garments, `dress()` settles the layers (what is hidden, pressed flat, or moved out of the way). A new garment needs a line there and one in the builder. `top.padded` is the plate suit of old saves; soldier pieces take the place of the plates they cover.
+- **Two asset files:** `body.bin` has the bodies, hair and shape changes, `gear.bin` clothes and armor. About 19 MB with textures.
 - **Face sliders** are listed in `PLACEHOLDER_SHAPE`. A slider's `looks` says which views show it; the designer dims the others. Eye size and spacing, brow height, mouth width and height work in every look, face and jaw width in both 3D looks.
-- **Face scans** (`*.face.json`: a shape change plus a skin image) put a real person's face on a character. They are personal data: they load from a file, stay in the browser's IndexedDB, and exported characters only carry the name. `*.face.json` is git-ignored. The one exception is `public/faces/my-face.face.json`, the owner's own face, which ships with the demo. Without the file, the character shows the slider face.
-- **Assets** are generated by `scripts/realistic` (see its README) from the MakeHuman base mesh and shape targets, which are CC0. Hair, clothes and textures are made by the scripts.
+- **Face scans** (`*.face.json`) put a real person's face shape on a character. This look uses the shape only, not the photo skin or scanned hair. They are personal data: they load from a file, stay in the browser's IndexedDB, and exported characters only carry the name. `*.face.json` is git-ignored. The one exception is `public/faces/my-face.face.json`, the owner's own face, which ships with the demo. Without the file, the character shows the slider face.
+- **Assets** are generated by `scripts/stylized` (see its README) from CC0 sources; licenses are in `public/stylized/LICENSE.txt`.
 
 ## Low-poly 3D
 
-It is built on the **Humanoid base mesh** (`assets-src/humanoid`: `Humanoid.blend`/`.fbx`, 402 triangles, 1.8 m, T-pose, no rig) using its **NonOverlapping** UV layout. The Overlapping layout is shipped as well (`humanoidPack('overlapping')`).
+Chunky, flat-shaded people in the spirit of Quaternius' modular characters, generated in code (`src/content/lowpoly`): no model files and no image files. A character is **one skinned mesh with one material, so one draw call** (props are extra, and so is the sheet that carries face paint, only while there is some).
 
-- `scripts/humanoid-to-ts.mjs` converts the FBX into `src/content/humanoid/mesh.data.ts` (positions, both UV sets, and a body region per triangle read from the colored islands of `NonOverlapping.png`: head, torso, arms, hands, legs, feet, soles). Rerun it after editing the model.
-- One character texture (2048 px) is painted per character: skin everywhere, then the clothes in their tints, then the face square (decals for the expression + face paint) warped onto the head's front triangles. The decal layout (`HUMANOID_FACE_LAYOUT`) sits on the eye and mouth marks of the supplied textures.
-- **Clothes** (`src/content/humanoid/clothes.ts`) are lists of fills and ink lines, cut by planes in body space (centimeters on the average body, mirrored), e.g. `{ fill: 'shoes', on: LEGS, where: [below(24)] }`. Edges land where the plane is, not at the nearest triangle, and a new garment works on every body type.
-- **Armor** (`src/content/humanoid/armor.ts`) is built from *shells* (the body's own triangles inside some planes, pushed out along the surface; they keep the body's skin weights, so they bend with it) and *plates* (stiff beveled polygons on one bone, or shared between two at a joint). It is placed on the average body and goes through the body type's reshape. Straps that lie flat are painted like clothes. The full soldier set is about 1,470 triangles on the average body, against 402 for the body itself; `tests/armor.test.ts` holds the budget at 1,900 on any body.
+- **Body** (`body.ts`): torso, arms, legs, neck and head are surfaces, functions from (around, along, distance off the skin) to a point, in centimeters on the average body. Skin, clothes, armor and beards all draw the same surfaces at different distances, so everything fits every body type. Hands have four fingers and a thumb.
+- **Clothes** (`clothes.ts`) are real shapes: tubes with hems (`wrap`) and raised strips for lapels, pockets, straps and belts (`strip`). Skin under them is left out. `THICKNESS` says how far each stands off, which armor and neckwear add to their own.
+- **Armor** (`src/content/humanoid/armor.ts`) is built from *shells* (the body's own triangles inside some planes, pushed out) and *plates* (stiff beveled polygons on one bone, or shared between two at a joint).
+- **Hair** (`hair.ts`) is a cap over the skull plus thick pointed locks. Under a hat that covers the head it lies flat. Hats (`src/content/placeholder/accessories.ts`) are shared with the stylized look; glasses, earrings and the headband (`gear.ts`) follow this head.
+- **Faces** (`features.ts`): eyes, brows and mouth are small shapes at the end of the mesh. An expression, viseme or blink rewrites only that range.
+- **Color atlas** (`atlas.ts`): all low-poly characters share one texture of swatches, each a dark-to-light ramp of one color. Recoloring moves texture coordinates; there is no new texture or material.
+- **Trim atlas:** 16 gray tiles that multiply the color: stitching, belts, camo, plaid, denim, knit, leather, metal, quilting... A `Paint` names its `tile`.
+- **Texture style** (`setOptions({ textureStyle })`, in the Options panel): `flat` (default), `gradient`, `patterned`, `painted`. It is a view option, so it is not saved in the character.
+- **Proportions** slider (`shape.proportions`): -1 is lifelike, 0 the look's own slightly big head, hands and feet, 1 cartoonish.
+- **Your own part:** draw it into the `Sculpt` in `Figure.sculpt` (`figure.ts`) and bind its id as `{ kind: 'merged' }`; or bind it as `gltf` or `procedural`, which keeps it a separate mesh.
 - **Your own skinned armor:** put `userData.wornBones` (bone names in the order of the mesh's `skinIndex`) on a skinned mesh made in the body's bind pose, and the renderer hangs it on the body's skeleton.
-- Body types widen or slim the torso and legs; the head stays as modeled.
-- **Female body** (`body.female`, `src/content/humanoid/female.ts`): the same mesh reshaped (narrower shoulders and waist, slimmer limbs, rounded chest and glutes). Its curved areas are subdivided, so it has more triangles than the other types, but it shares their UVs, clothes, armor, anchors, bone names and clips. The numbers at the top of the file (`WIDTH`, `DEPTH`, `CHEST`, `GLUTE`) set the shape.
-- **Hair and accessories are 2.5D:** drawings on a few flat strips and cards, unlit, with cut-out edges (`src/content/placeholder/drawn.ts`: strands, knit, chain links, lenses...). The drawings are computed per pixel and tinted like the 2D art, so there are no image files. A crown of fixed ribbons covers the skull, the scalp under it is painted into the character texture, and bangs, sides and tails are ribbons on springs. `tests/drawn.test.ts` holds the budget: at most 150 triangles and 20 spring joints per hairstyle, 80 triangles and 2 joints per accessory.
-- Hair and accessories are modeled in a roomy design-head space and fitted onto the Humanoid head and neck; their attach points (`crown`, `eyes`, `head`, `earL`, `earR`, `neck`) are exported fitted.
-
-- Faces on the Humanoid use the **anime** decal style (`FaceLayout.style`): large glossy eyes with two catchlights, bold lashes, thin brows, a small shaded nose and mouth, soft blush, for every expression. `realistic` (shaded eyes, hair-stroke brows, lips) and `cartoon` are also available.
-- **Face animation:** `FaceAnimator` (core) drives any renderer with `setFaceState`/`setExpression`: `talk(text)` flaps the lips through visemes made from the text, it blinks on its own, and `react('angry', ms)` shows an expression for a moment (hit, attack...). The 3D renderer only re-warps the face over a cached body texture, so this is cheap. The maker's 3D view has a test panel that plays every clip by group, with its weapon or seat and some face reactions.
-- **Spring physics:** each hair ribbon hangs on a chain of one or two spring joints (`springJoint`, `SpringBones`), and hoop earrings, the pendant and the scarf tail on one each, so they sway and settle. Head and shoulder spheres (`pack.springColliders`) keep them out of the body. In the maker, orbiting the camera swings them as if the character turned (`springs: 'camera'`, the default). Games that put `renderer.object` in their own scene call `renderer.updateSprings(dt)` each frame. A glTF part can bring its own hair armature: `springs: { match: '^Hair' }` turns the matching bones into spring chains.
+- **Budgets** are in `tests/lowpoly.test.ts` and `tests/armor.test.ts`: under 2,500 triangles for a bare body, 3,600 for the full soldier set, 8,000 for any random outfit.
+- **Female body** (`body.female`, `src/content/humanoid/female.ts`): the same surfaces reshaped. `WIDTH`, `DEPTH`, `CHEST` and `GLUTE` set the shape.
+- **Face animation:** `FaceAnimator` (core) drives any renderer with `setFaceState`/`setExpression`: `talk(text)` flaps the lips through visemes made from the text, it blinks on its own, and `react('angry', ms)` shows an expression for a moment (hit, attack...). The low-poly look rewrites a few dozen triangles for it, so this is cheap. The maker's 3D view has a test panel that plays every clip by group, with its weapon or seat and some face reactions.
+- **Spring physics:** hair locks hang on chains of one or two spring joints, extra bones in the character's skeleton (`Sculpt.joint`, `SpringBones`), and hoop earrings, the pendant and the scarf tail on one each, so they sway and settle. Head and shoulder spheres (`pack.springColliders`) keep them out of the body. In the maker, orbiting the camera swings them as if the character turned (`springs: 'camera'`, the default). Games that put `renderer.object` in their own scene call `renderer.updateSprings(dt)` each frame. A glTF part can bring its own hair armature: `springs: { match: '^Hair' }` turns the matching bones into spring chains.
 - **Soft bones:** the female body adds four spring bones after the 17 rig bones, `left/rightBust` under `chest` and `left/rightGlute` under `hips`. They lag slightly behind jumps and turns and settle in under a second; chest armor holds the bust still. `maxAngle` (a spring option any joint can use) caps them at a few degrees. Tune or stiffen them in `CHEST_REST` and `GLUTE_REST`; clips never animate them, and `springs: false` turns them off with the rest.
 
 - **Rig:** the body is a skinned mesh with a 17-bone skeleton (VRM names: `hips`, `spine`, `chest`, `neck`, `head`, `left/rightUpperArm`, `LowerArm`, `Hand`, `UpperLeg`, `LowerLeg`, `Foot`; `src/content/humanoid/rig.ts`). Skin weights come from vertex positions, so the flat-shaded mesh never cracks. Anchors (hats, glasses, earrings, hair, neckwear) and spring colliders follow the head and neck bones. Poses are written as limb directions and turned into clips: `idle` loops (relaxed arms, breathing), `renderer.play('jump' | 'attack' | 'hit' | 'cheer' | 'talk')` plays one and blends back. Games that render `object` themselves call `renderer.update(dt)` each frame.
@@ -312,7 +315,7 @@ node scripts/ual-to-clips.mjs UAL1_Standard.glb UAL2_Standard.glb
 The 3D path reuses everything except the asset pack:
 
 - **Same registry and part ids.** A `ThreePack` maps each part id to a binding. Saved characters load unchanged.
-- **Bindings:** hair and accessories are procedural strips and cards (`ctx.material(channel, { unlit: true, map })`); face parts use `{ kind: 'face' }` (drawn into the face square, `pack.face`) and clothes `{ kind: 'texture' }` (painted into the character texture, `pack.texture`, which meshes get through `ctx.textureMaterial()`).
+- **Bindings:** `procedural` builds an object in code, `gltf` loads one, `merged` is drawn into the body's mesh by the pack's own `update`, `face` and `texture` are drawn into a face or character texture (`pack.face`, `pack.texture`).
 - **Real models later:** use `{ kind: 'gltf', url, node, materials }`. One GLB can hold every hairstyle as named nodes (`node: 'Hair_Long'`). `materials` maps glTF material names to tint channels (`{ Hair: 'hair', Tie: 'accent' }`); give those materials white or grayscale base colors/textures in Blender so the tint multiplies cleanly, the same rule as the 2D art.
 - **Body types:** either one clothing mesh per body type (`variantsBy: 'body'` + `variants`) or one mesh with shape keys/morph targets (not wired up yet).
 - **Posing/animation:** for a rigged character, skin every part mesh to the same armature in Blender so swapped parts follow one skeleton. The renderer currently places parts statically; binding them to a shared skeleton is the next step once a rigged base exists.
@@ -328,15 +331,16 @@ src/
   renderers/layered2d/  2D canvas renderer + pure layer planner
   renderers/three/      Three.js renderer + pack types
   ui/                   Designer panel + CSS
-  content/humanoid/     Humanoid base mesh data, body regions, character texture painter
-  content/realistic/    realistic human: pack, mesh math, materials, skin painting, face scans
-  content/placeholder/  placeholder registry, SVG art, 3D pack on the Humanoid, face decals, stats, personality tables
+  content/humanoid/     the 17-bone rig, clips, props, armor and female body shape
+  content/lowpoly/      low-poly characters: body, clothes, hair, faces, atlases, merged mesh
+  content/stylized/     stylized characters: pack, cage math, materials, skin painting, face scans
+  content/placeholder/  placeholder registry, SVG art, low-poly 3D pack, face decals, stats, personality tables
   demo/                 demo app wiring
 tests/                  Vitest (core, packs, UI in jsdom)
 schema/                 JSON Schema for the character format
 art-templates/          base bodies + alignment guides for drawing parts
-assets-src/humanoid/    Humanoid base mesh sources (.blend, .fbx, UV layout textures)
+assets-src/humanoid/    the first low-poly body's sources (.blend, .fbx, UV layout textures), no longer used
 scripts/check-art.mjs   art-spec checker
-scripts/realistic/      builds public/realistic (Python)
-public/realistic/       realistic look assets
+scripts/stylized/       builds public/stylized (Python)
+public/stylized/        stylized look assets
 ```

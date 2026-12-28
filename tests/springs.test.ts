@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PartRegistry, createCharacter } from '../src/core';
 import { HUMANOID_FACE_LAYOUT } from '../src/content/humanoid';
 import { placeholderRegistry } from '../src/content/placeholder';
+import { Figure } from '../src/content/lowpoly/figure';
 import { placeholderPackThree } from '../src/content/placeholder/three';
 import { SpringBones, markSpringBones, springJoint, type BuildContext } from '../src/renderers/three';
 
@@ -137,10 +138,10 @@ describe('Humanoid pack springs and face', () => {
 
   it('builds hair as spring chains and dangling accessories on spring joints', () => {
     const joints = (id: string) => {
-      const binding = placeholderPackThree.parts[id]!;
-      if (binding.kind !== 'procedural') throw new Error(id);
+      const figure = new Figure('body.average', new THREE.MeshBasicMaterial());
+      figure.update({ ...createCharacter(registry), parts: { body: 'body.average', [registry.part(id)!.slot]: id } });
       let n = 0;
-      binding.build(ctx()).traverse((o) => (n += o.userData.spring ? 1 : 0));
+      figure.mesh.traverse((o) => (n += o.userData.spring ? 1 : 0));
       return n;
     };
     for (const id of ['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', 'hair.swept']) expect(joints(id), id).toBeGreaterThan(0);
@@ -150,9 +151,5 @@ describe('Humanoid pack springs and face', () => {
     expect(joints('acc.scarf')).toBe(1);
     expect(joints('earrings.studs')).toBe(0);
     expect(placeholderPackThree.springColliders?.length).toBeGreaterThan(0);
-  });
-
-  it('uses anime face decals on the Humanoid', () => {
-    expect(HUMANOID_FACE_LAYOUT.style).toBe('anime');
   });
 });

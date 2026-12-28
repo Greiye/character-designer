@@ -1,6 +1,10 @@
 import type { PartRegistry } from './registry';
 import type { CharacterData, SlotDef, SlotId } from './types';
 
+/** How the low-poly look colors its shapes, plainest first. */
+export const TEXTURE_STYLES = ['flat', 'gradient', 'patterned', 'painted'] as const;
+export type TextureStyle = (typeof TEXTURE_STYLES)[number];
+
 /**
  * How a character is shown, as opposed to what it is: motion, physics, wind,
  * light, camera and quality. Belongs to the viewer (a browser, a game's
@@ -28,9 +32,10 @@ export interface ViewOptions {
   hidden: SlotId[];
   /** Weave, seams and stitching. */
   fabricDetail: boolean;
-  /** Pores and fine lines. */
+  /** Fine relief on the skin. */
   skinDetail: boolean;
   shadows: boolean;
+  textureStyle: TextureStyle;
   /** 1 is normal. */
   brightness: number;
   /** Turns the lights around the character, in degrees. */
@@ -51,7 +56,7 @@ export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
   clothPhysics: true, clothLooseness: 1,
   wind: false, windStrength: 0.5, windDirection: 45,
   hidden: [],
-  fabricDetail: true, skinDetail: true, shadows: true,
+  fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat',
   brightness: 1, lightAngle: 0,
   rotate: false, rotateSpeed: 1, zoom: 1,
   background: null, quality: 'high',
@@ -83,6 +88,8 @@ export function mergeViewOptions(base: Readonly<ViewOptions>, changes: unknown):
       if (value === null || (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value))) next.background = value;
     } else if (key === 'quality') {
       if (value === 'low' || value === 'medium' || value === 'high') next.quality = value;
+    } else if (key === 'textureStyle') {
+      if ((TEXTURE_STYLES as readonly unknown[]).includes(value)) next.textureStyle = value;
     } else if (key in VIEW_OPTION_RANGES) {
       const [min, max] = VIEW_OPTION_RANGES[key as keyof typeof VIEW_OPTION_RANGES];
       if (typeof value === 'number' && Number.isFinite(value)) next[key] = Math.min(max, Math.max(min, value));

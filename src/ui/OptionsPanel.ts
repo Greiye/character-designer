@@ -13,7 +13,7 @@ type Row =
   | { type: 'slider'; key: NumberKey; label: string; needs?: ToggleKey; show(value: number): string }
   | { type: 'slots'; key: 'hidden' }
   | { type: 'color'; key: 'background'; label: string }
-  | { type: 'choice'; key: 'quality'; label: string; choices: [ViewOptions['quality'], string][] };
+  | { type: 'choice'; key: 'quality' | 'textureStyle'; label: string; choices: [string, string][] };
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const degrees = (v: number) => `${Math.round(v)}°`;
@@ -40,9 +40,12 @@ const GROUPS: { label: string; rows: Row[] }[] = [
     { type: 'slider', key: 'windDirection', label: 'Comes from', needs: 'wind', show: side },
   ] },
   { label: 'Show', rows: [{ type: 'slots', key: 'hidden' }] },
+  { label: 'Textures', rows: [
+    { type: 'choice', key: 'textureStyle', label: 'Texture style', choices: [['flat', 'Flat'], ['gradient', 'Gradient'], ['patterned', 'Patterned'], ['painted', 'Hand-painted']] },
+  ] },
   { label: 'Detail', rows: [
     { type: 'toggle', key: 'fabricDetail', label: 'Fabric weave and seams' },
-    { type: 'toggle', key: 'skinDetail', label: 'Skin texture' },
+    { type: 'toggle', key: 'skinDetail', label: 'Skin relief' },
     { type: 'toggle', key: 'shadows', label: 'Shadows' },
   ] },
   { label: 'Lighting', rows: [

@@ -2,7 +2,7 @@
   "name": "@greiye/character-designer",
   "version": "0.1.0",
   "private": true,
-  "description": "One character profile, three looks: realistic 3D, low-poly 3D and layered 2D. Renderer-agnostic core, renderers and designer UI.",
+  "description": "One character profile, three looks: stylized 3D, low-poly 3D and layered 2D. Renderer-agnostic core, renderers and designer UI.",
   "type": "module",
   "license": "UNLICENSED",
   "exports": {
@@ -30,11 +30,11 @@
       "types": "./dist/types/content/placeholder/three.d.ts",
       "import": "./dist/lib/content-placeholder-three.js"
     },
-    "./content/realistic": {
-      "types": "./dist/types/content/realistic/index.d.ts",
-      "import": "./dist/lib/content-realistic.js"
+    "./content/stylized": {
+      "types": "./dist/types/content/stylized/index.d.ts",
+      "import": "./dist/lib/content-stylized.js"
     },
-    "./realistic/*": "./dist/realistic/*"
+    "./stylized/*": "./dist/stylized/*"
   },
   "files": [
     "dist"
@@ -42,7 +42,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:lib": "vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json && node scripts/copy-realistic.mjs",
+    "build:lib": "vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json && node scripts/copy-stylized.mjs",
     "prepare": "npm run build:lib",
     "preview": "vite preview",
     "test": "vitest run",

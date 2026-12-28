@@ -112,7 +112,7 @@ export interface CharacterData {
   face?: FaceData;
   /** Face shape sliders, id -> value (-1 to 1, 0 left out). Shared by every look. */
   shape?: ShapeData;
-  /** Personal face scan worn in the realistic look. Only its id; the scan is a separate private file. */
+  /** Personal face scan worn in the stylized look. Only its id; the scan is a separate private file. */
   likeness?: LikenessData;
   created: string;
   updated: string;

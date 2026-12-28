@@ -12,7 +12,7 @@ import {
 } from '../content/placeholder';
 import { HUMANOID_FACE_LAYOUT } from '../content/humanoid';
 import { Layered2DRenderer, ImageCache } from '../renderers/layered2d';
-import { readFaceScan } from '../content/realistic/likeness';
+import { readFaceScan } from '../content/stylized/likeness';
 import { Designer } from '../ui';
 import { demoFaceScans } from './faces';
 
@@ -24,7 +24,7 @@ const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPac
 // One face ships with the demo; scans people add are kept in their browser only.
 const scans = demoFaceScans(`${import.meta.env.BASE_URL}faces/my-face.face.json`, 'my-face');
 
-let realisticPack: Promise<ThreePack> | null = null;
+let stylizedPack: Promise<ThreePack> | null = null;
 
 const designer = new Designer(document.getElementById('app')!, {
   registry,
@@ -35,7 +35,7 @@ const designer = new Designer(document.getElementById('app')!, {
   face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: (ctx, c, o) => drawFace(ctx, c, { ...o, layout: HUMANOID_FACE_LAYOUT }) },
   shape: PLACEHOLDER_SHAPE,
   scans: {
-    view: 'realistic',
+    view: 'stylized',
     list: async () => {
       const found = await scans.list();
       return Promise.all(found.map(async ({ id, name }) => ({ id, name, defaults: (await scans.get(id))?.defaults })));
@@ -51,16 +51,16 @@ const designer = new Designer(document.getElementById('app')!, {
   download: window.self === window.top,
   renderers: [
     {
-      id: 'realistic',
-      label: 'Realistic',
+      id: 'stylized',
+      label: 'Stylized',
       create: async () => {
-        const [{ ThreeRenderer }, { loadRealisticPack }] = await Promise.all([
+        const [{ ThreeRenderer }, { loadStylizedPack }] = await Promise.all([
           import('../renderers/three'),
-          import('../content/realistic/pack'),
+          import('../content/stylized/pack'),
         ]);
-        realisticPack ??= loadRealisticPack(`${import.meta.env.BASE_URL}realistic/`, { scans });
-        realisticPack.catch(() => (realisticPack = null)); // try again next time
-        const renderer = new ThreeRenderer(registry, await realisticPack);
+        stylizedPack ??= loadStylizedPack(`${import.meta.env.BASE_URL}stylized/`, { scans });
+        stylizedPack.catch(() => (stylizedPack = null)); // try again next time
+        const renderer = new ThreeRenderer(registry, await stylizedPack);
         attachAnimationTest(renderer);
         return renderer;
       },
@@ -98,7 +98,7 @@ const REACTIONS: Record<string, { expression: string; ms: number; line?: string 
   wave: { expression: 'laugh', ms: 1600, line: 'Hey!' },
 };
 
-/** For packs without `animationInfo` (the realistic look has only these clips). */
+/** For packs without `animationInfo` (the stylized look has only these clips). */
 const BASIC_CLIPS: Record<string, AnimationInfo> = Object.fromEntries(
   ['Jump', 'Attack', 'Hit', 'Cheer'].map((label) => [label.toLowerCase(), { label, group: 'Basics' }]),
 );

@@ -133,9 +133,13 @@ export class SpringBones {
       );
     });
     this.root.updateWorldMatrix(true, true);
+    const known = this.colliderStates;
     this.colliderStates = this.colliders.map((def) => {
       const bone = def.bone ? this.root.getObjectByName(def.bone) : undefined;
       const node = bone ?? this.root;
+      // Its place on the bone is measured in the bind pose; later the body may be posed.
+      const same = known.find((c) => c.def === def && c.node === node);
+      if (same) return same;
       const local = new THREE.Vector3(...def.position);
       if (bone) node.worldToLocal(this.root.localToWorld(local));
       return { def, node, local, center: new THREE.Vector3(), radius: def.radius };

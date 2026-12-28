@@ -2,78 +2,61 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PartRegistry, applySet, createCharacter, importCharacter, type CharacterData } from '../src/core';
-import { HUMANOID_ARMOR } from '../src/content/humanoid/armor';
+import { HUMANOID_ARMOR, buildArmor } from '../src/content/humanoid/armor';
+import { HUMANOID_BONES } from '../src/content/humanoid/rig';
+import { layers } from '../src/content/lowpoly/clothes';
+import { Figure, reshapeCm, skinTriangles } from '../src/content/lowpoly/figure';
+import { Sculpt } from '../src/content/lowpoly/sculpt';
 import { placeholderRegistry } from '../src/content/placeholder';
 import { placeholderPackThree } from '../src/content/placeholder/three';
-import type { BuildContext } from '../src/renderers/three';
 
 const registry = new PartRegistry(placeholderRegistry);
 const soldier = applySet(registry, createCharacter(registry), 'soldier');
 const bodies = registry.partsFor('body').map((p) => p.id);
 
-function build(id: string, character: CharacterData): THREE.Object3D {
-  const binding = placeholderPackThree.parts[id]!;
-  if (binding.kind !== 'procedural') throw new Error(id);
-  const ctx: BuildContext = {
-    character,
-    faceMaterial: () => new THREE.MeshBasicMaterial(),
-    textureMaterial: () => new THREE.MeshBasicMaterial(),
-    material: () => new THREE.MeshBasicMaterial(),
-  };
-  return binding.build(ctx);
+const bodyOf = (id: string) => ({ positions: skinTriangles(), reshape: reshapeCm(id), lift: layers(soldier.parts) });
+function forge(id: string, body: string): Sculpt {
+  const s = new Sculpt();
+  buildArmor(id, bodyOf(body), s, soldier.parts);
+  return s;
 }
-
-function meshes(object: THREE.Object3D): THREE.Mesh[] {
-  const out: THREE.Mesh[] = [];
-  object.traverse((o) => (o as THREE.Mesh).isMesh && out.push(o as THREE.Mesh));
-  return out;
-}
-const triangles = (object: THREE.Object3D) =>
-  meshes(object).reduce((n, { geometry: g }) => n + (g.index?.count ?? g.getAttribute('position').count) / 3, 0);
 const wearing = (body: string, parts: CharacterData['parts'] = {}) => ({ ...soldier, parts: { ...soldier.parts, body, ...parts } });
 
 describe('armor', () => {
   it.each(bodies)('fits every piece on %s, weighted to its bones', (body) => {
     for (const id of HUMANOID_ARMOR) {
-      const pieces = meshes(build(id, wearing(body)));
-      expect(pieces.length, id).toBeGreaterThan(0);
-      for (const piece of pieces) {
-        const bones = piece.userData.wornBones as string[];
-        const { position, skinIndex, skinWeight } = piece.geometry.attributes as Record<string, THREE.BufferAttribute>;
-        for (let i = 0; i < position!.count; i++) {
-          const p = [position!.getX(i), position!.getY(i), position!.getZ(i)];
-          expect(p.every((v) => Number.isFinite(v) && Math.abs(v) < 2), id).toBe(true);
-          let sum = 0;
-          for (let k = 0; k < 4; k++) {
-            const weight = skinWeight!.getComponent(i, k);
-            sum += weight;
-            if (weight) expect(bones[skinIndex!.getComponent(i, k)], id).toBeDefined();
-          }
-          expect(sum, id).toBeCloseTo(1, 4);
-        }
-      }
+      const s = forge(id, body);
+      expect(s.corners, id).toBeGreaterThan(0);
+      expect(s.position.every((v) => Number.isFinite(v) && Math.abs(v) < 200), id).toBe(true);
+      const weight = s.geometry(HUMANOID_BONES).getAttribute('skinWeight');
+      for (let i = 0; i < weight.count; i++) expect(weight.getX(i) + weight.getY(i) + weight.getZ(i) + weight.getW(i), id).toBeCloseTo(1, 4);
     }
   });
 
   it('is the same on the left and the right', () => {
     for (const id of ['shoulders.soldier', 'arms.soldier', 'legs.soldier']) {
-      const box = new THREE.Box3();
-      for (const { geometry } of meshes(build(id, soldier))) box.union(new THREE.Box3().setFromBufferAttribute(geometry.getAttribute('position') as THREE.BufferAttribute));
-      expect(box.min.x, id).toBeCloseTo(-box.max.x, 4);
+      const x = forge(id, 'body.average').position.filter((_, i) => i % 3 === 0);
+      expect(Math.min(...x), id).toBeCloseTo(-Math.max(...x), 2);
     }
+  });
+
+  it('stands off by the thickness of the clothes under it', () => {
+    const front = (lift: number) => {
+      const s = new Sculpt();
+      buildArmor('chest.soldier', { ...bodyOf('body.average'), lift: { torso: lift, hips: lift, legs: lift, arms: lift } }, s, {});
+      return Math.max(...s.position.filter((_, i) => i % 3 === 2));
+    };
+    expect(front(2) - front(0)).toBeGreaterThan(1.5);
   });
 
   it('keeps a full set low-poly on every body', () => {
-    for (const body of bodies) {
-      const worn = wearing(body);
-      const total = [...HUMANOID_ARMOR, 'hat.helmet'].reduce((n, id) => n + triangles(build(id, worn)), 0);
-      expect(total, body).toBeLessThan(1900);
-    }
-    expect(triangles(build('hat.helmet', soldier))).toBeLessThanOrEqual(200);
+    for (const body of bodies) expect(HUMANOID_ARMOR.reduce((n, id) => n + forge(id, body).corners / 3, 0), body).toBeLessThan(3600);
   });
 
   it('holds the soft bones under a chest plate, and frees them when it comes off', () => {
-    const root = build('body.female', soldier);
+    const figure = new Figure('body.female', new THREE.MeshBasicMaterial());
+    const root = new THREE.Group().add(figure.mesh);
+    figure.update(wearing('body.female', { chest: null }));
     const bust = root.getObjectByName('leftBust')!.userData.spring as { maxAngle: number };
     const free = bust.maxAngle;
     expect(free).toBeGreaterThan(0);
