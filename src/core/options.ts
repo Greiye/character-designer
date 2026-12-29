@@ -23,6 +23,10 @@ export interface ViewOptions {
   clothPhysics: boolean;
   /** How far cloth may swing: 1 as designed. */
   clothLooseness: number;
+  /** Soft weight on the chest and hips of bodies that have it. */
+  bodyPhysics: boolean;
+  /** 1 as designed; higher swings further and slower. */
+  bodySoftness: number;
   wind: boolean;
   /** 0 to 1. */
   windStrength: number;
@@ -54,6 +58,7 @@ export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
   idle: true, blink: true, speed: 1,
   hairPhysics: true, hairBounce: 1,
   clothPhysics: true, clothLooseness: 1,
+  bodyPhysics: true, bodySoftness: 1,
   wind: false, windStrength: 0.5, windDirection: 45,
   hidden: [],
   fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat',
@@ -67,6 +72,7 @@ export const VIEW_OPTION_RANGES = {
   speed: [0.25, 2],
   hairBounce: [0, 2],
   clothLooseness: [0.25, 1.75],
+  bodySoftness: [0.25, 1.5],
   windStrength: [0, 1],
   windDirection: [-180, 180],
   brightness: [0.4, 1.8],
