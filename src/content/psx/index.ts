@@ -11,13 +11,17 @@ import type { CharacterData } from '../../core';
 import type { BuildContext, ThreeBinding, ThreePack } from '../../renderers/three/types';
 import { HUMANOID_ANIMATIONS, HUMANOID_CLIP_SHOULDERS, humanoidAnimations } from '../humanoid/animations';
 import { HUMANOID_PROPS } from '../humanoid/props';
-import { buildHumanoidSkeleton, humanoidJoints } from '../humanoid/rig';
+import { humanoidRig, type Warp } from '../humanoid/physique';
+import { HUMANOID_BONES, buildHumanoidSkeleton, humanoidJoints } from '../humanoid/rig';
 import { OPTION_SHOTS } from '../placeholder/icons';
 import type { Reshape } from '../lowpoly/body';
+import { bodyKey, physiqueOf } from '../placeholder/bodies';
 import { drawFace } from '../placeholder/face';
+import { SkinLayer, jointsOf } from '../skin/layer';
+import { HUMANOID_FACE_SPACE } from '../humanoid';
 import { raceStature } from '../placeholder/races';
 import { placeholderRegistry } from '../placeholder/registry';
-import { reshapeCm } from '../lowpoly/figure';
+import { shapingOf } from '../lowpoly/figure';
 import { PSX_TINTS, psxColors } from './colors';
 import { figureOf } from './figures';
 import { SHAPE_SLOTS, psxModel } from './model';
@@ -67,9 +71,50 @@ class HairPaint {
   }
 }
 
+/** Where a character shows bare skin on its texture: white there, black on clothes. */
+class BareSkin {
+  private readonly canvas = canvas(BODY_SIZE);
+  readonly texture = pixelated(new THREE.Texture(this.canvas ?? undefined));
+  private key = '';
+
+  constructor() {
+    this.texture.colorSpace = THREE.NoColorSpace;
+  }
+
+  update(character: CharacterData): void {
+    if (!character.skin?.details?.some((d) => d.area !== 'face')) return;
+    const outfit = outfitOf(character.parts);
+    const key = JSON.stringify(outfit);
+    const ctx = this.canvas?.getContext('2d', { willReadFrequently: true });
+    if (key === this.key || !ctx) return;
+    this.key = key;
+    // Skin is what changes with the skin color.
+    const painted = ['#000000', '#ffffff'].map((skin) => {
+      paintBody(ctx, { ...psxColors(character.tints), skin }, outfit);
+      return ctx.getImageData(0, 0, BODY_SIZE, BODY_SIZE);
+    }) as [ImageData, ImageData];
+    const [{ data: dark }, light] = painted;
+    for (let i = 0; i < dark.length; i += 4) {
+      const bare = Math.min(255, 2.2 * Math.abs(light.data[i]! - dark[i]!));
+      light.data.set([bare, bare, bare, 255], i);
+    }
+    ctx.putImageData(light, 0, 0);
+    this.texture.needsUpdate = true;
+  }
+}
+
 function widen(g: THREE.BufferGeometry, reshape: Reshape): THREE.BufferGeometry {
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) p.setXYZ(i, ...(reshape(p.getX(i) * 100, p.getY(i) * 100, p.getZ(i) * 100).map((v) => v / 100) as THREE.Vector3Tuple));
+  return g;
+}
+
+/** Takes a skinned mesh in meters to the build and proportions of `warp`, by its own weights. */
+function warped(g: THREE.BufferGeometry, warp: Warp, onBody: readonly number[]): THREE.BufferGeometry {
+  if (warp.plain) return g;
+  const [p, index, weight] = ['position', 'skinIndex', 'skinWeight'].map((n) => g.getAttribute(n) as THREE.BufferAttribute) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
+  const to = warp.points(Array.from(p.array, (v) => v * 100), Array.from(index.array, (b) => onBody[b]!), weight.array);
+  p.copyArray(to.map((v) => v / 100));
   return g;
 }
 
@@ -80,13 +125,18 @@ const HEAD_DROP = 0.06;
 function build(ctx: BuildContext, id: string): THREE.Object3D {
   const figure = figureOf(id);
   const model = psxModel(ctx.character.parts);
-  const reshape = reshapeCm(id);
-  /** The heroine is modeled on her own joints; the man takes the body type's build. */
-  const shaped = (g: THREE.BufferGeometry) => (figure === 'man' ? widen(g, reshape) : g);
+  const { reshape, modeled, warp } = shapingOf({ parts: { body: id }, shape: ctx.character.shape });
+  /** The heroine is modeled on her own joints; the man takes the modeled body's width. Then both take the build and the sliders. */
+  const shaped = (g: THREE.BufferGeometry) => warped(figure === 'man' ? widen(g, modeled) : g, warp, onBody);
   const { root, skeleton: own } = buildHumanoidSkeleton(reshape);
   const byName = new Map(own.bones.map((b) => [b.name, b]));
   const at = new Map<string, THREE.Vector3>(Object.entries(humanoidJoints(reshape)));
-  const springs = model.joints.map(({ name, parent, at: point, spring }) => {
+  /** Every bone's place in `HUMANOID_BONES`; a spring joint goes where the bone it hangs on goes. */
+  const onBody = own.bones.map((_, i) => i);
+  const springs = model.joints.map(({ name, parent, at: rest, spring }) => {
+    const carrier = onBody[[...byName.keys()].indexOf(parent)]!;
+    onBody.push(carrier);
+    const point = warp.byBone(HUMANOID_BONES[carrier]!, rest);
     const bone = new THREE.Bone();
     bone.name = name;
     bone.userData.spring = { ...spring };
@@ -113,9 +163,30 @@ function build(ctx: BuildContext, id: string): THREE.Object3D {
   const locks = new THREE.SkinnedMesh(shaped(model.hair.geometry(names)), lit(hair.texture));
   locks.material.addEventListener('dispose', () => hair.texture?.dispose());
   body.name = 'psx';
+  body.position.y = -warp.floor / 100; // stands on the floor
   locks.name = 'psxHair';
   body.add(root, locks);
   body.userData.hairPaint = hair;
+  // Tattoos and the like on the body, in the texture's coarse pixels. The face's are painted with the face.
+  const bare = new BareSkin();
+  const { cmPerUnit, centerY } = HUMANOID_FACE_SPACE;
+  const skin = new SkinLayer(jointsOf(Object.fromEntries(at)), {
+    size: 768,
+    pixelated: true,
+    bare: { value: bare.texture },
+    face: { unit: [cmPerUnit / 100, cmPerUnit / 100], at: [centerY / 100, 128] },
+  });
+  skin.prepare(body.geometry, names);
+  skin.patch(body.material).addEventListener('dispose', () => {
+    skin.dispose();
+    bare.texture.dispose();
+  });
+  body.userData.skin = skin;
+  body.userData.paintDetails = (character: CharacterData) => {
+    bare.update(character);
+    skin.update(character);
+  };
+  body.userData.paintDetails(ctx.character);
   for (const mesh of [body, locks]) {
     mesh.frustumCulled = false; // bones move it past its bind-pose bounds
     mesh.bind(skeleton, new THREE.Matrix4());
@@ -128,11 +199,20 @@ const bare = new WeakMap<HTMLCanvasElement, { canvas: HTMLCanvasElement; key: st
 
 const parts: Record<string, ThreeBinding> = {};
 for (const { id, slot } of placeholderRegistry.parts) {
-  if (slot === 'body') parts[id] = { kind: 'procedural', variantsBy: [...SHAPE_SLOTS], build: (ctx) => build(ctx, id) };
+  if (slot === 'body') parts[id] = { kind: 'procedural', variantsBy: [...SHAPE_SLOTS], variantKey: bodyKey, build: (ctx) => build(ctx, id) };
   else if (slot === 'eyes' || slot === 'brows' || slot === 'mouth') parts[id] = { kind: 'face' };
   // Part of the body's own mesh and texture.
   else if (['race', 'heritage', 'beard'].includes(slot) || id === 'acc.scarf' || PSX_CLOTHES.includes(id) || PSX_HAIR.includes(id)) parts[id] = { kind: 'texture' };
 }
+
+const anchors: Record<string, { position: THREE.Vector3Tuple; bone: string }> = {
+  head: { position: [0, 1.7 - HEAD_DROP, 0.006], bone: 'head' },
+  crown: { position: [0, 1.835 - HEAD_DROP, -0.01], bone: 'head' },
+  eyes: { position: [0, 1.69 - HEAD_DROP, 0.1], bone: 'head' },
+  earL: { position: [0.078, 1.665 - HEAD_DROP, 0], bone: 'head' },
+  earR: { position: [-0.078, 1.665 - HEAD_DROP, 0], bone: 'head' },
+  neck: { position: [0, 1.5, 0.01], bone: 'neck' },
+};
 
 /** Heads are larger here than in the other looks, and their features closer together. */
 const icons = Object.fromEntries(
@@ -148,16 +228,10 @@ export const psxPack: ThreePack = {
   registry: 'placeholder',
   renderer: 'three',
   camera: { position: [0, 1.15, 4.6], target: [0, 0.95, 0], fov: 30, minDistance: 0.6, head: { position: [0.25, 1.68 - HEAD_DROP, 1.35], target: [0, 1.65 - HEAD_DROP, 0] } },
+  anchors,
   icons,
-  anchors: {
-    head: { position: [0, 1.7 - HEAD_DROP, 0.006], bone: 'head' },
-    crown: { position: [0, 1.835 - HEAD_DROP, -0.01], bone: 'head' },
-    eyes: { position: [0, 1.69 - HEAD_DROP, 0.1], bone: 'head' },
-    earL: { position: [0.078, 1.665 - HEAD_DROP, 0], bone: 'head' },
-    earR: { position: [-0.078, 1.665 - HEAD_DROP, 0], bone: 'head' },
-    neck: { position: [0, 1.5, 0.01], bone: 'neck' },
-  },
   stature: raceStature,
+  rig: (character) => humanoidRig(physiqueOf(character), anchors),
   animations: humanoidAnimations(),
   animationInfo: HUMANOID_ANIMATIONS,
   props: HUMANOID_PROPS,
@@ -198,6 +272,9 @@ export const psxPack: ThreePack = {
   ],
   parts,
   update: (root, character) => {
-    root.traverse((o) => (o.userData.hairPaint as HairPaint | undefined)?.update(character));
+    root.traverse((o) => {
+      (o.userData.hairPaint as HairPaint | undefined)?.update(character);
+      (o.userData.paintDetails as ((character: CharacterData) => void) | undefined)?.(character);
+    });
   },
 };

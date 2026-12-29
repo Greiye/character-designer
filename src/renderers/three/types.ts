@@ -1,9 +1,10 @@
 import type { SpringCollider, SpringParams } from './springs';
 import type { IconShot } from '../../core/icons';
 import type { Grip } from './grab';
-import type { AnimationClip, Intersection, Material, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
+import type { AnimationClip, BufferGeometry, Intersection, Material, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { ViewOptionKey, ViewOptions } from '../../core/options';
 import type { AssetPack } from '../../core/renderer';
+import type { SkinPlace } from '../../core/skin';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 
 export interface MaterialOptions {
@@ -58,6 +59,8 @@ export interface ProceduralBinding {
   build(ctx: BuildContext): Object3D;
   /** Rebuild this part when the part in this slot (or one of these) changes, e.g. armor follows `body`. */
   variantsBy?: SlotId | readonly SlotId[];
+  /** Rebuild it when this changes too, e.g. for sliders that need a new body. */
+  variantKey?(character: CharacterData): string;
   /**
    * Attach point (a key of the pack's `anchors`) to build this part under.
    * The part is then built around the anchor's origin, so a hat only knows
@@ -197,6 +200,12 @@ export interface PropDef {
   position?: [number, number, number];
   quaternion?: [number, number, number, number];
   animate?(object: Object3D, motion: PropMotion): void;
+}
+
+/** Skin that details can be placed on: a mesh's `userData.skin`. */
+export interface SkinSurface {
+  /** The place at a point of a triangle, given as the shares of its corners. */
+  place(geometry: BufferGeometry, face: { a: number; b: number; c: number }, corners: readonly [number, number, number]): SkinPlace | null;
 }
 
 export interface ThreePack extends AssetPack<ThreeBinding> {

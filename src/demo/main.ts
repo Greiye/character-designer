@@ -5,7 +5,9 @@ import {
   PLACEHOLDER_EXPRESSIONS,
   PLACEHOLDER_POSES,
   PLACEHOLDER_SHAPE,
+  PLACEHOLDER_SKIN,
   drawFace,
+  drawSkinDesign,
   faceThumbnails,
   placeholderPack2D,
   placeholderPersonality,
@@ -49,6 +51,7 @@ const designer = new Designer(document.getElementById('app')!, {
   stats: placeholderStats,
   // Paint in the Humanoid's face space, so strokes land on its head where they were drawn.
   face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: (ctx, c, o) => drawFace(ctx, c, { ...o, layout: HUMANOID_FACE_LAYOUT }) },
+  skin: { ...PLACEHOLDER_SKIN, draw: drawSkinDesign },
   shape: PLACEHOLDER_SHAPE,
   poses: PLACEHOLDER_POSES,
   scans: {

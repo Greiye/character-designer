@@ -727,6 +727,10 @@
   gap: 6px;
 }
 
+.cd-groups {
+  margin-bottom: 8px;
+}
+
 .cd-chip {
   min-height: 32px;
   padding: 4px 12px;
@@ -931,6 +935,59 @@
 }
 
 
+
+.cd-skin-editor:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.cd-skin-editor .cd-dialog-hint {
+  margin: 0;
+}
+
+.cd-skin-editor .cd-roll-select {
+  flex: 1 1 120px;
+}
+
+.cd-skin-place.is-active {
+  border-color: var(--cd-accent);
+  color: var(--cd-accent);
+}
+
+.cd-skin-slider {
+  width: 100%;
+  accent-color: var(--cd-accent);
+}
+
+.cd-skin-thumb {
+  border-radius: 6px;
+}
+
+.cd-skin-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.cd-skin-row .cd-chip {
+  padding: 4px 8px;
+}
+
+.cd-skin-makeup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cd-stage.is-placing {
+  cursor: crosshair;
+  touch-action: none;
+}
+
 .cd-main-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1100,6 +1157,7 @@
   }
 
   .cd-shape-slider,
+  .cd-skin-slider,
   .cd-option-slider {
     height: 36px;
     margin: 0;

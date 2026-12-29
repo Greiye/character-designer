@@ -93,7 +93,7 @@ describe('locks', () => {
     store.setPart('hair', 'hair.afro');
     store.setTint('hair', '#123456');
     const before = store.get();
-    const locks = new Set<LockId>(['slot:hair', 'tint:hair', 'expression', 'shape', 'stats', 'personality']);
+    const locks = new Set<LockId>(['slot:hair', 'tint:hair', 'expression', 'shape', 'shape:body', 'stats', 'personality']);
     const tops = new Set<unknown>();
     for (let seed = 1; seed < 20; seed++) {
       store.randomize(seed, { locks });

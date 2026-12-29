@@ -61,7 +61,7 @@ describe('portrait art', () => {
       if (registry.slot(slot)?.optional) pictures.push(draw(wearing({ [slot]: null })));
       expect(new Set(pictures).size, slot).toBe(pictures.length);
     }
-  });
+  }, 30_000);
 
   it('gives every build its own figure, and widens the shoulders with their slider', () => {
     const ids = ['slim', 'average', 'athletic', 'broad', 'heavy', 'female', 'female-slim', 'female-athletic', 'female-broad', 'female-heavy'];

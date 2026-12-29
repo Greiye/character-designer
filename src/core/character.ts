@@ -122,11 +122,12 @@ export function wearsSet(registry: PartRegistry, character: CharacterData, setId
 /**
  * Back to registry defaults. Keeps id, name, meta, personality, stats and
  * created. The face goes back to its default expression without paint, the
- * sliders to 0, a face scan is taken off and the character stands. Saved
+ * sliders to 0, a face scan, skin details and makeup are taken off and the
+ * character stands. Saved
  * outfits stay as they are; none of them is worn any more.
  */
 export function resetCharacter(registry: PartRegistry, character: CharacterData, defaultExpression?: string): CharacterData {
-  const { shape: _shape, likeness: _likeness, piecesOff: _pieces, pose: _pose, outfit: _outfit, ...rest } = character;
+  const { shape: _shape, likeness: _likeness, piecesOff: _pieces, pose: _pose, skin: _skin, outfit: _outfit, ...rest } = character;
   return {
     ...rest,
     ...(character.face ? { face: { expression: defaultExpression ?? character.face.expression } } : {}),

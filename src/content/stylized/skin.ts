@@ -40,6 +40,23 @@ function maskOf(image: HTMLImageElement, channel: 0 | 1): HTMLCanvasElement {
   return c;
 }
 
+/** Where a skin image shows skin and not the painted underwear, which is blue: a small map, white on skin. Once per image. */
+const bare = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+export function bareSkin(image: HTMLImageElement): HTMLCanvasElement {
+  let c = bare.get(image);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(image, 0, 0, 512, 512);
+  const data = g.getImageData(0, 0, 512, 512);
+  const d = data.data;
+  for (let i = 0; i < d.length; i += 4) d.set([0, 0, 0].fill(d[i]! > d[i + 2]! ? 255 : 0), i);
+  g.putImageData(data, 0, 0);
+  bare.set(image, c);
+  return c;
+}
+
 let scratch: HTMLCanvasElement | null = null;
 /** Draws a mask in one color. */
 function stamp(g: CanvasRenderingContext2D, mask: HTMLCanvasElement, color: string, alpha: number): void {

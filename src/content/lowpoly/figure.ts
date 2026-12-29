@@ -5,14 +5,19 @@ import type { TextureStyle } from '../../core/options';
 import { Pinch, bindPoint, mainBone, type Grip } from '../../renderers/three/grab';
 import type { BuildContext, ThreeBinding } from '../../renderers/three/types';
 import { FACE_ROOM, features } from './features';
-import { HUMANOID_FACE_SPACE } from '../humanoid';
+import { HUMANOID_FACE_LAYOUT, HUMANOID_FACE_SPACE } from '../humanoid';
 import { HUMANOID_ARMOR, buildArmor } from '../humanoid/armor';
 import { FEMALE_SOFT_BONES, reshapeFemaleCm } from '../humanoid/female';
-import { HUMANOID_BONES, buildHumanoidSkeleton } from '../humanoid/rig';
+import { Warp } from '../humanoid/physique';
+import { HUMANOID_BONES, buildHumanoidSkeleton, humanoidJoints, humanoidWeights, type SoftBone } from '../humanoid/rig';
 import { SoftBodies } from '../../renderers/three/softbody';
 import { HATS } from '../placeholder/accessories';
+import { BUILDS, buildOf, physiqueOf } from '../placeholder/bodies';
 import { ANCHORS, DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { HELMETS } from '../placeholder/helmet';
+import { resolveFace } from '../placeholder/face';
+import type { FaceFit } from '../skin/face';
+import { SkinLayer, jointsOf } from '../skin/layer';
 import { COVERING_HATS, raceOf, withRaceShape } from '../placeholder/races';
 import { placeholderRegistry } from '../placeholder/registry';
 import { atlasMaterial, colorAtlas, type TileName } from './atlas';
@@ -23,18 +28,17 @@ import { beard, hairdo } from './hair';
 import { raceGear } from './race';
 import { lerp, Sculpt, type Vec3 } from './sculpt';
 
-const FEMALE = 'body.female';
 const SHAPES: Record<string, { width: number; depth: number }> = {
   'body.slim': { width: 0.88, depth: 0.9 },
   'body.average': { width: 1, depth: 1 },
   'body.broad': { width: 1.16, depth: 1.12 },
 };
-export const BODIES: readonly string[] = [...Object.keys(SHAPES), FEMALE];
+export const BODIES: readonly string[] = Object.keys(BUILDS);
 const SHOULDER_CM = 18;
 
-/** Reshapes a point of the average body (centimeters) for a body type: torso and legs widen or slim, arms move with the shoulders, the head stays. */
-export function reshapeCm(body: string): Reshape {
-  if (body === FEMALE) return reshapeFemaleCm;
+/** Reshapes a point of the average body (centimeters) for a modeled body: torso and legs widen or slim, arms move with the shoulders, the head stays. */
+export function modeledCm(body: string): Reshape {
+  if (body === 'body.female') return reshapeFemaleCm;
   const shape = SHAPES[body] ?? SHAPES['body.average']!;
   return (x, y, z) => {
     // Ease out over the neck, so collars don't tear.
@@ -44,6 +48,32 @@ export function reshapeCm(body: string): Reshape {
     return [nx, y, ax > SHOULDER_CM && y > 97 ? z : z * lerp(1, shape.depth, k)];
   };
 }
+
+/** A character's body: where points of the average body go, its soft weight, and the floor under its feet, in centimeters. */
+export interface Shaping {
+  reshape: Reshape;
+  /** The build's modeled body, before `warp`. */
+  modeled: Reshape;
+  warp: Warp;
+  soft: SoftBone[];
+}
+export function shapingOf(character: Pick<CharacterData, 'parts' | 'shape'>): Shaping {
+  const { base, blend, sex } = buildOf(character.parts.body);
+  const own = modeledCm(base);
+  const other = blend && modeledCm(blend[0]);
+  const modeled: Reshape = other ? (...p) => { const q = other(...p); return own(...p).map((v, i) => lerp(v, q[i]!, blend[1])) as Vec3; } : own;
+  const joints = Object.fromEntries(Object.entries(humanoidJoints(modeled)).map(([bone, at]) => [bone, at.multiplyScalar(100).toArray()]));
+  const warp = new Warp(joints, physiqueOf(character));
+  return {
+    modeled,
+    warp,
+    reshape: warp.plain ? modeled : (x, y, z) => warp.point(modeled(x, y, z), humanoidWeights(x, y, z)),
+    soft: sex === 'female' ? warp.softBones(FEMALE_SOFT_BONES, 100) : [],
+  };
+}
+
+/** `reshape` of a body type without sliders. */
+export const reshapeCm = (body: string): Reshape => shapingOf({ parts: { body } }).reshape;
 
 /** Puts design-space accessories onto this head, over the hair. */
 export const FIT_HEAD: Fit = {
@@ -119,6 +149,18 @@ export function proportions(value = 0): { head: number; hands: number; feet: num
   return { head: at(1, 1.24, 1.55), hands: at(0.95, 1.14, 1.4), feet: at(0.97, 1.1, 1.32) };
 }
 
+/** Where the look's eyes and mouth are, for makeup. The mouth's shapes lie over painted lips. */
+function faceFit(character: CharacterData): FaceFit {
+  const { cmPerUnit: cm } = HUMANOID_FACE_SPACE;
+  const { layout, eyeStyle, mouthWidth } = resolveFace(character, { layout: HUMANOID_FACE_LAYOUT });
+  return {
+    cm: [cm, cm],
+    eye: { x: layout.eyeX, y: layout.eyeY, w: (eyeStyle.rx * 0.115) / cm, h: (eyeStyle.ry * 0.086) / cm },
+    mouth: { y: layout.mouthY, w: (1.75 * mouthWidth) / cm },
+    lips: true,
+  };
+}
+
 interface FaceNow {
   expression?: string | null;
   mouth?: string | null;
@@ -128,6 +170,7 @@ interface FaceNow {
 export class Figure {
   readonly mesh: THREE.SkinnedMesh;
   private readonly material = atlasMaterial();
+  private readonly skin: SkinLayer;
   private readonly paint: THREE.SkinnedMesh;
   private readonly bones: THREE.Bone[];
   private readonly softBodies: SoftBodies | null;
@@ -143,19 +186,35 @@ export class Figure {
   /** Colors this character holds in the atlas. */
   private held: string[] = [];
 
+  private readonly reshape: Reshape;
+  private readonly soft: SoftBone[];
+
+  /** `shape`: the character's sliders. Other proportions need a new figure. */
   constructor(
     readonly id: string,
     faceMaterial: THREE.Material,
+    shape?: CharacterData['shape'],
   ) {
-    const { root, skeleton } = buildHumanoidSkeleton(reshapeCm(id), this.soft);
+    const { reshape, soft, warp } = shapingOf({ parts: { body: id }, shape });
+    this.reshape = reshape;
+    this.soft = soft;
+    const { root, skeleton } = buildHumanoidSkeleton(reshape, soft);
     this.bones = skeleton.bones;
     root.updateWorldMatrix(true, true);
     skeleton.calculateInverses();
     this.softBodies = this.soft.length ? new SoftBodies(this.soft.map((b) => b.body), skeleton) : null;
-    this.body = new Body(reshapeCm(id), this.soft);
+    this.body = new Body(reshape, soft);
+    const { cmPerUnit, centerY } = HUMANOID_FACE_SPACE;
+    this.skin = new SkinLayer(jointsOf(humanoidJoints(reshape)), {
+      face: { unit: [cmPerUnit / 100, cmPerUnit / 100], at: [centerY / 100, 128] },
+      drawFace: { fit: faceFit, from: 0.015 },
+    });
+    this.skin.patch(this.material);
     this.mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), this.material);
+    this.mesh.userData.skin = this.skin;
     this.mesh.frustumCulled = false; // bones move it past its bind-pose bounds
     this.mesh.add(root);
+    this.mesh.position.y = -warp.floor / 100; // stands on the floor
     this.mesh.userData.figure = this;
     // What people paint on the face lies over it, and is only drawn when there is some.
     this.paint = new THREE.SkinnedMesh(new THREE.BufferGeometry(), faceMaterial);
@@ -163,7 +222,10 @@ export class Figure {
     this.paint.frustumCulled = false;
     this.paint.visible = false;
     this.mesh.add(this.paint);
-    this.material.addEventListener('dispose', () => this.hold([]));
+    this.material.addEventListener('dispose', () => {
+      this.hold([]);
+      this.skin.dispose();
+    });
   }
 
   /** The character under a renderer's root. */
@@ -171,10 +233,6 @@ export class Figure {
     let found: Figure | undefined;
     root.traverse((o) => (found ??= o.userData.figure as Figure | undefined));
     return found;
-  }
-
-  private get soft() {
-    return this.id === FEMALE ? FEMALE_SOFT_BONES : [];
   }
 
   setStyle(style: TextureStyle): void {
@@ -208,6 +266,7 @@ export class Figure {
       this.color(character.tints);
     }
     this.paint.visible = !!character.face?.paint;
+    this.skin.update(character);
     const size = proportions(shape.proportions).head;
     const [wide, high] = raceOf(character).head;
     this.mesh.skeleton.bones.find((b) => b.name === 'head')?.scale.set(size * wide, size * high, size * wide);
@@ -218,14 +277,14 @@ export class Figure {
   private sculpt(character: CharacterData): void {
     const { parts, shape = {} } = character;
     const size = proportions(shape.proportions);
-    const body = (this.body = new Body(reshapeCm(this.id), this.soft, size, { width: 0.09 * (shape.faceWidth ?? 0), jaw: 0.17 * (shape.jaw ?? 0) }));
+    const body = (this.body = new Body(this.reshape, this.soft, size, { width: 0.09 * (shape.faceWidth ?? 0), jaw: 0.17 * (shape.jaw ?? 0) }));
     const s = (this.solid = new Sculpt());
     head(s, body, raceOf(character).ears);
     dress(s, body, parts);
     const under = layers(parts);
     for (const slot of ['chest', 'shoulders', 'arms', 'belt', 'legs', 'back']) {
       const id = parts[slot];
-      if (id && HUMANOID_ARMOR.includes(id)) buildArmor(id, { positions: skinTriangles(), reshape: reshapeCm(this.id), lift: under }, s, character);
+      if (id && HUMANOID_ARMOR.includes(id)) buildArmor(id, { positions: skinTriangles(), reshape: this.reshape, lift: under }, s, character);
     }
     if (parts.neck) neckwear(s, body, parts.neck, under.torso + (!parts.chest ? 0 : character.piecesOff?.includes('chest.front') ? 1 : 2.6));
     if (parts.hair) hairdo(s, body, parts.hair, COVERING_HATS.includes(parts.hat ?? ''));
@@ -247,6 +306,7 @@ export class Figure {
       array.set(attribute.array);
       geometry.setAttribute(name, new THREE.BufferAttribute(array, attribute.itemSize));
     }
+    this.skin.prepare(geometry, this.mesh.skeleton.bones.map((b) => b.name), { skin: (i) => i < s.corners && s.swatches[s.swatch[i]!]!.tint === 'skin' });
     this.mesh.geometry.dispose();
     this.mesh.geometry = geometry;
     this.canvas();

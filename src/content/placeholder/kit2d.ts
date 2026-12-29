@@ -51,7 +51,13 @@ export const BODY_SHAPES: Record<string, BodyShape> = {
   'body.slim': { sw: 118, nw: 24 },
   'body.average': { sw: 146, nw: 28 },
   'body.broad': { sw: 180, nw: 34 },
+  'body.athletic': { sw: 162, nw: 32, sides: [12, 6, 8] },
+  'body.heavy': { sw: 172, nw: 34, sides: [22, 40, 40] },
   'body.female': { sw: 126, nw: 24, sides: [4, -10, -6] },
+  'body.female-slim': { sw: 114, nw: 22, sides: [2, -12, -8] },
+  'body.female-athletic': { sw: 136, nw: 26, sides: [4, -11, -9] },
+  'body.female-broad': { sw: 144, nw: 27, sides: [8, 0, 6] },
+  'body.female-heavy': { sw: 148, nw: 29, sides: [16, 26, 32] },
 };
 
 /** Shoulders and chest, from the neck base down to the bottom edge. `grow` widens it for clothes. */

@@ -40,7 +40,7 @@ export interface IconShot {
   wear?: Readonly<Record<SlotId, PartId | null>>;
 }
 
-/** The character to draw for an option: the part on, whatever would cover it off, and a calm face without paint. */
+/** The character to draw for an option: the part on, whatever would cover it off, and a calm face and plain skin without paint. */
 export function iconCharacter(registry: PartRegistry, character: CharacterData, slot: SlotId, part: PartId, { keep, wear }: Pick<IconShot, 'keep' | 'wear'>): CharacterData {
   const { parts, tints, shape, likeness } = setPart(registry, character, slot, part);
   const worn = Object.fromEntries(
@@ -49,7 +49,7 @@ export function iconCharacter(registry: PartRegistry, character: CharacterData, 
       return [s.id, wear && s.id in wear ? wear[s.id]! : registry.defaultPartFor(s.id)];
     }),
   );
-  const { piecesOff: _whole, pose: _pose, ...rest } = character;
+  const { piecesOff: _whole, pose: _pose, skin: _details, ...rest } = character;
   return {
     ...rest,
     parts: worn,
@@ -62,8 +62,8 @@ export function iconCharacter(registry: PartRegistry, character: CharacterData, 
 }
 
 /** What a drawing of the character depends on. */
-function drawingKey({ parts, piecesOff, tints, shape, likeness, pose, face }: CharacterData): string {
-  return JSON.stringify([parts, tints, shape ?? null, likeness?.id ?? null, piecesOff ?? null, pose ?? null, face?.expression ?? null]);
+function drawingKey({ parts, piecesOff, tints, shape, likeness, pose, face, skin }: CharacterData): string {
+  return JSON.stringify([parts, tints, shape ?? null, likeness?.id ?? null, piecesOff ?? null, pose ?? null, face?.expression ?? null, skin ?? null]);
 }
 
 const KEPT = 240;

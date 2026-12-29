@@ -11,6 +11,7 @@ import type { FaceData } from './face';
 import type { Personality } from './personality';
 import type { PoseId } from './pose';
 import type { LikenessData, ShapeData } from './shape';
+import type { SkinData } from './skin';
 import type { Stats } from './stats';
 
 export type SlotId = string;
@@ -50,6 +51,13 @@ export interface SlotDef {
   tintChannels?: TintChannelId[];
   /** Chance Randomize leaves this optional slot empty, when it differs from the rest. */
   emptyChance?: number;
+  /** Splits a long slot in the UI, e.g. bodies into male and female: one group shows at a time. */
+  groups?: PartGroupDef[];
+}
+
+export interface PartGroupDef {
+  id: string;
+  label: string;
 }
 
 /** A piece of a part that can be left off, e.g. one of two shoulder caps. */
@@ -67,6 +75,8 @@ export interface PartDef {
   id: PartId;
   slot: SlotId;
   label: string;
+  /** One of the slot's `groups`. Parts of different groups with the same label belong together: switching groups goes from one to the other. */
+  group?: string;
   /** Free-form tags (style, faction, unlock group...). */
   tags?: string[];
   /**
@@ -157,6 +167,8 @@ export interface CharacterData {
   shape?: ShapeData;
   /** Personal face scan worn in the stylized look. Only its id; the scan is a separate private file. */
   likeness?: LikenessData;
+  /** Tattoos, scars, freckles, moles and makeup. Left out when there are none. */
+  skin?: SkinData;
   created: string;
   updated: string;
 }

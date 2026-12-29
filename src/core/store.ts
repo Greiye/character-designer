@@ -7,17 +7,18 @@ import {
   setTint,
   type RandomizeOptions,
 } from './character';
-import type { LockId } from './locks';
+import { shapeLock, type LockId } from './locks';
 import { defaultFace, isPaint, type ExpressionDef, type ExpressionId } from './face';
 import { pickTrait, rollPersonality, type PersonalityDef, type RollTableId } from './personality';
 import { defaultStats, randomStats, setStat, type StatId, type StatsDef } from './stats';
 import { randomShape, setShapeValue, type LikenessData, type ShapeId, type ShapeSliderDef } from './shape';
+import { MAX_SKIN_DETAILS, newDetail, randomSkin, tidyDetail, tidySkin, type MakeupId, type MakeupValue, type SkinData, type SkinDef, type SkinDesignId, type SkinDetail, type SkinPlace } from './skin';
 import { setPiece } from './pieces';
 import { addOutfit, removeOutfit, renameOutfit, replaceOutfit, syncOutfit, wearOutfit } from './outfits';
 import type { PoseDef, PoseId } from './pose';
 import type { PartRegistry } from './registry';
 import { createRng, randomSeed } from './rng';
-import type { CharacterData, OutfitId, PartId, PieceId, SlotId, TintChannelId } from './types';
+import type { CategoryId, CharacterData, OutfitId, PartId, PieceId, SlotId, TintChannelId } from './types';
 
 export type Listener = (character: CharacterData) => void;
 
@@ -32,6 +33,8 @@ export interface StoreOptions {
   shape?: ShapeSliderDef[];
   /** Poses the art packs have. Without them any clip name is taken. */
   poses?: PoseDef[];
+  /** Skin designs and makeup. With them, characters can have tattoos, scars, freckles, moles and makeup. */
+  skin?: SkinDef;
 }
 
 /** Holds the character being edited and tells renderers and UI when it changes. */
@@ -43,6 +46,7 @@ export class CharacterStore {
   readonly expressions: ExpressionDef[] | undefined;
   readonly shape: ShapeSliderDef[] | undefined;
   readonly poses: PoseDef[] | undefined;
+  readonly skin: SkinDef | undefined;
 
   constructor(
     readonly registry: PartRegistry,
@@ -54,6 +58,7 @@ export class CharacterStore {
     this.expressions = options.expressions;
     this.shape = options.shape;
     this.poses = options.poses;
+    this.skin = options.skin;
     this.current = this.complete(initial ?? createCharacter(registry));
   }
 
@@ -118,9 +123,17 @@ export class CharacterStore {
       const pick = this.expressions[Math.floor(rng() * this.expressions.length)]!;
       next.face = { ...(next.face ?? defaultFace(this.expressions)), expression: pick.id };
     }
-    if (this.shape && open('shape')) {
-      next.shape = randomShape(this.shape, rng);
-      delete next.likeness; // a random person is not the scanned one
+    if (this.shape) {
+      const kept = this.shape.filter((d) => !open(shapeLock(d.category))).map((d) => d.id);
+      const old = Object.entries(this.current.shape ?? {}).filter(([id]) => kept.includes(id));
+      const rolled = Object.entries(randomShape(this.shape, rng)).filter(([id]) => !kept.includes(id));
+      if (kept.length < this.shape.length) next.shape = Object.fromEntries([...old, ...rolled]);
+      if (open('shape')) delete next.likeness; // a random person is not the scanned one
+    }
+    if (this.skin && open('skin')) {
+      const skin = randomSkin(this.skin, rng);
+      delete next.skin;
+      if (skin) next.skin = skin;
     }
     this.set(next);
   }
@@ -155,16 +168,57 @@ export class CharacterStore {
     this.set({ ...rest, ...(pose ? { pose } : {}), updated: new Date().toISOString() });
   }
 
-  /** Move one face slider. */
+  /** Move one slider. */
   setShape(id: ShapeId, value: number): void {
     if (!this.shape) throw new Error('This store has no face sliders');
     this.set({ ...this.current, shape: setShapeValue(this.shape, this.current.shape, id, value), updated: new Date().toISOString() });
   }
 
-  /** All face sliders back to 0. */
-  resetShape(): void {
-    const { shape: _old, ...rest } = this.current;
-    this.set({ ...rest, updated: new Date().toISOString() });
+  /** The sliders of one tab back to 0: the face's, or those of a `category`. */
+  resetShape(category?: CategoryId): void {
+    const { shape: old = {}, ...rest } = this.current;
+    const other = Object.entries(old).filter(([id]) => this.shape?.find((d) => d.id === id)?.category !== category);
+    this.set({ ...rest, ...(other.length ? { shape: Object.fromEntries(other) } : {}), updated: new Date().toISOString() });
+  }
+
+  private setSkin(skin: SkinData): void {
+    const { skin: _old, ...rest } = this.current;
+    const tidy = tidySkin(skin);
+    this.set({ ...rest, ...(tidy ? { skin: tidy } : {}), updated: new Date().toISOString() });
+  }
+
+  /** Put a tattoo, scar, freckles or mole on the skin. Returns its index. */
+  addSkinDetail(design: SkinDesignId, place?: SkinPlace): number {
+    const def = this.skin?.designs.find((d) => d.id === design);
+    if (!def) throw new Error(`Unknown skin detail "${design}"`);
+    return this.insertSkinDetail(newDetail(def, place));
+  }
+
+  /** Put a finished detail on, over the others. Returns its index. */
+  insertSkinDetail(detail: SkinDetail): number {
+    const details = this.current.skin?.details ?? [];
+    if (details.length >= MAX_SKIN_DETAILS) throw new Error(`A character can have up to ${MAX_SKIN_DETAILS} skin details`);
+    this.setSkin({ ...this.current.skin, details: [...details, tidyDetail(detail)] });
+    return details.length;
+  }
+
+  /** Move or change one detail. */
+  setSkinDetail(index: number, change: Partial<SkinDetail>): void {
+    const details = this.current.skin?.details ?? [];
+    if (!details[index]) throw new Error(`No skin detail ${index}`);
+    this.setSkin({ ...this.current.skin, details: details.map((d, i) => (i === index ? tidyDetail({ ...d, ...change }) : d)) });
+  }
+
+  removeSkinDetail(index: number): void {
+    this.setSkin({ ...this.current.skin, details: (this.current.skin?.details ?? []).filter((_, i) => i !== index) });
+  }
+
+  /** Put on or change one kind of makeup, or take it off with null. */
+  setMakeup(id: MakeupId, value: MakeupValue | null): void {
+    if (!this.skin?.makeup.some((m) => m.id === id)) throw new Error(`Unknown makeup "${id}"`);
+    const { [id]: _old, ...rest } = this.current.skin?.makeup ?? {};
+    const strength = value ? Math.round(Math.min(1, Math.max(0, value.strength)) * 100) / 100 : 0;
+    this.setSkin({ ...this.current.skin, makeup: value ? { ...rest, [id]: { color: value.color, strength } } : rest });
   }
 
   /** Put a face scan on the character, or take it off with null. */

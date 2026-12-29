@@ -10,11 +10,13 @@ import * as THREE from 'three';
 import type { ThreeBinding, ThreePack } from '../../renderers/three/types';
 import { HUMANOID_ANIMATIONS, HUMANOID_CLIP_SHOULDERS, humanoidAnimations } from '../humanoid/animations';
 import { HUMANOID_ARMOR } from '../humanoid/armor';
+import { humanoidRig } from '../humanoid/physique';
 import { HUMANOID_PROPS } from '../humanoid/props';
 import { ACCESSORIES, BODIES, FIT_HEAD, Figure } from '../lowpoly/figure';
 import { CLOTHES, NECK_PARTS } from '../lowpoly/clothes';
 import { GEAR_PARTS } from '../lowpoly/gear';
 import { BEARD_PARTS, HAIR_PARTS } from '../lowpoly/hair';
+import { bodyKey, physiqueOf } from './bodies';
 import { ANCHORS } from './design';
 import { OPTION_SHOTS } from './icons';
 import { HERITAGE, RACES, raceStature } from './races';
@@ -32,8 +34,9 @@ const parts: Record<string, ThreeBinding> = {};
 for (const id of BODIES) {
   parts[id] = {
     kind: 'procedural',
+    variantKey: bodyKey,
     build: (ctx) => {
-      const figure = new Figure(id, ctx.faceMaterial());
+      const figure = new Figure(id, ctx.faceMaterial(), ctx.character.shape);
       figure.update(ctx.character);
       return figure.mesh;
     },
@@ -41,15 +44,17 @@ for (const id of BODIES) {
 }
 for (const id of [...FACE_PARTS, ...HAIR_PARTS, ...BEARD_PARTS, ...CLOTHES, ...HUMANOID_ARMOR, ...Object.keys(ACCESSORIES), ...GEAR_PARTS, ...NECK_PARTS, ...Object.keys(RACES), ...Object.keys(HERITAGE)]) parts[id] = { kind: 'merged' };
 
+const anchors: Record<string, { position: THREE.Vector3Tuple; bone: string }> = {
+  ...Object.fromEntries((['head', 'crown', 'eyes', 'earL', 'earR'] as const).map((k) => [k, { position: onHead(ANCHORS[k]), bone: 'head' }])),
+  neck: { position: [0, 1.52, 0.01], bone: 'neck' },
+};
+
 export const placeholderPackThree: ThreePack = {
   registry: 'placeholder',
   renderer: 'three',
   camera: { position: [0, 1.15, 4.6], target: [0, 1.0, 0], fov: 30, minDistance: 0.6, head: { position: [0.18, 1.68, 1.25], target: [0, 1.65, 0] } },
+  anchors,
   icons: OPTION_SHOTS,
-  anchors: {
-    ...Object.fromEntries((['head', 'crown', 'eyes', 'earL', 'earR'] as const).map((k) => [k, { position: onHead(ANCHORS[k]), bone: 'head' }])),
-    neck: { position: [0, 1.52, 0.01], bone: 'neck' },
-  },
   // Bones from the rig; the renderer plays `idle` and these clips by name.
   animations: humanoidAnimations(),
   animationInfo: HUMANOID_ANIMATIONS,
@@ -74,6 +79,7 @@ export const placeholderPackThree: ThreePack = {
     { position: [-0.13, 1.42, -0.01], radius: 0.075, bone: 'chest' },
   ],
   stature: raceStature,
+  rig: (character) => humanoidRig(physiqueOf(character), anchors),
   viewOptions: ['textureStyle', 'bodyPhysics', 'bodySoftness'],
   parts,
   update: (root, character, state) => (Figure.of(root)?.update(character, state) ? 'springs' : undefined),

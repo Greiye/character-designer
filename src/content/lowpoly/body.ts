@@ -387,7 +387,7 @@ export function feet(s: Sculpt, body: Body, paint: Paint, o: { grow: number; toe
     const x = 15.7 + Math.max(0, z) * 0.1;
     const place = (dx: number, y: number): Corner => {
       const p = body.corner([15.9, 0, 0]).p;
-      return { p: [p[0] + (x - 15.9 + dx) * k, y, p[2] + z * k], w };
+      return { p: [p[0] + (x - 15.9 + dx) * k, p[1] + y, p[2] + z * k], w };
     };
     return [place(-half, y0), place(-half, lerp(y0, y1, 0.5)), place(-half * 0.62, y1), place(half * 0.62, y1), place(half, lerp(y0, y1, 0.5)), place(half, y0)];
   };
@@ -429,7 +429,7 @@ export function feet(s: Sculpt, body: Body, paint: Paint, o: { grow: number; toe
     if (o.laces) {
       const tongue = [[1.6, 9.8], [6.2, 7.7], [10, 6.1]].map(([z, y]) => {
         const p = body.corner([15.9, 0, 0]).p;
-        return [-1.5, 1.5].map((dx): Corner => ({ p: [p[0] + (0.1 * z! + dx) * k, y! + g * 0.9, p[2] + z! * k + 0.5], w, uv: [dx * 2, z!] }));
+        return [-1.5, 1.5].map((dx): Corner => ({ p: [p[0] + (0.1 * z! + dx) * k, p[1] + y! + g * 0.9, p[2] + z! * k + 0.5], w, uv: [dx * 2, z!] }));
       });
       s.loft(tongue, { tint: paint.tint, shade: 0.85, tile: 'laces' }, { closed: false });
     }
