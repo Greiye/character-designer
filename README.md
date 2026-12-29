@@ -323,7 +323,7 @@ The Body Type tab starts with male or female. Each has five builds: slim, averag
 
 Any piece goes with any other. Armor is looks only, like stats.
 
-- **Beachwear:** trunks, denim shorts, swim briefs, sarong, tank top, open shirt, tied top, bikini top, one-piece, sandals, flip-flops, barefoot, sun hat and a cap worn backwards, on every body. The eight `beach-…` sets are whole outfits: `store.applySet('beach-trunks')`. The parts have the tag `beach` (`part.tags`), so a game can offer them on a beach level only, and `random: false`, so Randomize never picks them.
+- **Beachwear:** trunks, denim shorts, swim briefs, sarong, tank top, open shirt, tied top, bikini top, one-piece, sandals, flip-flops, barefoot, sun hat and a cap worn backwards, on every body. The seven `beach-…` sets are whole outfits: `store.applySet('beach-trunks')`. The parts have the tag `beach` (`part.tags`), so a game can offer them on a beach level only, and `random: false`, so Randomize never picks them.
 - **Bare tops:** `top.none` is a bare chest. Female bodies always have at least a swim top, also under the open shirt and the tied top; `isFemale(parts)` in `src/content/placeholder/bodies.ts` decides that for every look.
 
 - **Sets** (`sets` in the registry) put on several parts, and their colors, in one tap: `store.applySet('soldier')`. A character only stores its parts, so a set can change later without touching saves. A set can also empty slots, like `no-armor`.
