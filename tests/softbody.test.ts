@@ -43,6 +43,13 @@ describe('soft body', () => {
     expect(run(new SoftBody(def), (t) => 5 * t, 3).end).toBeLessThan(5e-4);
   });
 
+  it('is still at rest on a race that is wider than it is tall', () => {
+    const body = new SoftBody(def);
+    const pose = new THREE.Matrix4().makeScale(1.02, 0.73, 1.02);
+    for (let i = 0; i < 120; i++) body.update(1 / 60, pose, DOWN);
+    expect(biggest(body)).toBeLessThan(1e-6);
+  });
+
   it('moves about the same at any frame rate', () => {
     const at = (fps: number) => run(new SoftBody(def), hop, 1, fps).most;
     expect(at(30) / at(120)).toBeGreaterThan(0.8);

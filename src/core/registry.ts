@@ -2,6 +2,7 @@ import { isHexColor } from './color';
 import type {
   CategoryDef,
   CategoryId,
+  HexColor,
   PartDef,
   PartId,
   PartSetDef,
@@ -45,6 +46,11 @@ export function validateRegistry(def: RegistryDef): string[] {
 
   for (const part of def.parts) {
     if (!slots.has(part.slot)) problems.push(`part "${part.id}" uses unknown slot "${part.slot}"`);
+    for (const [channel, colors] of Object.entries(part.palettes ?? {})) {
+      if (!channels.has(channel)) problems.push(`part "${part.id}" has a palette for unknown tint channel "${channel}"`);
+      if (!colors.length) problems.push(`part "${part.id}" has an empty palette for "${channel}"`);
+      for (const color of colors) if (!isHexColor(color)) problems.push(`part "${part.id}" palette has bad color "${color}"`);
+    }
   }
 
   for (const slot of def.slots) {
@@ -138,6 +144,16 @@ export class PartRegistry {
 
   channel(id: TintChannelId): TintChannelDef | undefined {
     return this.channelMap.get(id);
+  }
+
+  /** Swatches for a channel on a character wearing these parts: a part's own palette (its race's skin tones), else the channel's. */
+  paletteFor(channel: TintChannelId, parts: Record<SlotId, PartId | null>): readonly HexColor[] {
+    for (const slot of this.def.slots) {
+      const id = parts[slot.id];
+      const own = id ? this.partMap.get(id)?.palettes?.[channel] : undefined;
+      if (own) return own;
+    }
+    return this.channelMap.get(channel)?.palette ?? [];
   }
 
   partsFor(slot: SlotId): PartDef[] {

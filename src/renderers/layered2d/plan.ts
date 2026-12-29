@@ -53,7 +53,7 @@ export function planLayers(
   for (const slot of registry.slots) {
     const partId = character.parts[slot.id];
     if (!partId) continue;
-    const moves = character.shape ? pack.adjust?.(slot.id, character) : null;
+    const moves = pack.adjust?.(slot.id, character);
     for (const layer of layersForPart(pack, character, partId)) {
       planned.push({
         slot: slot.id,

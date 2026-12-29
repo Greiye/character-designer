@@ -88,6 +88,28 @@ function curtain(s: Sculpt, body: Body, count: number, from: number, stops: (aro
 
 type Barber = (s: Sculpt, body: Body, hat: boolean) => void;
 const STYLES: Record<string, Barber> = {
+  'hair.buzz': (s, b) => cap(s, b, { front: 175, side: 170.5, back: 161.5, grow: 0.55, shade: 0.9 }),
+  // One big faceted ball, open at the face, a little uneven like curls.
+  'hair.afro': (s, b, hat) => {
+    cap(s, b, { back: 161.5, grow: hat ? 0.8 : 1.4 });
+    if (hat) return;
+    const sides = 14;
+    const [cy, cz] = [HEAD_CENTER[1] + 5, HEAD_CENTER[2] - 1.6];
+    const ring = (k: number, r: number) =>
+      Array.from({ length: sides }, (_, i): Corner => {
+        const a = i / sides;
+        const face = Math.min(a, 1 - a) < 0.19;
+        const up = face ? Math.max(k, 0.24) : k; // up to the hairline in front
+        const [flat, size] = [Math.sqrt(1 - up * up), (i + r) % 2 ? 1.05 : 0.97];
+        return { p: [Math.sin(a * Math.PI * 2) * flat * 13.6 * size, cy + up * 13.6 * size, cz + Math.cos(a * Math.PI * 2) * flat * 13.4 * size], w: ON_HEAD };
+      });
+    const heights = [-0.72, -0.36, 0, 0.34, 0.64, 0.86, 0.97];
+    const inner = Array.from({ length: sides }, (_, i) => {
+      const a = i / sides;
+      return b.head(a, Math.min(a, 1 - a) < 0.19 ? 175.6 : 164, 0.2);
+    });
+    s.loft([inner, ...heights.map(ring)], (r) => hair(0.8 + 0.03 * r), { end: true });
+  },
   'hair.crop': (s, b, hat) => {
     cap(s, b, { back: 161.5, grow: hat ? 0.7 : 1.5 });
     bangs(s, b, hat ? FRINGE : [[0.14, 0.17, 171.6, 2.4], [0.09, 0.09, 172, 2.6], [0.02, 0, 172.2, 2.6], [-0.05, -0.09, 172, 2.6], [-0.13, -0.16, 171.4, 2.4]], hat);

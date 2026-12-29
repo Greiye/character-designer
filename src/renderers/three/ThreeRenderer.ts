@@ -49,6 +49,8 @@ export class ThreeRenderer implements CharacterRenderer {
   private container: HTMLElement | null = null;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
+  /** What games get and move; `root` inside it carries the character's own size. */
+  private readonly holder = new THREE.Group();
   private readonly root = new THREE.Group();
   private readonly slots = new Map<SlotId, SlotEntry>();
   private readonly gltfCache = new Map<string, Promise<GLTF>>();
@@ -107,7 +109,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.camera = new THREE.PerspectiveCamera(cam.fov ?? 30, 1, 0.05, 50);
     this.camera.position.set(...cam.position);
     this.camera.lookAt(new THREE.Vector3(...cam.target));
-    this.scene.add(this.root);
+    this.scene.add(this.holder.add(this.root));
     if (!pack.setup) {
       this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a9a, 1.6));
       const key = new THREE.DirectionalLight(0xffffff, 1.8);
@@ -142,7 +144,7 @@ export class ThreeRenderer implements CharacterRenderer {
 
   /** The character's root object, e.g. to add it to a game scene instead of this renderer's. */
   get object(): THREE.Object3D {
-    return this.root;
+    return this.holder;
   }
 
   /**
@@ -183,8 +185,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.springs.bounce = v.hairBounce;
     if (!v.hairPhysics) this.springs.reset();
     this.pack.setOptions?.(this.root, v);
-    this.camera.zoom = v.zoom;
-    this.camera.updateProjectionMatrix();
+    this.frameBody();
     if (this.controls) {
       this.controls.autoRotate = v.rotate;
       this.controls.autoRotateSpeed = 4 * v.rotateSpeed;
@@ -234,6 +235,7 @@ export class ThreeRenderer implements CharacterRenderer {
     const view = on === 'head' ? cam?.head : cam;
     if (!view) return;
     this.closeUp = on === 'head';
+    this.frameBody();
     this.closeUpLift = this.closeUp ? this.headLift : 0;
     const lift = new THREE.Vector3(0, this.closeUpLift, 0);
     const target = new THREE.Vector3(...view.target).add(lift);
@@ -361,7 +363,15 @@ export class ThreeRenderer implements CharacterRenderer {
     }
 
     if ([...built.values()].some((e) => e.object.getObjectByProperty('isBone', true))) rigChanged = true;
+    const stature = this.pack.stature?.(character) ?? [1, 1, 1];
+    const resized = stature.some((v, i) => v !== this.root.scale.getComponent(i));
+    if (resized) this.root.scale.set(...stature);
     if (rigChanged) this.bindRig(character);
+    if (resized || rigChanged) this.followHead(character);
+    if (resized) {
+      this.springs.rebuild();
+      this.kickSprings();
+    }
     if (built.size) {
       this.bindWorn();
       this.springs.rebuild();
@@ -554,19 +564,29 @@ export class ThreeRenderer implements CharacterRenderer {
     }
   }
 
+  /** Zoom, stepping back a little from someone taller than the pack's bodies. */
+  private frameBody(): void {
+    const tall = this.closeUp ? 1 : Math.max(1, this.root.scale.y);
+    this.camera.zoom = this.view.zoom / tall ** 1.3;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** The close-up is set up for the pack's default body; follow a shorter or taller one. */
+  private followHead(character: CharacterData): void {
+    this.frameBody();
+    const eyes = this.pack.anchors?.eyes?.position[1];
+    this.headLift = eyes === undefined ? 0 : (this.pack.rig?.(character).anchors?.eyes?.[1] ?? eyes) * this.root.scale.y - eyes;
+    if (!this.closeUp || this.headLift === this.closeUpLift) return;
+    const move = this.headLift - this.closeUpLift;
+    this.closeUpLift = this.headLift;
+    this.camera.position.y += move;
+    if (this.controls) this.controls.target.y += move;
+  }
+
   /** New body: hang anchors on its bones (it is in its bind pose now) start the idle clip and carry on with the clip that was playing. */
   private bindRig(character: CharacterData): void {
     const rig = this.pack.rig?.(character);
     this.clips = rig?.animations ?? this.pack.animations ?? {};
-    // The close-up is set up for the pack's default body; follow a shorter or taller one.
-    const eyes = this.pack.anchors?.eyes?.position[1];
-    this.headLift = eyes === undefined ? 0 : (rig?.anchors?.eyes?.[1] ?? eyes) - eyes;
-    if (this.closeUp && this.headLift !== this.closeUpLift) {
-      const move = this.headLift - this.closeUpLift;
-      this.closeUpLift = this.headLift;
-      this.camera.position.y += move;
-      if (this.controls) this.controls.target.y += move;
-    }
     for (const [name, position] of Object.entries(rig?.anchors ?? {})) {
       const rest = this.anchors.get(name)?.userData.rest as { position: THREE.Vector3 } | undefined;
       rest?.position.set(...position);

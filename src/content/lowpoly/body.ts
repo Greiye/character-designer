@@ -319,11 +319,20 @@ export function feet(s: Sculpt, body: Body, paint: Paint, o: { grow: number; toe
 }
 
 /** Head, ears and nose. */
-export function head(s: Sculpt, body: Body): void {
+export function head(s: Sculpt, body: Body, ears?: Vec3 | null): void {
   const skin: Paint = { tint: 'skin' };
   wrap(s, body, 'neck', { from: 147, to: 160, grow: 0, paint: skin });
   wrap(s, body, 'head', { from: 156.2, to: 180.6, grow: 0, paint: skin, caps: true });
-  s.both(() => {
+  if (ears) {
+    // Pointed: a leaf from the side of the head to the tip.
+    const [out, up, back] = ears;
+    s.both(() => {
+      const at = (k: number, lift = 0): Vec3 => body.onHead([8.4 + out * k + lift, 167.4 + (up + 1.4) * k, 1 + back * k]).p;
+      const leaf = [[-1, 0], [-0.3, 0.8], [0.7, 0.8], [1, 0], [0, -0.7]] as const;
+      const across: Vec3 = [0.9, 0, 0.45];
+      s.tube([[0, 2.3, 1], [0.28, 2.6, 0.95], [0.62, 1.7, 0.7], [1, 0, 0]].map(([k, w, t]) => ({ p: at(k!), w: ON_HEAD, size: [w!, t!] })), across, leaf, skin);
+    });
+  } else if (ears !== null) s.both(() => {
     const ear = (x: number, k: number) => ([[-1.3, -2.4], [0.6, -2.2], [1.4, 0.8], [0.9, 2.6], [-0.9, 2.7], [-1.9, 0.6]] as const).map(([z, y]) => body.onHead([x + (y > 0 ? 0.25 : 0), 167.6 + y * k, 1.1 - z * k]));
     s.loft([ear(8, 0.9), ear(9.8, 1)], skin, { end: true });
   });

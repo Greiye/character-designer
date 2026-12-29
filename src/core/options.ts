@@ -32,7 +32,7 @@ export interface ViewOptions {
   windStrength: number;
   /** Where the wind comes from, in degrees: 0 the front, 90 the viewer's right. */
   windDirection: number;
-  /** Slots left out of the picture. Only optional or `hideable` slots can be. */
+  /** Slots left out of the picture. Only optional or `hideable` slots can be, unless they are `hideable: false`. */
   hidden: SlotId[];
   /** Weave, seams and stitching. */
   fabricDetail: boolean;
@@ -106,7 +106,7 @@ export function mergeViewOptions(base: Readonly<ViewOptions>, changes: unknown):
 
 /** Slots people may hide. Bodies, faces and clothes that must be worn always show. */
 export function hideableSlots(registry: PartRegistry): SlotDef[] {
-  return registry.slots.filter((s) => s.optional || s.hideable);
+  return registry.slots.filter((s) => s.hideable ?? s.optional);
 }
 
 /** The character as drawn with some slots hidden. The original is left alone. */

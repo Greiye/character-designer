@@ -1,6 +1,6 @@
 # Character Designer
 
-A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **low-poly 3D** and **2D**. It has tabs for hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
+A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **low-poly 3D** and **2D**. It has tabs for race, hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
 - **2D renderer** (`src/renderers/layered2d`): stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
@@ -94,7 +94,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
   "id": "6f1c…",
   "name": "Wren",
   "registry": "placeholder",
-  "parts": { "hair": "hair.long", "eyes": "eyes.sharp", "brows": "brows.stern", "mouth": "mouth.smirk",
+  "parts": { "race": "race.elf", "heritage": null, "hair": "hair.long", "eyes": "eyes.sharp", "brows": "brows.stern", "mouth": "mouth.smirk",
              "top": "top.field", "bottom": "bottom.cargo", "shoes": "shoes.boots", "gloves": null,
              "chest": "chest.soldier", "shoulders": null, "arms": null, "belt": "belt.soldier", "legs": null, "back": null,
              "body": "body.slim",
@@ -197,6 +197,18 @@ An entry covers `min` to `max` (inclusive), so weighting is just a wider range: 
 For clothes that need a different drawing per body type, use `variantsBy: 'body'` with `variants: { 'body.slim': [...], 'body.broad': [...] }`. The 3D binding takes the same option.
 
 A 2D part that is out of frame on the character (shoes on a bust) has empty `layers` and an `icon`: layers that picture it alone, for its thumbnail.
+
+## Races and heritage
+
+The Race tab has two slots. `race` (required, default `race.human`): human, elf, dwarf, halfling, orc, goblin, fiendkin, catfolk. `heritage` (may be empty): nine human heritages. Any race goes with any body type, hair, clothes and armor. They are looks only, like stats; games can read `parts.race` for flavor.
+
+- **What a race changes** is in `src/content/placeholder/races.ts`, shared by both 3D looks: overall size, head size, pointed ears, nudges on the face sliders, and pieces (horns, tusks, cat ears, tails on spring bones). The 2D drawings are `RACES_2D` in `art2d.ts`. Horns and cat ears tuck in under hats that cover the head.
+- **Heritage** gives skin, hair and eye colors to start from and small face nudges. People differ more within a group than between groups, so every color and slider stays free.
+- **Colors:** a part can bring its own `palettes` per tint channel. The designer then offers those swatches and Randomize picks from them. Putting the part on moves a color the old part offered to the new one's first; custom colors stay. `registry.paletteFor(channel, parts)` gives the swatches.
+- **Sliders** in the file are the character's own; the race's nudges are added when drawing (`withRaceShape`).
+- **Size:** `ThreePack.stature` scales the figure inside `renderer.object`, which stays at scale 1 for games to move. Weapons, seats and mounts scale along.
+- **Files** stay on format v3. Older files open as human with no heritage.
+- **New race:** add the part to the registry, a `RaceLook` in `RACES`, and its 2D layers.
 
 ## Clothes and armor
 

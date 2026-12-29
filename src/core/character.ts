@@ -70,7 +70,20 @@ export function setPart(
   } else if (!registry.fits(slot, partId)) {
     throw new Error(`Part "${partId}" doesn't fit slot "${slot}"`);
   }
-  return { ...character, parts: { ...character.parts, [slot]: partId }, updated: now() };
+  const parts = { ...character.parts, [slot]: partId };
+  return { ...character, parts, tints: recolor(registry, character, parts), updated: now() };
+}
+
+/** Moves colors that came from the old parts' palettes onto the new ones' (a race's skin tones). Custom colors stay. */
+function recolor(registry: PartRegistry, { parts: before, tints }: CharacterData, parts: CharacterData['parts']): CharacterData['tints'] {
+  let next = tints;
+  for (const { id, default: own } of registry.tintChannels) {
+    const [from, to] = [registry.paletteFor(id, before), registry.paletteFor(id, parts)];
+    const color = tints[id];
+    if (from === to || !color || to.includes(color) || !(from.includes(color) || color === own)) continue;
+    next = { ...next, [id]: to.includes(own) || !to.length ? own : to[0]! };
+  }
+  return next;
 }
 
 export function setTint(
@@ -157,7 +170,7 @@ export function randomizeCharacter(
   for (const channelId of channels) {
     const channel = registry.channel(channelId);
     if (!channel) continue;
-    const palette = channel.palette ?? [];
+    const palette = registry.paletteFor(channelId, parts);
     tints[channelId] =
       palette.length && rng() >= offPalette
         ? pick(rng, palette)

@@ -6,6 +6,7 @@ import { PLACEHOLDER_EXPRESSIONS, PLACEHOLDER_SHAPE, placeholderPack2D, placehol
 import { planLayers } from '../src/renderers/layered2d';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
 import { EXPRESSION_UNITS, HumanAsset, addMorph, faceUnits, type GearMeta, type HumanMeta } from '../src/content/stylized/human';
+import { shapeEars } from '../src/content/stylized/race';
 import { ClothSheet } from '../src/content/stylized/cloth';
 import { memoryFaceScans, readFaceScan, type FaceScan } from '../src/content/stylized/likeness';
 import { stylizedPack, type StylizedAssets } from '../src/content/stylized/pack';
@@ -75,6 +76,27 @@ describe('stylized asset', () => {
         }
       }
     }
+  });
+
+  it.each(Object.keys(meta.bodies))('points only the ears, or lays them flat: %s', (body) => {
+    const info = meta.bodies[body]!;
+    const rest = human.floats(`pos.${body.slice(5)}`);
+    const shaped = (tip: [number, number, number] | null) => {
+      const p = rest.slice();
+      shapeEars(p, rest, info, tip);
+      let [moved, reach] = [0, 0];
+      for (let i = 0; i < p.length; i += 3) {
+        const d = Math.hypot(p[i]! - rest[i]!, p[i + 1]! - rest[i + 1]!, p[i + 2]! - rest[i + 2]!);
+        if (d < 1e-6) continue;
+        moved++;
+        expect(Math.abs(rest[i]!)).toBeGreaterThan(info.lobe[0] - 0.005);
+        reach = Math.max(reach, d);
+      }
+      return { moved, reach };
+    };
+    expect(shaped([4, 5, -4]).reach).toBeGreaterThan(0.05);
+    expect(shaped([4, 5, -4]).moved).toBeLessThan(1500);
+    expect(shaped(null).moved).toBeGreaterThan(50);
   });
 
   it('widens the jaw with the jaw slider', () => {

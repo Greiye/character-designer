@@ -83,7 +83,9 @@ export class SoftBody {
   /** Movement of each cage point in the bind pose, in metres. */
   readonly delta = new Float64Array(COUNT * 3);
   private readonly rest = new Float64Array(COUNT * 3);
-  private readonly edgeLength: Float64Array;
+  /** Shape to keep, as posed now. */
+  private readonly edgeLength = new Float64Array(EDGES.length / 2);
+  private posedVolume = 0;
   private readonly volume: number;
   private readonly cur = new Float64Array(COUNT * 3);
   private readonly velocity = new Float64Array(COUNT * 3);
@@ -112,10 +114,6 @@ export class SoftBody {
     this.rest.set(center, 0);
 
     const { rest } = this;
-    this.edgeLength = Float64Array.from({ length: EDGES.length / 2 }, (_, e) => {
-      const [a, b] = [EDGES[e * 2]! * 3, EDGES[e * 2 + 1]! * 3];
-      return Math.hypot(rest[a]! - rest[b]!, rest[a + 1]! - rest[b + 1]!, rest[a + 2]! - rest[b + 2]!);
-    });
     this.volume = volumeOf(rest);
 
     const free = COUNT - PINNED;
@@ -127,6 +125,14 @@ export class SoftBody {
       for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) s[r * 3 + c]! += d[r]! * d[c]!;
     }
     this.spread = new THREE.Matrix3().fromArray(s).invert();
+  }
+
+  private measure(p: Float64Array): void {
+    for (let e = 0; e < this.edgeLength.length; e++) {
+      const [a, b] = [EDGES[e * 2]! * 3, EDGES[e * 2 + 1]! * 3];
+      this.edgeLength[e] = Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
+    }
+    this.posedVolume = volumeOf(p);
   }
 
   /** Starts from rest at the next update. */
@@ -158,7 +164,10 @@ export class SoftBody {
       const steps = Math.ceil(dt / SUBSTEP);
       const h = dt / steps;
       // The rest shape already hangs, so only a change of "down" counts as gravity.
-      const g = [0, 1, 2].map((k) => (down.getComponent(k) + m[4 + k]! / scale) * 9.8 * scale);
+      const tall = Math.hypot(m[4]!, m[5]!, m[6]!) || 1;
+      const g = [0, 1, 2].map((k) => (down.getComponent(k) + m[4 + k]! / tall) * 9.8 * scale);
+      // Width and height can be scaled apart, so the shape to keep is the posed one.
+      this.measure(to);
       for (let s = 1; s <= steps; s++) this.step(h, dt, s / steps, g, scale, loose);
     }
     return this.publish(pose);
@@ -189,7 +198,7 @@ export class SoftBody {
       const [a, b] = [ia * 3, ib * 3];
       const x = cur[a]! - cur[b]!, y = cur[a + 1]! - cur[b + 1]!, z = cur[a + 2]! - cur[b + 2]!;
       const l = Math.sqrt(x * x + y * y + z * z) || 1e-9;
-      const s = (l - this.edgeLength[e]! * scale) / l / (wa + wb + give);
+      const s = (l - this.edgeLength[e]!) / l / (wa + wb + give);
       cur[a]! -= x * s * wa; cur[a + 1]! -= y * s * wa; cur[a + 2]! -= z * s * wa;
       cur[b]! += x * s * wb; cur[b + 1]! += y * s * wb; cur[b + 2]! += z * s * wb;
     }
@@ -204,7 +213,7 @@ export class SoftBody {
     }
     let total = 0;
     for (let i = PINNED * 3; i < COUNT * 3; i++) total += gradient[i]! * gradient[i]!;
-    const push = (volumeOf(cur) - this.volume * scale ** 3) / (total || 1);
+    const push = (volumeOf(cur) - this.posedVolume) / (total || 1);
     for (let i = PINNED * 3; i < COUNT * 3; i++) cur[i]! -= gradient[i]! * push;
 
     // Back to its place, harder the further out, and never past the limit.
