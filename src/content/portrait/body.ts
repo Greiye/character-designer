@@ -119,6 +119,34 @@ export function drawBody(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): v
   stroke(ctx, outline, skin.line);
 }
 
+/** Bare arms and chest: where the arms part from the body, and a little form. Tops that show skin draw it first. */
+export function shadeSkin(ctx: Ctx, c: CharacterData, b: BodyLook, side: 'front' | 'back'): void {
+  const r = skinRamp(c.tints.skin!);
+  const a = armpit(b);
+  for (const e of [-1, 1]) {
+    const x = (o: number) => CX + e * o;
+    // The side of the body in the arm's shadow.
+    fill(ctx, (p) => {
+      p.moveTo(x(a), 716);
+      p.bezierCurveTo(x(a + 9), 790, x(a + 6), 890, x(a + 10), HEM);
+      p.lineTo(x(a - 14), HEM);
+      p.bezierCurveTo(x(a - 8), 890, x(a - 4), 800, x(a), 716);
+    }, r.shade);
+    // The outer edge of the arm.
+    fill(ctx, (p) => {
+      p.moveTo(x(420), 610);
+      p.lineTo(x(b.shoulder + 8), 610);
+      p.bezierCurveTo(x(b.shoulder), 760, x(b.shoulder + 6), 880, x(b.shoulder + 6), HEM);
+      p.lineTo(x(420), HEM);
+    }, rgba(r.shade, 0.6));
+    pen(ctx, [[x(a - 1), 690], [x(a + 6), 790], [x(a + 5), 890], [x(a + 10), HEM]], 2.6, r.line, 'end');
+    if (!b.bust && side === 'front') {
+      pen(ctx, [[x(a - 6), 742], [x(a - 60), 776], [x(18), 764]], 3, rgba(r.line, 0.4));
+    }
+  }
+  if (side === 'front') pen(ctx, [[CX, 868], [CX - 1, 920], [CX, 980]], 3, rgba(r.line, 0.28));
+}
+
 /** Two-tone shading every garment gets: arms parted from the chest, folds, the chest's own form. */
 export function shadeTorso(ctx: Ctx, b: BodyLook, cloth: Shape, r: Ramp, stiff = 0, side: 'front' | 'back' = 'front'): void {
   const a = armpit(b);

@@ -1,45 +1,10 @@
 /** Tops and the armor that shows on a bust. Every piece is cut from the body's own outline. */
 import type { CharacterData, PartId } from '../../core/types';
-import { HEM, armpit, bodySurface, seeBody, shadeTorso, shoulderAt, torso, type BodyLook } from './body';
+import { HEM, armpit, bodySurface, seeBody, shadeSkin, shadeTorso, shoulderAt, torso, type BodyLook } from './body';
 import { CX, clothRamp, ellipse, fill, inside, pen, poly, rgba, stroke, vertical, type Ctx, type Pt, type Ramp, type Shape } from './kit';
+import { OUT, X, backCollar, button, garment, piece, tint, type Draw, type Garment } from './sewing';
 import { Seen, curve, onto, type Surface, type View } from './space';
-
-type Draw = (ctx: Ctx, c: CharacterData, b: BodyLook) => void;
-
-/** A garment, drawn flat from ahead and from behind and wrapped around the body. */
-interface Garment {
-  /** How far it stands off the skin. */
-  grow: number;
-  front: Draw;
-  back: Draw;
-}
-
-const tint = (c: CharacterData, id: string): Ramp => clothRamp(c.tints[id]!);
-const X = (s: number, o: number) => CX + s * o;
-/** Past the side of any body: the wrap folds it to the edge. */
-const OUT = 420;
-
-function garment(ctx: Ctx, b: BodyLook, shape: Shape, r: Ramp, stiff = 0, side: 'front' | 'back' = 'front'): void {
-  // The side seam first, so no gap shows where front and back meet.
-  for (const s of [-1, 1]) fill(ctx, poly([[X(s, b.shoulder * 0.9), 640], [X(s, OUT), 640], [X(s, OUT), HEM], [X(s, b.shoulder * 0.9), HEM]]), r.base);
-  fill(ctx, shape, r.base);
-  shadeTorso(ctx, b, shape, r, stiff, side);
-  stroke(ctx, shape, r.line, 2.2);
-}
-
-/** A solid piece: fill, inner shading, outline. */
-function piece(ctx: Ctx, shape: Shape, r: Ramp, inner?: () => void, width = 2.2): void {
-  fill(ctx, shape, r.base);
-  if (inner) inside(ctx, shape, inner);
-  stroke(ctx, shape, r.line, width);
-}
-
-function button(ctx: Ctx, x: number, y: number, r: Ramp, size = 7): void {
-  fill(ctx, ellipse(x, y + 2, size, size), r.deep);
-  fill(ctx, ellipse(x, y, size, size), r.base);
-  stroke(ctx, ellipse(x, y, size, size), r.line, 2);
-  fill(ctx, ellipse(x - size * 0.3, y - size * 0.3, size * 0.25, size * 0.25), r.light);
-}
+import { SUMMER_TOPS } from './summer';
 
 /** Crew-neck shirt with a ribbed collar. */
 const tee: Draw = (ctx, c, b) => {
@@ -192,21 +157,6 @@ const field: Draw = (ctx, c, b) => {
   }
 };
 
-/** Folded collar seen from behind, `drop` deep. */
-function backCollar(ctx: Ctx, b: BodyLook, r: Ramp, drop: number, top = 510): void {
-  const n = b.neck;
-  const collar: Shape = (p) => {
-    p.moveTo(CX - n - 30, top);
-    p.quadraticCurveTo(CX, top + 8, CX + n + 30, top);
-    p.lineTo(CX + n + 34, 562 + drop * 0.6);
-    p.quadraticCurveTo(CX, 572 + drop, CX - n - 34, 562 + drop * 0.6);
-    p.closePath();
-  };
-  piece(ctx, collar, r, () => {
-    fill(ctx, (p) => { p.moveTo(CX - 120, 556); p.quadraticCurveTo(CX, 566 + drop * 0.6, CX + 120, 556); p.lineTo(CX + 120, 700); p.lineTo(CX - 120, 700); }, r.shade);
-  });
-}
-
 const BACKS: Record<PartId, Draw> = {
   'top.tee': (ctx, c, b) => {
     const trim = tint(c, 'outfitSecondary');
@@ -259,11 +209,17 @@ const TOPS: Record<PartId, Garment> = Object.fromEntries([
   garmentOf(9, 'top.robe', robe),
   garmentOf(13, 'top.padded', padded),
   garmentOf(8, 'top.field', field),
+  ...Object.entries(SUMMER_TOPS),
 ]);
 
 export function drawTop(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): void {
   // Always dressed, also in a top this pack has no drawing for.
   const top = TOPS[c.parts.top ?? ''] ?? TOPS['top.tee']!;
+  if (top.bare) {
+    const skin = seeBody(b, view);
+    shadeSkin(onto(ctx, skin, 'back'), c, b, 'back');
+    shadeSkin(onto(ctx, skin, 'front'), c, b, 'front');
+  }
   const seen = seeBody(b, view, top.grow);
   top.back(onto(ctx, seen, 'back'), c, b);
   top.front(onto(ctx, seen, 'front'), c, b);

@@ -71,6 +71,22 @@ describe('portrait art', () => {
     expect(new Set(pictures).size).toBe(pictures.length);
   });
 
+  it('gives every woman a swim band under open tops, and men a bare chest', () => {
+    const tones = (body: string, top: string) => ['#336699', '#cc5522'].map((outfitSecondary) => {
+      const c = wearing({ body, top });
+      return draw({ ...c, tints: { ...c.tints, outfitSecondary } });
+    });
+    for (const build of ['', '-slim', '-athletic', '-broad', '-heavy']) {
+      const [one, other] = tones(`body.female${build}`, 'top.none');
+      expect(one, build).not.toBe(other);
+      for (const top of ['top.openShirt', 'top.tied']) {
+        expect(draw(wearing({ body: `body.female${build}`, top })).length, top).toBeGreaterThan(draw(wearing({ body: 'body.average', top })).length);
+      }
+    }
+    const [one, other] = tones('body.average', 'top.none');
+    expect(one).toBe(other);
+  });
+
   it('leaves off single armor pieces', () => {
     const c = wearing({ chest: 'chest.soldier', shoulders: 'shoulders.soldier' });
     const pictures = [[], ['chest.front'], ['shoulders.left'], ['shoulders.right']].map((piecesOff) => draw({ ...c, piecesOff }));
