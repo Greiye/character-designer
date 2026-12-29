@@ -2,6 +2,7 @@
 import type { CharacterData, PartId } from '../../core/types';
 import { HEM, armpit, bodySurface, seeBody, shadeTorso, shoulderAt, torso, type BodyLook } from './body';
 import { CX, clothRamp, ellipse, fill, inside, pen, poly, rgba, stroke, vertical, type Ctx, type Pt, type Ramp, type Shape } from './kit';
+import { drawBodySkin } from './skin';
 import { Seen, curve, onto, type Surface, type View } from './space';
 
 type Draw = (ctx: Ctx, c: CharacterData, b: BodyLook) => void;
@@ -264,6 +265,8 @@ const TOPS: Record<PartId, Garment> = Object.fromEntries([
 export function drawTop(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): void {
   // Always dressed, also in a top this pack has no drawing for.
   const top = TOPS[c.parts.top ?? ''] ?? TOPS['top.tee']!;
+  // Over the skin and its shading, under the cloth.
+  drawBodySkin(ctx, c, b, view);
   const seen = seeBody(b, view, top.grow);
   top.back(onto(ctx, seen, 'back'), c, b);
   top.front(onto(ctx, seen, 'front'), c, b);
