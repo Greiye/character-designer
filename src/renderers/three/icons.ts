@@ -49,7 +49,7 @@ export class ThreeIcons implements OptionIcons {
   draw(target: HTMLCanvasElement, character: CharacterData, slot: SlotId, part: PartId, signal?: AbortSignal): Promise<boolean> {
     const { registry, pack } = this.studio;
     const shot = this.shots[slot];
-    if (!shot || !pack.parts[part]) return Promise.resolve(false);
+    if (!shot || !(pack.parts[part] ?? pack.parts[registry.part(part)?.standIn ?? ''])) return Promise.resolve(false);
     return this.picture(target, iconCharacter(registry, character, slot, part, shot), slot, () => this.aim(shot, target.width / target.height), signal);
   }
 

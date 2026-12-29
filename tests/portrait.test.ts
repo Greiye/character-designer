@@ -57,13 +57,13 @@ afterEach(() => {
 
 describe('portrait art', () => {
   it('has a drawing for every hairstyle', () => {
-    expect([...PORTRAIT_HAIR].sort()).toEqual(registry.partsFor('hair').map((p) => p.id).sort());
+    expect([...PORTRAIT_HAIR].sort()).toEqual(registry.partsFor('hair').filter((p) => p.standIn === undefined).map((p) => p.id).sort());
   });
 
   it('draws every part that is in frame differently from the others in its slot', () => {
     const shown = ['race', 'hair', 'eyes', 'brows', 'mouth', 'beard', 'top', 'chest', 'shoulders', 'back', 'body', 'hat', 'glasses', 'earrings', 'neck'];
     for (const slot of shown) {
-      const parts = registry.partsFor(slot);
+      const parts = registry.partsFor(slot).filter((p) => p.standIn === undefined);
       const pictures = parts.map((p) => draw(wearing({ [slot]: p.id })));
       if (registry.slot(slot)?.optional) pictures.push(draw(wearing({ [slot]: null })));
       expect(new Set(pictures).size, slot).toBe(pictures.length);

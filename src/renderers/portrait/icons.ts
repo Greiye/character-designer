@@ -1,5 +1,6 @@
 import { IconQueue, iconCharacter, type OptionIcons } from '../../core/icons';
 import { DEFAULT_VIEW_OPTIONS } from '../../core/options';
+import { withStandIns } from '../../core/renderer';
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
 import { PortraitMotion } from './motion';
@@ -29,6 +30,7 @@ export class PortraitIcons<Pose> implements OptionIcons {
   }
 
   private cut(target: HTMLCanvasElement, shown: CharacterData, kind: string, crop: { x: number; y: number; size: number }, signal?: AbortSignal): Promise<boolean> {
+    shown = withStandIns(this.registry, shown, () => false);
     return this.queue.draw(target, shown, kind, '', signal, async () => {
       const canvas = document.createElement('canvas');
       canvas.width = target.width;

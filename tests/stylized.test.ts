@@ -153,7 +153,7 @@ describe('clothes', () => {
   const sample = { x: 0.1, along: -1, y: 1.2, z: 0 };
 
   it('dresses in every clothes and armor part of the registry', () => {
-    const parts = WORN_SLOTS.flatMap((slot) => registry.partsFor(slot).map(({ id }) => id));
+    const parts = WORN_SLOTS.flatMap((slot) => registry.partsFor(slot).filter((p) => p.standIn === undefined).map(({ id }) => id));
     expect([...WORN_PARTS].sort()).toEqual(parts.sort());
     for (const id of parts) {
       if (id === 'shoes.barefoot') continue;
@@ -179,8 +179,8 @@ describe('clothes', () => {
     const chest = ['tee', 'jacket', 'robeTop', 'under', 'field', 'shirt', 'sweater', 'hoodie', 'tank', 'swimBand', 'swimBandTrim', 'bikini', 'suit', 'suitTop'];
     const hips = ['pants', 'cargo', 'briefs', 'suit', 'trunks', 'denim'];
     for (const body of ['body.average', 'body.female']) {
-      for (const { id: top } of registry.partsFor('top')) {
-        for (const { id: bottom } of registry.partsFor('bottom')) {
+      for (const { id: top } of registry.partsFor('top').filter((p) => p.standIn === undefined)) {
+        for (const { id: bottom } of registry.partsFor('bottom').filter((p) => p.standIn === undefined)) {
           const { garments } = dress({ ...base, body, top, bottom });
           expect(new Set(garments).size).toBe(garments.length);
           if (body === 'body.female') expect(garments.some((g) => chest.includes(g)), `${top} ${bottom}`).toBe(true);

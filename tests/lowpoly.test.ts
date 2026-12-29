@@ -49,7 +49,7 @@ describe('low-poly figure', () => {
     // Hats tuck the hair in, so there may be fewer triangles; the vertices still differ.
     for (const slot of registry.slots.filter((s) => s.optional && s.id !== 'hat' && s.id !== 'heritage')) {
       const none = triangles(make(wearing({ [slot.id]: null })));
-      for (const { id } of registry.partsFor(slot.id)) {
+      for (const { id } of registry.partsFor(slot.id).filter((p) => p.standIn === undefined)) {
         // Gloves replace skin, but add a cuff.
         expect(triangles(make(wearing({ [slot.id]: id }))), id).toBeGreaterThan(none);
       }

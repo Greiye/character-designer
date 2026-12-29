@@ -85,7 +85,7 @@ describe('anime head', () => {
 
 describe('anime hair', () => {
   it('has a style for every hairstyle, with and without a hat', () => {
-    for (const { id } of registry.partsFor('hair')) {
+    for (const { id } of registry.partsFor('hair').filter((p) => p.standIn === undefined)) {
       expect(ANIME_HAIR, id).toContain(id);
       for (const hat of [false, true]) sound(hairGeometry(id, hat, frame)!, `${id} ${hat}`);
     }

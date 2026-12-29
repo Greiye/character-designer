@@ -59,7 +59,7 @@ describe('Designer', () => {
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('race.human');
     openTab('hair');
     const tiles = [...document.querySelectorAll<HTMLElement>('.cd-tile')].map((t) => t.dataset.part);
-    expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', 'hair.swept', 'hair.afro', 'hair.buzz', '', 'beard.stubble', 'beard.short', 'beard.full']);
+    expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', 'hair.swept', 'hair.halfup', 'hair.afro', 'hair.buzz', '', 'beard.stubble', 'beard.short', 'beard.full']);
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('hair.crop');
   });
 
@@ -565,7 +565,7 @@ describe('Sidebar', () => {
     localStorage.clear();
     const { store } = open();
     search('boots');
-    expect(found()).toEqual(['shoes.boots']);
+    expect(found()).toEqual(['shoes.boots', 'shoes.leather']);
     $('.cd-tile').click();
     expect(store.get().parts.shoes).toBe('shoes.boots');
     search('horse');

@@ -155,6 +155,17 @@ export function hands(m: PsxMesh, limb: Limb, size = 1): void {
 }
 
 const LEG_SIDES = 8;
+/** A corner of the leg at any height; 0 is in front, 2 outside. */
+export function legPoint(LEG: LegTable, y: number, side: number): Vec3 {
+  // From the hip down.
+  let i = 1;
+  while (i < LEG.length - 1 && LEG[i]![0] > y) i++;
+  const [a, b] = [LEG[i - 1]!, LEG[i]!];
+  const k = (y - a[0]) / (b[0] - a[0] || 1);
+  const [x, w, d, z] = [1, 2, 3, 4].map((n) => lerp(a[n]!, b[n]!, k)) as [number, number, number, number];
+  const angle = (side / LEG_SIDES) * Math.PI * 2;
+  return [x + Math.sin(angle) * w, y, z + Math.cos(angle) * d];
+}
 export interface LegShape {
   leg: LegTable;
   /** Along the foot: z, half width, height, sole. */
@@ -210,7 +221,8 @@ function headPoint(HEAD: HeadTable, row: number, column: number): Vec3 {
   return [Math.sin(a) * w, y + (JAW[row] ?? 0) * TURN[column]! ** 2.4, z];
 }
 
-export function head(m: PsxMesh, HEAD: HeadTable): void {
+/** `ears`: how far their tips go out, up and back, for pointed ones. */
+export function head(m: PsxMesh, HEAD: HeadTable, ears: Vec3 | null = null): void {
   const [x0] = BODY.face;
   const axis = x0 + BODY.face[2] / 2;
   m.both(
@@ -235,8 +247,8 @@ export function head(m: PsxMesh, HEAD: HeadTable): void {
     axis,
   );
   // Ears, over the painted ones.
-  const ear = (p: Vec3, u: number): Vertex => ({ p, t: [axis + EAR_X + u, (FACE_TOP - p[1]) * FACE_SCALE], w: ON_HEAD });
-  m.both(() => m.loft([[ear([6.8, 163.4, 0.6], -5), ear([7.4, 164.2, -1], 6)], [ear([6.9, 166.4, 1], -8), ear([8.7, 167, -1.9], 10)], [ear([7, 168.8, 0.4], -7), ear([8.3, 169.6, -1.5], 7)]]), axis);
+  const ear = (p: Vec3, u: number, point = 0): Vertex => ({ p: ears ? add(p, ears, point) : p, t: [axis + EAR_X + u, (FACE_TOP - p[1]) * FACE_SCALE], w: ON_HEAD });
+  m.both(() => m.loft([[ear([6.8, 163.4, 0.6], -5), ear([7.4, 164.2, -1], 6)], [ear([6.9, 166.4, 1], -8), ear([8.7, 167, -1.9], 10, 0.35)], [ear([7, 168.8, 0.4], -7), ear([8.3, 169.6, -1.5], 7, 0.9)]]), axis);
 }
 
 /** Hair over the skull. `line` is the hairline on one side: forehead, temple, over the ear, nape. A lower `tuck` draws it in earlier toward its edge. */

@@ -2,7 +2,7 @@ import type { FaceAnimationTarget, FaceState, Viseme } from '../../core/animator
 import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey, type ViewOptions } from '../../core/options';
 import type { PartRegistry } from '../../core/registry';
 import type { OptionIcons } from '../../core/icons';
-import type { CharacterRenderer, StageChoice } from '../../core/renderer';
+import { withStandIns, type CharacterRenderer, type StageChoice } from '../../core/renderer';
 import type { CharacterData } from '../../core/types';
 import { Backdrop } from '../backdrop';
 import { PortraitIcons } from './icons';
@@ -76,7 +76,7 @@ export class PortraitRenderer<Pose = unknown> implements CharacterRenderer, Face
   }
 
   async render(character: CharacterData): Promise<void> {
-    this.character = character;
+    this.character = withStandIns(this.registry, character, () => false);
     this.draw();
   }
 
