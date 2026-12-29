@@ -807,8 +807,12 @@ export class ThreeRenderer implements CharacterRenderer {
       this.restAnchor(anchor);
       const bone = this.root.getObjectByName(boneName);
       if (bone && (bone as THREE.Bone).isBone) {
+        // Anchors are places on the pack's own body; one with a bigger head carries them further out.
+        const size = bone.scale.clone();
+        bone.scale.set(1, 1, 1);
         this.root.updateMatrixWorld(true);
         bone.attach(anchor);
+        bone.scale.copy(size);
       }
     }
     const shoulders = rig?.clipShoulders ?? this.pack.clipShoulders;
@@ -908,7 +912,7 @@ export class ThreeRenderer implements CharacterRenderer {
     if (!this.renderer) throw new Error('Renderer is not mounted');
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(width, height, false);
-    this.renderer.render(this.scene, camera);
+    this.filters.render(this.renderer, this.scene, camera, this.root);
     return this.renderer.domElement;
   }
 

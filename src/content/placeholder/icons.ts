@@ -4,6 +4,8 @@ import type { SlotId } from '../../core/types';
 const WHO = ['race', 'heritage', 'body'];
 const FACE = ['eyes', 'brows', 'mouth'];
 const HEAD = [...WHO, ...FACE, 'hair'];
+/** Bangs would hide the brows, and long hair the ears. */
+const SHORN = { hair: 'hair.buzz' };
 const DRESSED = [...WHO, 'top', 'bottom', 'shoes'];
 
 /** How the 3D looks picture the options of each slot. */
@@ -14,13 +16,13 @@ export const OPTION_SHOTS: Record<SlotId, IconShot> = {
 
   hair: { at: 'head', size: 2.8, unit: 'head', up: -0.1, turn: 24, keep: HEAD },
   beard: { at: 'head', size: 1.6, unit: 'head', up: -0.45, turn: 20, keep: HEAD },
-  eyes: { at: 'eyes', size: 0.85, unit: 'head', up: 0.08, keep: [...WHO, ...FACE] },
-  brows: { at: 'eyes', size: 0.85, unit: 'head', up: 0.18, keep: [...WHO, ...FACE] },
-  mouth: { at: 'eyes', size: 0.6, unit: 'head', up: -0.38, keep: [...WHO, ...FACE] },
+  eyes: { at: 'eyes', size: 0.85, unit: 'head', up: 0.08, keep: [...WHO, ...FACE], wear: SHORN },
+  brows: { at: 'eyes', size: 0.85, unit: 'head', up: 0.18, keep: [...WHO, ...FACE], wear: SHORN },
+  mouth: { at: 'eyes', size: 0.6, unit: 'head', up: -0.38, keep: [...WHO, ...FACE], wear: SHORN },
 
   top: { at: 'chest', size: 0.5, unit: 'body', keep: DRESSED },
   bottom: { at: 'hips', size: 0.65, unit: 'body', up: -0.26, turn: 15, keep: DRESSED },
-  shoes: { at: 'leftFoot', size: 0.24, unit: 'body', up: 0.02, turn: 40, above: 15, keep: WHO, bare: ['bottom'] },
+  shoes: { at: 'leftFoot', size: 0.24, unit: 'body', up: 0.02, turn: 40, above: 15, keep: WHO, wear: { bottom: null } },
   gloves: { at: 'leftHand', size: 0.18, unit: 'body', turn: 50, keep: DRESSED },
 
   chest: { at: 'chest', size: 0.5, unit: 'body', turn: 15, keep: DRESSED },
@@ -32,6 +34,6 @@ export const OPTION_SHOTS: Record<SlotId, IconShot> = {
 
   hat: { at: 'head', size: 3.1, unit: 'head', up: 0.4, turn: 24, keep: HEAD },
   glasses: { at: 'head', size: 1.8, unit: 'head', turn: 20, keep: HEAD },
-  earrings: { at: 'earL', size: 1, unit: 'head', up: -0.15, turn: 65, keep: [...WHO, ...FACE] },
+  earrings: { at: 'earL', size: 1, unit: 'head', up: -0.15, turn: 65, keep: [...WHO, ...FACE], wear: SHORN },
   neck: { at: 'neck', size: 1.9, unit: 'head', up: -0.45, turn: 10, keep: [...WHO, ...FACE, 'top'] },
 };

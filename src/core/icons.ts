@@ -13,6 +13,8 @@ export interface OptionIcons {
   draw(target: HTMLCanvasElement, character: CharacterData, slot: SlotId, part: PartId, signal?: AbortSignal): Promise<boolean>;
   /** The view's options; only those that change the style matter here (filters, texture style). */
   setOptions?(options: ViewOptions): void;
+  /** Set by the designer: called when the pictures look different for a reason of the view's own. */
+  changed?: () => void;
   dispose(): void;
 }
 
@@ -32,21 +34,22 @@ export interface IconShot {
   above?: number;
   /** Slots that stay on. The rest are taken off, or go back to their default where they can't be empty. */
   keep: readonly SlotId[];
-  /** Slots left empty although the character always wears something there, e.g. pants that fall over the shoes. */
-  bare?: readonly SlotId[];
+  /** What the picture has on in other slots, whatever the character wears: nothing over the shoes, short hair over the ears. */
+  wear?: Readonly<Record<SlotId, PartId | null>>;
 }
 
 /** The character to draw for an option: the part on, whatever would cover it off, and a calm face without paint. */
-export function iconCharacter(registry: PartRegistry, character: CharacterData, slot: SlotId, part: PartId, { keep, bare }: Pick<IconShot, 'keep' | 'bare'>): CharacterData {
+export function iconCharacter(registry: PartRegistry, character: CharacterData, slot: SlotId, part: PartId, { keep, wear }: Pick<IconShot, 'keep' | 'wear'>): CharacterData {
   const { parts, tints, shape, likeness } = setPart(registry, character, slot, part);
   const worn = Object.fromEntries(
     registry.slots.map((s) => {
       if (s.id === slot || keep.includes(s.id)) return [s.id, parts[s.id] ?? null];
-      return [s.id, bare?.includes(s.id) ? null : registry.defaultPartFor(s.id)];
+      return [s.id, wear && s.id in wear ? wear[s.id]! : registry.defaultPartFor(s.id)];
     }),
   );
+  const { piecesOff: _whole, ...rest } = character;
   return {
-    ...character,
+    ...rest,
     parts: worn,
     tints,
     ...(shape ? { shape } : {}),

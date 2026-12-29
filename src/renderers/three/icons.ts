@@ -5,7 +5,7 @@ import type { CharacterData, PartId, SlotId } from '../../core/types';
 import type { ThreeRenderer } from './ThreeRenderer';
 
 /** View options that change how a character is drawn, not where or how it moves. */
-const STYLE = ['textureStyle', 'fabricDetail', 'skinDetail'] as const satisfies readonly ViewOptionKey[];
+const STYLE = ['textureStyle', 'fabricDetail', 'skinDetail', 'filter', 'outline'] as const satisfies readonly ViewOptionKey[];
 /** Degrees, narrow so that close-ups don't bulge. */
 const FOV = 16;
 
@@ -15,11 +15,23 @@ export interface IconCamera {
   size: number;
 }
 
+/** For looks made from a 3D one, e.g. sprites. */
+export interface ThreeIconsOptions {
+  /** Takes the picture of the studio's character. By default the studio does. */
+  shoot?(view: IconCamera, width: number, height: number): CanvasImageSource | Promise<CanvasImageSource>;
+  /** Changes the character for the picture. */
+  adapt?(character: CharacterData): CharacterData;
+  /** Anything else pictures depend on. */
+  style?(): unknown;
+  dispose?(): void;
+}
+
 /**
  * Icons of a 3D look, photographed from the look's own models. `studio` is a
  * renderer of its own that shows one option after another, off the page.
  */
 export class ThreeIcons implements OptionIcons {
+  changed?: () => void;
   private readonly queue = new IconQueue();
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 50);
   private view: ViewOptions = { ...DEFAULT_VIEW_OPTIONS };
@@ -27,10 +39,7 @@ export class ThreeIcons implements OptionIcons {
   constructor(
     private readonly studio: ThreeRenderer,
     private readonly shots: Record<SlotId, IconShot>,
-    /** Takes the picture of the studio's character; by default the studio does. */
-    private readonly shoot: (view: IconCamera, width: number, height: number) => CanvasImageSource | Promise<CanvasImageSource> =
-      ({ camera }, width, height) => studio.photograph(camera, width, height),
-    private readonly onDispose?: () => void,
+    private readonly options: ThreeIconsOptions = {},
   ) {}
 
   setOptions(options: ViewOptions): void {
@@ -41,20 +50,22 @@ export class ThreeIcons implements OptionIcons {
     const { registry, pack } = this.studio;
     const shot = this.shots[slot];
     if (!shot || !pack.parts[part]) return Promise.resolve(false);
-    const shown = iconCharacter(registry, character, slot, part, shot);
+    const plain = iconCharacter(registry, character, slot, part, shot);
+    const shown = this.options.adapt?.(plain) ?? plain;
     const style = Object.fromEntries(STYLE.map((k) => [k, this.view[k]]));
-    return this.queue.draw(target, shown, slot, JSON.stringify(style), signal, async () => {
+    return this.queue.draw(target, shown, slot, JSON.stringify([style, this.options.style?.()]), signal, async () => {
       this.studio.setOptions(style);
       await this.studio.render(shown);
       this.studio.settle();
-      return this.shoot(this.aim(shot, target.width / target.height), target.width, target.height);
+      const view = this.aim(shot, target.width / target.height);
+      return this.options.shoot?.(view, target.width, target.height) ?? this.studio.photograph(view.camera, target.width, target.height);
     });
   }
 
   dispose(): void {
     void this.queue.stop().then(() => {
       this.studio.dispose();
-      this.onDispose?.();
+      this.options.dispose?.();
     });
   }
 

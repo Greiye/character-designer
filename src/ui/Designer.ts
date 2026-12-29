@@ -309,6 +309,7 @@ export class Designer {
       if (this.renderer !== renderer) return; // another view was picked meanwhile
       this.icons = renderer.icons?.() ?? null;
       this.icons?.setOptions?.(this.panel.options);
+      if (this.icons) this.icons.changed = () => this.queueThumbnails();
       this.drawThumbnails();
       this.closeUp.hidden = !renderer.focus;
       this.panel.show(renderer.viewOptions ?? [], renderer);

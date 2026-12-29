@@ -12,6 +12,7 @@ import { HUMANOID_ANIMATIONS, HUMANOID_CLIP_SHOULDERS, humanoidAnimations } from
 import { reshapeFemaleCm } from '../humanoid/female';
 import { HUMANOID_PROPS } from '../humanoid/props';
 import { buildHumanoidSkeleton, humanoidJoints } from '../humanoid/rig';
+import { OPTION_SHOTS } from '../placeholder/icons';
 import { drawFace } from '../placeholder/face';
 import { placeholderRegistry } from '../placeholder/registry';
 import { psxModel } from './model';
@@ -113,6 +114,12 @@ export const psxPack: ThreePack = {
   registry: 'placeholder',
   renderer: 'three',
   camera: { position: [0, 1.15, 4.6], target: [0, 0.95, 0], fov: 30, minDistance: 0.6, head: { position: [0.25, 1.68 - HEAD_DROP, 1.35], target: [0, 1.65 - HEAD_DROP, 0] } },
+  // Only her face follows the options.
+  icons: {
+    eyes: { ...OPTION_SHOTS.eyes!, size: 0.4, up: 0.01 },
+    brows: { ...OPTION_SHOTS.brows!, size: 0.42, up: 0.05 },
+    mouth: { ...OPTION_SHOTS.mouth!, size: 0.4, up: -0.2 },
+  },
   anchors: {
     head: { position: [0, 1.7 - HEAD_DROP, 0.006], bone: 'head' },
     crown: { position: [0, 1.835 - HEAD_DROP, -0.01], bone: 'head' },

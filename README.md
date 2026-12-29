@@ -81,6 +81,16 @@ import { PartRegistry, importCharacter } from '@greiye/character-designer';
 const { character, warnings } = importCharacter(jsonText, registry);
 ```
 
+### Option icons
+
+The designer pictures every option in the style of the open view. A renderer offers this with `icons()`:
+
+- **3D looks** photograph their own models. `ThreePack.icons` says how each slot is framed (`IconShot`: what to look at, how close, from where, and what stays on). Both placeholder looks use `OPTION_SHOTS` in `src/content/placeholder/icons.ts`. Filters and texture styles show in the icons too.
+- **2D sprites** draw the same shots as sprites. **Portraits** cut squares out of the drawing (`PortraitArt.icons`).
+- Options a view has no picture of fall back to `thumbnails`: slots below a portrait's edge, and everything but the face in the PSX look.
+
+Icons are drawn one at a time and kept, so going back to a tab is instant.
+
 ## View options
 
 **Options** over the preview has backgrounds, props and scenery, a filter, and switches and sliders for idle movement, T-pose, blinking, animation speed, hair and accessory physics, cloth physics, soft chest and hips, pulling with the mouse, wind, which extras show, detail, light, camera and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.

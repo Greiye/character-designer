@@ -15,7 +15,8 @@ describe('option icons', () => {
     const bones = ['hips', 'chest', 'leftHand', 'leftFoot', 'leftLowerArm', 'leftLowerLeg'];
     for (const shot of Object.values(OPTION_SHOTS)) {
       expect([...Object.keys(placeholderPackThree.anchors!), ...bones]).toContain(shot.at);
-      for (const slot of [...shot.keep, ...(shot.bare ?? [])]) expect(registry.slot(slot)).toBeDefined();
+      for (const slot of [...shot.keep, ...Object.keys(shot.wear ?? {})]) expect(registry.slot(slot)).toBeDefined();
+      for (const part of Object.values(shot.wear ?? {})) if (part) expect(registry.part(part)).toBeDefined();
     }
   });
 
@@ -25,6 +26,8 @@ describe('option icons', () => {
     expect(shown.parts).toMatchObject({ hair: 'hair.bob', hat: null, glasses: null, body: 'body.female' });
     expect(shown.face).toEqual({ expression: 'neutral' });
     expect(iconCharacter(registry, character, 'shoes', 'shoes.boots', OPTION_SHOTS.shoes!).parts).toMatchObject({ shoes: 'shoes.boots', bottom: null });
+    const loose = { ...wear({ shoulders: 'shoulders.soldier' }), piecesOff: ['shoulders.left'] };
+    expect(iconCharacter(registry, loose, 'shoulders', 'shoulders.soldier', OPTION_SHOTS.shoulders!).piecesOff).toBeUndefined();
     expect(character.parts.hat).toBe('hat.helmet');
   });
 
