@@ -126,6 +126,9 @@ export class ThreeRenderer implements CharacterRenderer {
   /** Eye height of the current body over the pack's default one. */
   private headLift = 0;
   private closeUpLift = 0;
+  /** How far the close-up went after a head that a pose holds elsewhere, and how long it still follows (seconds). */
+  private readonly poseShift = new THREE.Vector3();
+  private following = 0;
   private faceState: { mouth?: string | null; blink?: number } = {};
 
   constructor(
@@ -313,6 +316,7 @@ export class ThreeRenderer implements CharacterRenderer {
     const view = on === 'head' ? cam?.head : cam;
     if (!view) return;
     this.closeUp = on === 'head';
+    this.poseShift.set(0, 0, 0);
     this.frameBody();
     this.closeUpLift = this.closeUp ? this.headLift : 0;
     const lift = new THREE.Vector3(0, this.closeUpLift, 0);
@@ -322,6 +326,8 @@ export class ThreeRenderer implements CharacterRenderer {
       this.controls.target.copy(target);
       this.controls.update();
     } else this.camera.lookAt(target);
+    this.following = 0.4;
+    this.followPose(0);
     this.requestFrame();
   }
 
@@ -679,6 +685,7 @@ export class ThreeRenderer implements CharacterRenderer {
       old.crossFadeTo(next, fade, false);
     }
     this.showProps();
+    this.following = 0.4;
     this.loop();
   }
 
@@ -768,6 +775,25 @@ export class ThreeRenderer implements CharacterRenderer {
     const { playing } = this;
     this.hands?.apply(!!playing && !!this.pack.animationInfo?.[playing]?.placedHands, dt);
     this.moveProps();
+    this.followPose(dt);
+  }
+
+  /** Keeps the head in the close-up when the character sits, kneels or lies in its pose. Stops once the pose is held. */
+  private followPose(dt: number): void {
+    if (!this.closeUp || this.following <= 0 || this.currentClip) return;
+    this.following -= dt;
+    const eyes = this.anchors.get('eyes');
+    const rest = this.pack.anchors?.eyes?.position;
+    if (!eyes || !rest) return;
+    const shift = new THREE.Vector3();
+    if (this.last?.pose && this.restAnimation === this.last.pose) {
+      this.root.updateWorldMatrix(true, true);
+      this.holder.worldToLocal(eyes.getWorldPosition(shift)).sub(new THREE.Vector3(rest[0], rest[1] + this.headLift, rest[2]));
+    }
+    const move = shift.clone().sub(this.poseShift);
+    this.poseShift.copy(shift);
+    this.camera.position.add(move);
+    if (this.controls) this.controls.target.add(move);
   }
 
   /**
@@ -941,7 +967,7 @@ export class ThreeRenderer implements CharacterRenderer {
     });
     if (box.isEmpty()) return box.setFromObject(this.root);
     box.expandByPoint(head);
-    box.expandByScalar(0.1 * this.root.scale.y); // hands, soles and hair go past the joints
+    box.expandByScalar(0.15 * this.root.scale.y); // hands, soles and hair go past the joints
     for (const object of this.propObjects.values()) box.expandByObject(object);
     return box;
   }

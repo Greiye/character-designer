@@ -131,3 +131,24 @@ describe('play', () => {
     expect(renderer.playing).toBe('idle');
   });
 });
+
+describe('Resting in a pose', () => {
+  it('takes the idle clip’s place, with its props, and other clips come back to it', async () => {
+    const { renderer, data, bone, at, advance } = await character('body.average');
+    const standing = at('head').y;
+    await renderer.render({ ...data, pose: 'sit' });
+    advance(0.5);
+    expect(renderer.playing).toBe('sit');
+    expect(bone('prop:chair')).toBeDefined();
+    expect(at('head').y).toBeLessThan(standing - 0.2);
+    void renderer.play('jump');
+    expect(bone('prop:chair')).toBeUndefined();
+    advance(2);
+    expect(renderer.playing).toBe('sit');
+    expect(bone('prop:chair')).toBeDefined();
+    await renderer.render(data);
+    advance(0.5);
+    expect(renderer.playing).toBe('idle');
+    expect(bone('prop:chair')).toBeUndefined();
+  });
+});

@@ -11,7 +11,6 @@ export const PLACEHOLDER_POSES: PoseDef[] = [
     poseThink: 'Thinking',
     poseRelax: 'Hands behind head',
     lookAround: 'Looking around',
-    leanRail: 'Leaning on a rail',
     phone: 'On the phone',
   }),
   ...group('Gestures', {

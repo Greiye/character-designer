@@ -85,6 +85,7 @@ const { character, warnings } = importCharacter(jsonText, registry);
 
 The designer pictures every option in the style of the open view. A renderer offers this with `icons()`:
 
+- **Outfits and poses** are pictured whole, with `drawLook`.
 - **3D looks** photograph their own models. `ThreePack.icons` says how each slot is framed (`IconShot`: what to look at, how close, from where, and what stays on). Both placeholder looks use `OPTION_SHOTS` in `src/content/placeholder/icons.ts`. Filters and texture styles show in the icons too.
 - **2D sprites** draw the same shots as sprites. **Portraits** cut squares out of the drawing (`PortraitArt.icons`).
 - Options a view has no picture of fall back to `thumbnails`: slots below a portrait's edge, and armor, hats, glasses and jewelry in the PSX look.
@@ -256,6 +257,14 @@ An entry covers `min` to `max` (inclusive), so weighting is just a wider range: 
 For clothes that need a different drawing per body type, use `variantsBy: 'body'` with `variants: { 'body.slim': [...], 'body.broad': [...] }`. The 3D binding takes the same option.
 
 A 2D part that is out of frame on the character (shoes on a bust) has empty `layers` and an `icon`: layers that picture it alone, for its thumbnail.
+
+## Outfits, poses and the sidebar
+
+- **Outfits:** a character can hold up to 24 saved looks. `outfits` lists them, `outfit` names the one that is on, and `parts`, `piecesOff` and `tints` always say what the character wears now, so tools that ignore outfits still draw it right. An outfit holds the slots of the categories marked `wardrobe` (clothes, armor, accessories) and the colors only those slots use. Changing clothes changes the outfit that is on; Randomize and Reset step out of it first. In a game: `wearOutfit(registry, character, 'beach')` returns the character in that outfit, ready to render.
+- **Poses:** `pose` is the clip the character rests in, e.g. `sit`. 3D looks play it in place of the idle clip and bring its props along; other clips still play over it and come back to it. The 2D view shows it as its animation; sprite sheets draw whatever clips are asked for. Portraits ignore it. The designer offers `PLACEHOLDER_POSES`. To add a held pose, put it in `src/content/humanoid/poses.ts` and list it there.
+- **Locks:** `store.randomize(seed, { locks: new Set(['slot:hair', 'tint:hair', 'shape']) })` leaves those alone. In the designer they are the padlocks next to each option and color.
+- **Sidebar:** locks, favorites and whether the sidebar is closed belong to the person, so they are kept in the browser (`<storageKey>:sidebar`), not in the character. `designer.setSidebar(false)` closes it.
+- Files stay on format v3: all three fields are optional.
 
 ## Races and heritage
 

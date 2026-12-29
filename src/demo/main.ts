@@ -3,6 +3,7 @@ import type { StylizedAssets, StylizedOptions } from '../content/stylized';
 import type { AnimationInfo, ThreeRenderer as ThreeRendererType } from '../renderers/three';
 import {
   PLACEHOLDER_EXPRESSIONS,
+  PLACEHOLDER_POSES,
   PLACEHOLDER_SHAPE,
   drawFace,
   faceThumbnails,
@@ -49,6 +50,7 @@ const designer = new Designer(document.getElementById('app')!, {
   // Paint in the Humanoid's face space, so strokes land on its head where they were drawn.
   face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: (ctx, c, o) => drawFace(ctx, c, { ...o, layout: HUMANOID_FACE_LAYOUT }) },
   shape: PLACEHOLDER_SHAPE,
+  poses: PLACEHOLDER_POSES,
   scans: {
     view: 'stylized',
     list: async () => {

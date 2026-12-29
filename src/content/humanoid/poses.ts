@@ -93,6 +93,19 @@ const HELD = {
     rightLowerArm: { aim: [-0.12, -0.95, -0.35] },
     rightHand: { aim: [-0.4, -0.3, -0.8] },
   },
+  poseLeap: {
+    offset: [0, 0.28, 0],
+    spine: { turn: [0.08, 0, 0] },
+    head: { turn: [-0.15, 0, 0] },
+    leftUpperArm: { aim: [0.8, 0.9, 0.1] },
+    leftLowerArm: { aim: [0.45, 1, 0.1] },
+    rightUpperArm: { aim: [-0.8, 0.9, 0.1] },
+    rightLowerArm: { aim: [-0.45, 1, 0.1] },
+    leftUpperLeg: { aim: [0.15, -0.25, 1] },
+    leftLowerLeg: { aim: [0.05, -1, -0.45] },
+    rightUpperLeg: { aim: [-0.12, -1, -0.35] },
+    rightLowerLeg: { aim: [-0.05, -0.65, -1] },
+  },
 } satisfies Record<string, HumanoidPose>;
 
 interface PoseSource {
@@ -113,7 +126,7 @@ export const POSE_CLIPS: Record<string, PoseSource> = {
   poseSalute: { label: 'Saluting', from: ['salute', 0.6] },
   posePoint: { label: 'Pointing', from: ['point', 0.6] },
   poseCheer: { label: 'Arms up', from: ['cheer', 0.2] },
-  poseLeap: { label: 'Leaping', from: ['jump', 0.46] },
+  poseLeap: { label: 'Leaping' },
   posePunch: { label: 'Punching', from: ['attack', 0.4] },
 };
 
