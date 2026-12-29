@@ -1,12 +1,13 @@
 # Character Designer
 
-A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **low-poly 3D** and **2D sprites facing eight directions**. It has tabs for race, hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
+A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **low-poly 3D**, a moving anime **portrait** and **2D sprites facing eight directions**. It has tabs for race, hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
 - **Sprites** (`src/renderers/sprites`, `src/sprites`): draws the character as eight-direction sprite sheets, and plays them in a game. See [2D sprites](#2d-sprites).
 - **Layered 2D renderer** (`src/renderers/layered2d`): option thumbnails and flat portraits. Stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
 - **3D renderer** (`src/renderers/three`): one Object3D per equipped slot, keyed by the same part ids; tint channels live on materials. Draws the face texture, hangs accessories off attach points, and can switch expressions at runtime. Ships with low-poly placeholder parts and a glTF binding for real models.
 - **Stylized look** (`src/content/stylized`, assets in `public/stylized`): hand-painted characters on Quaternius' base bodies, with face sliders, expressions, cloth, swaying hair and private face scans.
+- **Portrait look** (`src/renderers/portrait`, `src/content/portrait`): a visual-novel style bust drawn live on a canvas. It breathes, blinks, talks, and its hair sways. See [Portraits](#portraits).
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes, low-poly three.js characters, canvas-drawn face decals and stats, so everything runs before real art exists.
 
@@ -22,7 +23,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in the stylized look; **Low poly** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
+The demo opens in the stylized look; **Low poly**, **Portrait** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -41,9 +42,11 @@ Entry points:
 | `@greiye/character-designer/renderer-three` | `ThreeRenderer` and pack types (needs `three` installed) |
 | `@greiye/character-designer/sprites` | `SpritePlayer`, directions and sheet types for games (no three.js) |
 | `@greiye/character-designer/renderer-sprites` | `SpriteBaker`, `SpriteRenderer`: draw the sheets (needs `three`) |
+| `@greiye/character-designer/renderer-portrait` | `PortraitRenderer`, `PortraitMotion` |
 | `@greiye/character-designer/ui` | `Designer` (injects its own CSS) |
 | `@greiye/character-designer/content/placeholder` | placeholder registry + 2D pack |
 | `@greiye/character-designer/content/placeholder/three` | placeholder 3D pack |
+| `@greiye/character-designer/content/portrait` | portrait art (`portraitArt`, `drawPortrait`) |
 | `@greiye/character-designer/content/stylized` | stylized 3D pack, face scan reader and store |
 | `@greiye/character-designer/stylized/*` | its asset files (about 19 MB), to serve from your own site |
 
@@ -334,6 +337,32 @@ The female body carries soft weight on the chest and hips in both 3D looks. It l
 - **Armor:** plates hold what is under them, and backpack straps hold half (`give` in `wear.ts`).
 - **Tuning:** `FEMALE_SOFTNESS` in `src/content/humanoid/female.ts` has the frequency, damping and limit. `setOptions({ bodyPhysics: false })` turns it off, `bodySoftness` (0.25 to 1.5) scales it. It runs with the spring bones: `renderer.update(dt)` or `updateSprings(dt)` in a game.
 
+## Portraits
+
+A moving bust for dialogue boxes and profile cards, from the same character file:
+
+```ts
+import { FaceAnimator } from '@greiye/character-designer';
+import { PortraitRenderer } from '@greiye/character-designer/renderer-portrait';
+import { portraitArt } from '@greiye/character-designer/content/portrait';
+
+const portrait = new PortraitRenderer(registry, portraitArt);
+portrait.mount(dialogueBox);
+await portrait.render(character);
+
+const face = new FaceAnimator(portrait);
+face.start();                       // blinks on its own
+await face.talk('We made it!');     // moves the lips
+void face.react('laugh', 1500);     // shows an expression, then goes back
+```
+
+- **No image files.** Everything is canvas paths in 900 × 960 units, so it is sharp at any size and takes any color. The art is original.
+- **Faces are numbers** (`FacePose` in `face.ts`): lids, brows, mouth width, opening and curve. Expressions and mouth shapes are lists of those numbers, so any face eases into any other. Unknown expressions show the neutral face.
+- **Hair is a list of tapered locks** (`STYLES` in `hair.ts`): points from root to tip and a width. `free` says how far a lock swings. Hair trails the head on two springs and follows the hair and wind options.
+- **Same parts and colors** as the other looks: race (ears, horns, tusks and face shape, not height), hair, eyes, brows, mouth, beard, tops, hats, glasses, earrings, neckwear, chest and shoulder armor, backpack. Parts below the chest are out of frame. Face paint and face scans don't show here.
+- **In a game loop:** pass `{ animate: false, canvas }` and call `portrait.update(dt)`. For a texture or a single still, call `drawPortrait(ctx, character, frame)` yourself.
+- **New art style:** implement `PortraitArt` (`facePose`, `mixPose`, `draw`) and give it to the renderer.
+
 ## Low-poly 3D
 
 Chunky, flat-shaded people in the spirit of Quaternius' modular characters, generated in code (`src/content/lowpoly`): no model files and no image files. A character is **one skinned mesh with one material, so one draw call** (props are extra, and so is the sheet that carries face paint, only while there is some).
@@ -397,6 +426,7 @@ The glTF loading path is written but untested until there's a real model to load
 src/
   core/                 registry, character model, stats, face, checksum, personality tables, store, schema, renderer interface
   renderers/layered2d/  2D canvas renderer + pure layer planner
+  renderers/portrait/   moving portrait renderer: springs, breathing, glances
   renderers/three/      Three.js renderer + pack types
   renderers/sprites/    draws eight-direction sprite sheets from a 3D pack, and the maker's 2D view
   sprites/              directions, sheet format and player for games
@@ -404,6 +434,7 @@ src/
   content/humanoid/     the 17-bone rig, clips, props, armor and female body shape
   content/lowpoly/      low-poly characters: body, clothes, hair, faces, atlases, merged mesh
   content/stylized/     stylized characters: pack, cage math, materials, skin painting, face scans
+  content/portrait/     portrait art: faces, hair, clothes, accessories
   content/placeholder/  placeholder registry, SVG art, low-poly 3D pack, face decals, stats, personality tables
   demo/                 demo app wiring
 tests/                  Vitest (core, packs, UI in jsdom)

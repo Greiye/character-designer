@@ -26,6 +26,10 @@
       "types": "./dist/types/sprites/index.d.ts",
       "import": "./dist/lib/sprites.js"
     },
+    "./renderer-portrait": {
+      "types": "./dist/types/renderers/portrait/index.d.ts",
+      "import": "./dist/lib/renderer-portrait.js"
+    },
     "./ui": {
       "types": "./dist/types/ui/index.d.ts",
       "import": "./dist/lib/ui.js"
@@ -41,6 +45,10 @@
     "./content/stylized": {
       "types": "./dist/types/content/stylized/index.d.ts",
       "import": "./dist/lib/content-stylized.js"
+    },
+    "./content/portrait": {
+      "types": "./dist/types/content/portrait/index.d.ts",
+      "import": "./dist/lib/content-portrait.js"
     },
     "./stylized/*": "./dist/stylized/*"
   },

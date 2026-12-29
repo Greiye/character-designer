@@ -1,4 +1,4 @@
-import { FaceAnimator, PartRegistry } from '../core';
+import { FaceAnimator, PartRegistry, type CharacterRenderer, type FaceAnimationTarget } from '../core';
 import type { AnimationInfo, ThreePack, ThreeRenderer as ThreeRendererType } from '../renderers/three';
 import {
   PLACEHOLDER_EXPRESSIONS,
@@ -61,8 +61,7 @@ const designer = new Designer(document.getElementById('app')!, {
         stylizedPack ??= loadStylizedPack(`${import.meta.env.BASE_URL}stylized/`, { scans });
         stylizedPack.catch(() => (stylizedPack = null)); // try again next time
         const renderer = new ThreeRenderer(registry, await stylizedPack);
-        attachAnimationTest(renderer);
-        return renderer;
+        return onMount(renderer, attachAnimationTest);
       },
     },
     {
@@ -75,8 +74,16 @@ const designer = new Designer(document.getElementById('app')!, {
           import('../content/placeholder/three'),
         ]);
         const renderer = new ThreeRenderer(registry, placeholderPackThree);
-        attachAnimationTest(renderer);
-        return renderer;
+        return onMount(renderer, attachAnimationTest);
+      },
+    },
+    {
+      id: 'portrait',
+      label: 'Portrait',
+      create: async () => {
+        const [{ PortraitRenderer }, { portraitArt }] = await Promise.all([import('../renderers/portrait'), import('../content/portrait')]);
+        const renderer = new PortraitRenderer(registry, portraitArt);
+        return onMount(renderer, attachTalkTest);
       },
     },
     {
@@ -118,6 +125,16 @@ const BASIC_CLIPS: Record<string, AnimationInfo> = Object.fromEntries(
 );
 
 let animator: FaceAnimator | null = null;
+
+/** Adds a view's panel once it is on the page: a view that loads after people have moved on never gets there. */
+function onMount<T extends CharacterRenderer>(renderer: T, attach: (renderer: T) => void): T {
+  const mount = renderer.mount.bind(renderer);
+  renderer.mount = (container) => {
+    mount(container);
+    attach(renderer);
+  };
+  return renderer;
+}
 
 function attachAnimationTest(renderer: ThreeRendererType): void {
   animator?.stop();
@@ -189,6 +206,40 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
   input.addEventListener('keydown', (e) => e.key === 'Enter' && talk());
   footer.appendChild(panel);
   // Gone with the 3D view.
+  const dispose = renderer.dispose.bind(renderer);
+  renderer.dispose = () => {
+    current.stop();
+    panel.remove();
+    dispose();
+  };
+}
+
+/** Lines and quick reactions for the portrait, which has a face but no body clips. */
+function attachTalkTest(renderer: CharacterRenderer & FaceAnimationTarget): void {
+  animator?.stop();
+  const current = (animator = new FaceAnimator(renderer));
+  current.start();
+  const panel = document.createElement('div');
+  panel.className = 'anim-test';
+  panel.style.cssText = 'display:flex;gap:6px;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:3px';
+  const input = document.createElement('input');
+  input.value = 'Hey! Ready to fly? Let’s go.';
+  input.setAttribute('aria-label', 'Line to say');
+  input.className = 'cd-roll-select';
+  input.style.cssText = 'flex:1 0 130px;width:200px';
+  const btn = (label: string, run: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.className = 'cd-btn cd-btn-small';
+    b.onclick = run;
+    return b;
+  };
+  const talk = () => void current.talk(input.value);
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && talk());
+  const reactions = PLACEHOLDER_EXPRESSIONS.filter((e) => e.id !== 'neutral');
+  panel.append(input, btn('Talk', talk), ...reactions.map((e) => btn(e.label, () => void current.react(e.id, 1600))));
+  document.querySelector('.cd-stage-footer')?.append(panel);
   const dispose = renderer.dispose.bind(renderer);
   renderer.dispose = () => {
     current.stop();
