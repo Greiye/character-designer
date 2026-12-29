@@ -210,7 +210,10 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   if (has('jacket')) seen.teeS = ({ y, z }) => z > 0.035 || y < WAIST;
   const [fitted, shorts] = [parts.bottom === 'bottom.fitted', parts.bottom === 'bottom.shorts'];
   if (shorts) seen.cargo = ({ y }) => y > KNEE + 0.03;
-  else if (boots && has('cargo')) seen.cargo = ({ y }) => y > 0.19; // bloused over the boots, the ends inside them
+  else if (boots && has('cargo')) {
+    seen.cargo = ({ y }) => y > 0.19; // bloused over the boots, the ends inside them
+    lined.push('cargo'); // the boots cover the rest of the leg
+  }
   if (boots && fitted) seen.pants = ({ y }) => y > 0.15; // tucked into the boots
   else if (boots && has('pants')) for (const name of ['boots', 'bootStrap', ...WEAR['shoes.boots']!.parts.filter((n) => n.startsWith('lace'))]) seen[name] = ({ y }) => y < 0.11;
 
