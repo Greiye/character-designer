@@ -10,6 +10,7 @@ import { shapeEars } from '../src/content/stylized/race';
 import { ClothSheet } from '../src/content/stylized/cloth';
 import { memoryFaceScans, readFaceScan, type FaceScan } from '../src/content/stylized/likeness';
 import { stylizedPack, type StylizedAssets } from '../src/content/stylized/pack';
+import { SOFT_BODIES, SoftCage } from '../src/content/stylized/soft';
 import { WORN_PARTS, WORN_SLOTS, dress } from '../src/content/stylized/wear';
 
 const file = (name: string) => readFileSync(new URL(`../public/stylized/${name}`, import.meta.url));
@@ -350,5 +351,53 @@ describe('face scans', () => {
     expect(await scans.list()).toEqual([{ id: 'test', name: 'Test' }]);
     await scans.remove('test');
     expect(await scans.get('test')).toBeNull();
+  });
+});
+
+describe('soft weight', () => {
+  const cage = human.floats('pos.female');
+  const bones = HUMANOID_BONES.map((name) => Object.assign(new THREE.Bone(), { name }));
+  for (const bone of bones) {
+    bone.position.set(...meta.bodies['body.female']!.joints[bone.name]!);
+    bone.updateMatrixWorld(true);
+  }
+  const soft = new SoftCage(SOFT_BODIES['body.female']!, new THREE.Skeleton(bones), cage, () => 0);
+
+  it('follows only the chest and the hips, front and back', () => {
+    let count = 0;
+    for (let v = 0; v < meta.count; v++) {
+      if (!soft.moves(v)) continue;
+      count++;
+      const [y, z] = [cage[v * 3 + 1]!, cage[v * 3 + 2]!];
+      expect(y > 1.15 ? z > 0.03 : z < -0.03 && y > 0.75, `${v}`).toBe(true);
+    }
+    expect(count).toBeGreaterThan(200);
+  });
+
+  it('moves the cage by millimetres when the body does, and only there', () => {
+    soft.update(1 / 60);
+    let most = 0;
+    for (let i = 1; i < 60; i++) {
+      for (const bone of bones) {
+        bone.position.y += (i < 15 ? 1 : i < 30 ? -1 : 0) * 0.015;
+        bone.updateMatrixWorld(true);
+      }
+      soft.update(1 / 60);
+      for (let v = 0; v < meta.count; v++) {
+        const d = Math.hypot(soft.delta[v * 3]!, soft.delta[v * 3 + 1]!, soft.delta[v * 3 + 2]!);
+        if (d) expect(soft.moves(v)).toBe(true);
+        most = Math.max(most, d);
+      }
+    }
+    expect(most).toBeGreaterThan(0.004);
+    expect(most).toBeLessThan(0.025);
+  });
+
+  it('is held by plates, and partly by pack straps', () => {
+    const give = (parts: Record<string, string>) => dress(parts).give;
+    expect(give({ top: 'top.tee' })).toEqual({ chest: 1, hips: 1 });
+    expect(give({ top: 'top.field', chest: 'chest.soldier' }).chest).toBe(0);
+    expect(give({ top: 'top.padded' })).toEqual({ chest: 0, hips: 0 });
+    expect(give({ top: 'top.tee', back: 'back.pack' }).chest).toBe(0.5);
   });
 });

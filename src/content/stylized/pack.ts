@@ -34,6 +34,7 @@ import { raceMeshes, shapeEars } from './race';
 import { decodeBase64, type FaceScan, type FaceScanStore } from './likeness';
 import { eyeTexture, fabricMaterial, outfitMaterial, setDetail, skinMaterial, swayingHair, swayingShadow, type Fabric } from './materials';
 import { paintSkin } from './skin';
+import { SOFT_BODIES, SoftCage } from './soft';
 import { WORN_PARTS, WORN_SLOTS, dress, ramp, type BodySpot, type Outfit } from './wear';
 
 /** Hair and beard parts, and the models they wear. */
@@ -198,9 +199,14 @@ class Figure {
   private raceKey = '';
   private racial: THREE.Group[] = [];
   private curls: THREE.Mesh | null = null;
-  private readonly garments = new Map<string, { ref: Uint16Array; w: Uint8Array; per: number; move(delta: Float32Array | null): void }>();
-  private readonly sheets: { sheet: ClothSheet; parts: { move(delta: Float32Array | null): void }[] }[] = [];
+  private readonly garments = new Map<string, { ref: Uint16Array; w: Uint8Array; per: number; move(cloth: Float32Array | null): void }>();
+  private readonly sheets: { sheet: ClothSheet; parts: { move(cloth: Float32Array | null): void }[] }[] = [];
   private clothFrame: THREE.Object3D | undefined;
+  private readonly soft: SoftCage | null;
+  /** Garments over soft weight. */
+  private overSoft: { move(cloth: Float32Array | null): void }[] = [];
+  /** Moves the skin over soft weight. */
+  private moveSkin: () => void = () => {};
   private readonly toFrame = new THREE.Matrix4();
   /** Stands in for all the strands: they lean the way this one spring bone does. */
   private readonly hairSpring = springJoint(0.2, { stiffness: 6, drag: 0.16, gravity: 0, maxAngle: 0.55, collide: false });
@@ -240,6 +246,8 @@ class Figure {
     this.group.add(this.rootBone);
     this.group.updateMatrixWorld(true);
     this.skeleton = new THREE.Skeleton(HUMANOID_BONES.map((b) => this.bones[b]!));
+    const softBodies = SOFT_BODIES[this.bodyId];
+    this.soft = softBodies ? new SoftCage(softBodies, this.skeleton, this.cage, (v) => this.armShare(v)) : null;
 
     this.skinCanvas = document.createElement('canvas');
     this.skinCanvas.width = this.skinCanvas.height = assets.images[`skin.${this.sex}`].naturalWidth;
@@ -274,6 +282,21 @@ class Figure {
       this.bones.head!.add(mesh);
       this.eyes.push({ mesh, verts: human.raw(`eye.${side}`) as Uint16Array });
     }
+  }
+
+  /** 0 to 1: how much of a cage vertex the arms carry. */
+  private armShare(v: number): number {
+    const { human } = this.assets;
+    const index = human.raw('skinIndex');
+    const weight = human.raw('skinWeight');
+    let arm = 0;
+    for (let k = 0; k < 4; k++) if (/Arm|Hand/.test(HUMANOID_BONES[index[v * 4 + k]!]!)) arm += weight[v * 4 + k]! / 255;
+    return arm;
+  }
+
+  /** Movement of the cage by soft weight, if this body has any. */
+  private get softDelta(): Float32Array | null {
+    return this.soft?.delta ?? null;
   }
 
   private get sex(): Sex {
@@ -368,7 +391,25 @@ class Figure {
         }
       }
       position.needsUpdate = normal.needsUpdate = true;
+      this.moveSkin();
     };
+    const { soft } = this;
+    if (soft) {
+      // Only these points can move; the shift is too small to turn their normals.
+      const near = Array.from({ length: count }, (_, i) => i).filter((i) => [0, 1, 2].some((r) => bary[src[i]! * 3 + r] && soft.moves(ref[src[i]! * 3 + r]!)));
+      this.moveSkin = () => {
+        const p = position.array as Float32Array;
+        for (const i of near) {
+          const v = src[i]! * 3;
+          for (let c = 0; c < 3; c++) {
+            let x = points[v + c]!;
+            for (let r = 0; r < 3; r++) x += (soft.delta[ref[v + r]! * 3 + c]! * bary[v + r]!) / 255;
+            p[i * 3 + c] = x;
+          }
+        }
+        position.needsUpdate = true;
+      };
+    }
     this.bound.set('skin', { mesh, update, face: true });
   }
 
@@ -491,10 +532,11 @@ class Figure {
     Figure.setSkin(geometry, { index: human.raw(`${id}.si`) as Uint8Array, weight: human.raw(`${id}.sw`) as Uint8Array });
     const mesh = this.skinned(`g.${name}`, geometry, outfitMaterial(this.texture(map), this.texture(`${map}.normal`), info.tint, info.tint2 ?? info.tint));
     const still = new Float32Array(rest.length);
-    const move = (delta: Float32Array | null) => {
+    const move = (cloth: Float32Array | null) => {
       const p = position.array as Float32Array;
       p.set(still);
-      if (delta) {
+      for (const delta of [cloth, this.softDelta]) {
+        if (!delta) continue;
         for (let i = 0; i < p.length; i += 3) {
           for (let r = 0; r < 3; r++) {
             const k = w[i + r]! / 255;
@@ -565,10 +607,11 @@ class Figure {
     const index = geometry.getIndex()!.array;
     /** The garment at rest; cloth motion is added on top. */
     const still = new Float32Array(count * 3);
-    const move = (delta: Float32Array | null) => {
+    const move = (cloth: Float32Array | null) => {
       const p = position.array as Float32Array;
       p.set(still);
-      if (delta) {
+      for (const delta of [cloth, this.softDelta]) {
+        if (!delta) continue;
         for (let i = 0; i < count; i++) {
           for (let r = 0; r < 4; r++) {
             const k = w[i * 4 + r]! / 255;
@@ -637,6 +680,7 @@ class Figure {
       const triangles = human.raw(def.net) as Uint16Array;
       const legs = def.legs ? LEGS : [];
       const sheet = new ClothSheet(verts, triangles, points, { index, weight }, this.skeleton, human.meta.count, legs);
+      sheet.under = this.softDelta;
       this.sheets.push({ sheet, parts });
     }
   }
@@ -647,6 +691,7 @@ class Figure {
   setOptions(options: ViewOptions): void {
     if (options.clothPhysics !== this.clothOn) this.clothFlat = false;
     this.clothOn = options.clothPhysics;
+    if (this.soft) this.soft.bodies.softness = options.bodyPhysics ? options.bodySoftness : 0;
     for (const { sheet } of this.sheets) sheet.looseness = options.clothLooseness;
     for (const { mesh } of this.bound.values()) {
       setDetail(mesh.material as THREE.Material, { fabric: options.fabricDetail, skin: options.skinDetail });
@@ -656,8 +701,18 @@ class Figure {
   /** Leans the hair and runs the cloth. Inertia is measured in `frame`'s space, or in the world. */
   simulate(dt: number, frame?: THREE.Object3D, wind?: THREE.Vector3): boolean {
     this.hairSway.value.copy(HANG).applyQuaternion(this.hairSpring.quaternion).sub(HANG);
-    if (!this.sheets.length || (!this.clothOn && this.clothFlat)) return false;
     this.group.updateWorldMatrix(true, true);
+    const shifted = this.soft?.update(dt, frame) ?? false;
+    if (shifted) this.moveSkin();
+    const clothStill = !this.sheets.length || (!this.clothOn && this.clothFlat);
+    const drawn = new Set<object>();
+    const moving = clothStill ? false : this.swing(dt, shifted, drawn, frame, wind);
+    if (shifted) for (const part of this.overSoft) if (!drawn.has(part)) part.move(null);
+    return moving || shifted;
+  }
+
+  /** Runs the cloth, and adds the garments it drew to `drawn`. */
+  private swing(dt: number, shifted: boolean, drawn: Set<object>, frame?: THREE.Object3D, wind?: THREE.Vector3): boolean {
     const toFrame = this.toFrame.identity();
     if (frame) {
       frame.updateWorldMatrix(true, false);
@@ -671,9 +726,13 @@ class Figure {
       if (!this.clothOn) sheet.reset(); // back to its place, then left alone
       if (wind) sheet.wind.copy(wind);
       else sheet.wind.set(0, 0, 0);
-      if (sheet.update(dt, toFrame) < 0.0002) continue; // too little to see
-      moving = true;
-      for (const part of parts) part.move(sheet.delta);
+      const still = sheet.update(dt, toFrame) < 0.0002; // too little to see
+      if (still && !(shifted && parts.some((part) => (this.overSoft as object[]).includes(part)))) continue;
+      moving ||= !still;
+      for (const part of parts) {
+        part.move(sheet.delta);
+        drawn.add(part);
+      }
       sheet.markShown();
     }
     return moving;
@@ -847,6 +906,9 @@ class Figure {
       const outfit = dress(parts);
       for (const name of outfit.garments) this.addGarment(name, outfit);
       this.addCloth(outfit);
+      const { soft } = this;
+      soft?.setGive(outfit.give);
+      this.overSoft = soft ? [...this.garments.values()].filter(({ ref, w }) => ref.some((v, i) => w[i]! > 0 && soft.moves(v))) : [];
       this.hideCovered(outfit);
       added = true;
     }
@@ -1324,7 +1386,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       const group = root.getObjectByName('human');
       return (group && figures.get(group)?.simulate(dt, frame, wind)) ?? false;
     },
-    viewOptions: ['clothPhysics', 'clothLooseness', 'fabricDetail', 'skinDetail', 'shadows'],
+    viewOptions: ['clothPhysics', 'clothLooseness', 'bodyPhysics', 'bodySoftness', 'fabricDetail', 'skinDetail', 'shadows'],
     setOptions(root, options) {
       const group = root.getObjectByName('human');
       if (group) figures.get(group)?.setOptions(options);
