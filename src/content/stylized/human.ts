@@ -17,8 +17,10 @@ interface Section {
 }
 
 export type Sex = 'm' | 'f';
-/** The build each body mesh, hairstyle and ready-made outfit was modeled on. */
-export const MODELED_ON: Record<Sex, string> = { m: 'average', f: 'female' };
+/** The build garments are cut and fitted on. */
+export const STANDARD: Record<Sex, string> = { m: 'average', f: 'female' };
+/** The cage hairstyles and ready-made outfits were modeled on. For men that is an earlier body, which nobody wears. */
+export const MODELED_ON: Record<Sex, string> = { m: 'modeled', f: 'female' };
 
 export interface BodyInfo {
   joints: Record<string, [number, number, number]>;

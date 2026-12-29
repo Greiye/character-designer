@@ -46,7 +46,7 @@ https://www.patreon.com/quaternius
 Join the Discord Server:
 https://discord.gg/vJqnRUYRfT
 
-== Control mesh, shape targets ==
+== Male body below the head, control mesh, shape targets ==
 MakeHuman (http://www.makehumancommunity.org), CC0 1.0 Universal
 https://creativecommons.org/publicdomain/zero/1.0/
 

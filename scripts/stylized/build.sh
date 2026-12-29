@@ -18,4 +18,5 @@ fits=(); for build in broad average slim female; do python3 "$here/fit.py" "$bui
 for fit in "${fits[@]}"; do wait "$fit"; done
 python3 "$here/export.py"
 python3 "$here/textures.py"
+python3 "$here/regular.py"
 [ -z "${MAKEHUMAN_PACKS:-}" ] || python3 "$here/wardrobe.py"

@@ -66,16 +66,16 @@ export function slimBody(info: BodyInfo, p: Float32Array): void {
       p[i] = x * k;
       p[i + 2] = toward(neck![2] + NECK_FORWARD * (1 - k) * 2, z, k);
     } else if (male && y > chest![1] + 0.05 && side > arm![0] - 0.06) {
-      const k = 1 - 0.28 * ease(side, arm![0] - 0.06, arm![0] + 0.05) * (1 - ease(side, hand![0] - 0.1, hand![0] + 0.02));
+      const k = 1 - 0.15 * ease(side, arm![0] - 0.06, arm![0] + 0.05) * (1 - ease(side, hand![0] - 0.1, hand![0] + 0.02));
       p[i + 1] = toward(arm![1], y, k);
       p[i + 2] = toward(arm![2], z, k);
     } else if (male && y < hips![1] + 0.1) {
-      const k = 1 - 0.12 * ease(hips![1] - y, 0, 0.15) * ease(y, 0.08, 0.2);
+      const k = 1 - 0.06 * ease(hips![1] - y, 0, 0.15) * ease(y, 0.08, 0.2);
       p[i] = Math.sign(x) * toward(leg![0], side, k);
       p[i + 2] = toward(leg![2], z, k);
     }
     if (male && side <= arm![0]) {
-      const k = 1 - 0.08 * ease(y, hips![1] - 0.1, hips![1] + 0.1) * (1 - ease(y, chest![1] + 0.08, chest![1] + 0.26)) ;
+      const k = 1 - 0.03 * ease(y, hips![1] - 0.1, hips![1] + 0.1) * (1 - ease(y, chest![1] + 0.08, chest![1] + 0.26)) ;
       p[i] = p[i]! * k;
       p[i + 2] = toward(chest![2], p[i + 2]!, k);
     }

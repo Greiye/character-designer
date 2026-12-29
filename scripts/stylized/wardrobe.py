@@ -127,8 +127,15 @@ def split(P,F,X,f):
             if (v[a]>0)!=(v[b]>0): ring.append(mid(a,b))
         for i in range(2,len(ring)): out.append([ring[0],ring[i-1],ring[i]])
     Q=np.concatenate(A); F=np.array(out); u,i=np.unique(F,return_inverse=True); return Q[u][:,:3],i.reshape(-1,3),Q[u][:,3:]
+BW=np.zeros((meta['count'],len(meta['bones']))); np.add.at(BW,(np.arange(len(BW))[:,None],raw('skinIndex').reshape(-1,4).astype(int)),raw('skinWeight').reshape(-1,4)/255)
+def agree(name,P,F,ref,w,fit):
+    """Anchors for the odd vertices that would move with another bone than the cloth around them: the nearest place that moves like it."""
+    L=lap(F,len(P)); own=(BW[ref]*w[...,None]).sum(1); by=L@own; odd=np.flatnonzero(np.abs(own-by).sum(1)>.4)
+    if len(odd):
+        ref,w=ref.copy(),w.copy(); u=np.unique(DRAPE); _,j=cKDTree(fit.C[u]).query(P[odd],24); j=u[j]; k=(np.abs(BW[j]-by[odd][:,None]).sum(2)+np.linalg.norm(fit.C[j]-P[odd][:,None],axis=2)*4).argmin(1); ref[odd]=j[np.arange(len(j)),k][:,None]; w[odd]=[1]+[0]*(w.shape[1]-1); print(name,'vertices re-anchored',len(odd))
+    return ref,w
 def put(name,P,F,ref,w,fit,sex,tint,mat,shade=1.,fold=.004,others=()):
-    e=np.r_[F[:,:2],F[:,1:],F[:,[2,0]]]; have={(a,b) for a,b in e.tolist()}; rim=[(a,b) for a,b in have if (b,a) not in have]; N=vn(P,F); n0=len(P)
+    ref,w=agree(name,P,F,ref,w,fit); e=np.r_[F[:,:2],F[:,1:],F[:,[2,0]]]; have={(a,b) for a,b in e.tolist()}; rim=[(a,b) for a,b in have if (b,a) not in have]; N=vn(P,F); n0=len(P)
     # distance to the hem, for stitching
     st=np.full(n0,.0635)
     if rim: a,b=P[[x for x,_ in rim]],P[[x for _,x in rim]]; q=np.concatenate([a*(1-t)+b*t for t in(0,.25,.5,.75)]); st=np.minimum(st,cKDTree(q).query(P)[0])
