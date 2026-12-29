@@ -1,5 +1,6 @@
 import { MAX_PAINT_LENGTH, type ExpressionDef } from '../core/face';
-import { rangeLabel, type PersonalityDef, type RollTable } from '../core/personality';
+import { rangeLabel, rollPersonality, type PersonalityDef, type RollTable } from '../core/personality';
+import { createRng, randomSeed } from '../core/rng';
 import { wearsSet } from '../core/character';
 import { wearsPiece } from '../core/pieces';
 import type { PartRegistry } from '../core/registry';
@@ -14,6 +15,9 @@ import { DEFAULT_VIEW_OPTIONS, hideableSlots, mergeViewOptions, type ViewOptions
 import { shapeLock, slotLock, tintLock, type LockId } from '../core/locks';
 import { wardrobeSlots } from '../core/outfits';
 import type { PoseDef, PoseId } from '../core/pose';
+import type { PresetDef } from '../core/presets';
+import { CharactersPanel } from './CharactersPanel';
+import { CharacterLibrary } from './library';
 import { button, el } from './dom';
 import { icon } from './icons';
 import { OutfitRow, OutfitsSection, outfitPicture } from './OutfitsPanel';
@@ -89,7 +93,9 @@ export interface DesignerOptions {
   skin?: SkinOptions;
   /** Lets people put a personal face scan on a character (on the Face shape tab). */
   scans?: ScanOptions;
-  /** localStorage key for autosave, or null to turn it off. */
+  /** Characters that ship with the content, to load from the Characters window. */
+  characters?: PresetDef[];
+  /** localStorage key for autosave and saved characters, or null to turn it off. */
   storageKey?: string | null;
   /** Preview settings to start with. People's own choices are saved next to the autosave and win over these. */
   viewOptions?: Partial<ViewOptions>;
@@ -158,6 +164,8 @@ export class Designer {
   private scanList: ScanInfo[] = [];
   private close = false;
   private skinPanel: SkinPanel | null = null;
+  private characters: CharactersPanel | null = null;
+  private pictureRun = new AbortController();
   private paintCanvas: HTMLCanvasElement | null = null;
   private paintBg: HTMLCanvasElement | null = null;
   private paintCommitted: string | undefined;
@@ -287,8 +295,12 @@ export class Designer {
     this.favoritesButton.append(icon('star'), 'Favorites');
     const finder = el('div', { class: 'cd-finder', role: 'search' }, [this.search, this.favoritesButton]);
     this.lockLine = el('div', { class: 'cd-lock-line' });
+    const characters = button('Characters', () => this.showCharacters(), 'cd-btn cd-characters-button');
+    characters.title = 'Load or save a character';
+    characters.setAttribute('aria-haspopup', 'dialog');
+    characters.hidden = !options.characters?.length && !this.storageKey();
     const panel = el('div', { class: 'cd-panel', id: 'cd-panel' }, [
-      this.nameInput, this.badge, this.summary, this.outfitRow.element, finder, this.tabs, this.body, this.lockLine, actions, this.status,
+      el('div', { class: 'cd-name-row' }, [this.nameInput, characters]), this.badge, this.summary, this.outfitRow.element, finder, this.tabs, this.body, this.lockLine, actions, this.status,
     ]);
     this.root.append(stageWrap, panel);
     container.appendChild(this.root);
@@ -1404,6 +1416,7 @@ export class Designer {
 
   /** Pictures every option, in the open view's style where it can. Icons it hasn't redrawn yet keep their old picture. */
   private drawThumbnails(): void {
+    this.drawCharacters();
     this.iconRun.abort();
     if (this.icons === undefined || this.prefs.collapsed) return;
     const { signal } = (this.iconRun = new AbortController());
@@ -1429,6 +1442,19 @@ export class Designer {
       const shown = outfit !== undefined ? outfitPicture(this.store, outfit) : pose ? { ...standing, pose } : standing;
       const draw = outfit === undefined && this.renderer?.poses === false ? Promise.resolve(false) : (icons?.drawLook?.(canvas, shown, signal) ?? Promise.resolve(false));
       draw.then(
+        (drawn) => canvas.classList.toggle('is-broken', !drawn),
+        () => canvas.classList.add('is-broken'),
+      );
+    }
+  }
+
+  /** Pictures in the Characters window, in the open view's style. */
+  private drawCharacters(): void {
+    this.pictureRun.abort();
+    if (!this.characters || this.icons === undefined) return;
+    const { signal } = (this.pictureRun = new AbortController());
+    for (const [canvas, character] of this.characters.pictures) {
+      (this.icons?.drawLook?.(canvas, character, signal) ?? Promise.resolve(false)).then(
         (drawn) => canvas.classList.toggle('is-broken', !drawn),
         () => canvas.classList.add('is-broken'),
       );
@@ -1501,6 +1527,42 @@ export class Designer {
     });
     const close = this.openDialog('Import character', [area, el('div', { class: 'cd-actions' }, [load, pick])]);
     area.focus();
+  }
+
+  /** The window to load a built-in or saved character, and to save this one. */
+  private showCharacters(): void {
+    const key = this.storageKey();
+    this.nameInput.blur(); // a name being typed counts
+    const panel = (this.characters = new CharactersPanel(this.store, {
+      presets: this.options.characters ?? [],
+      library: key ? new CharacterLibrary(`${key}:characters`, this.registry, () => this.importOptions()) : null,
+      importOptions: () => this.importOptions(),
+      onLoad: (character, view) => {
+        close();
+        this.loadCharacter(character, view);
+      },
+      onFile: () => {
+        close();
+        if (this.options.download !== false) this.fileInput.click();
+        else this.showImportDialog();
+      },
+      onList: () => this.drawCharacters(),
+    }));
+    const close = this.openDialog('Characters', [panel.element], () => {
+      this.characters = null;
+      this.pictureRun.abort();
+    });
+    this.drawCharacters();
+    this.root.querySelector<HTMLElement>('.cd-dialog-head .cd-btn')?.focus({ preventScroll: true });
+  }
+
+  private loadCharacter(character: CharacterData, view?: string): void {
+    const before = this.store.get().name;
+    const personality = character.personality ?? (this.personality && rollPersonality(this.personality, createRng(randomSeed())));
+    this.store.set({ ...character, ...(personality ? { personality } : {}) });
+    this.badge.hidden = true;
+    this.setStatus(`Loaded ${character.name}. Undo brings ${before} back.`);
+    if (view && this.options.renderers.some((r) => r.id === view)) void this.useRenderer(view);
   }
 
   /** In-page dialog; returns a function that closes it. */
