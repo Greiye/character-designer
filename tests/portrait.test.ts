@@ -62,6 +62,12 @@ describe('portrait art', () => {
     }
   });
 
+  it('leaves off single armor pieces', () => {
+    const c = wearing({ chest: 'chest.soldier', shoulders: 'shoulders.soldier' });
+    const pictures = [[], ['chest.front'], ['shoulders.left'], ['shoulders.right']].map((piecesOff) => draw({ ...c, piecesOff }));
+    expect(new Set(pictures).size).toBe(pictures.length);
+  });
+
   it('gives every expression its own face', () => {
     const c = createCharacter(registry);
     const faces = PLACEHOLDER_EXPRESSIONS.map((e) => JSON.stringify(facePose(c, e.id)));

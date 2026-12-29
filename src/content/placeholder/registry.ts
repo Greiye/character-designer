@@ -1,4 +1,4 @@
-import type { RegistryDef } from '../../core/types';
+import type { PieceDef, RegistryDef } from '../../core/types';
 
 const clothes = (top: string, bottom = 'bottom.pants') => ({ top, bottom, shoes: 'shoes.basic', gloves: null });
 const UNIFORM = { top: 'top.field', bottom: 'bottom.cargo', shoes: 'shoes.boots', gloves: 'gloves.fingerless' };
@@ -13,6 +13,11 @@ const SOLDIER = {
   back: 'back.pack',
 };
 const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
+
+/** One piece for each side of the body, the character's own left and right. */
+const leftRight = (id: string, group?: string): PieceDef[] =>
+  (['Left', 'Right'] as const).map((label) => ({ id: `${id}.${label.toLowerCase()}`, label, ...(group ? { group } : {}) }));
+
 const soldierTints = (plates: string, cloth: string, straps: string) => ({
   armor: plates,
   outfitPrimary: cloth,
@@ -134,12 +139,21 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'gloves.fingerless', slot: 'gloves', label: 'Fingerless' },
     { id: 'gloves.full', slot: 'gloves', label: 'Full' },
 
-    { id: 'chest.soldier', slot: 'chest', label: 'Soldier plate' },
-    { id: 'shoulders.soldier', slot: 'shoulders', label: 'Soldier caps' },
-    { id: 'arms.soldier', slot: 'arms', label: 'Soldier guards' },
-    { id: 'belt.soldier', slot: 'belt', label: 'Pouch belt' },
-    { id: 'legs.soldier', slot: 'legs', label: 'Soldier knees' },
-    { id: 'back.pack', slot: 'back', label: 'Backpack' },
+    { id: 'chest.soldier', slot: 'chest', label: 'Soldier plate', pieces: [
+      { id: 'chest.vest', label: 'Vest', base: true },
+      { id: 'chest.front', label: 'Front plate' },
+      { id: 'chest.belly', label: 'Belly plates' },
+      { id: 'chest.back', label: 'Back plate' },
+    ] },
+    { id: 'shoulders.soldier', slot: 'shoulders', label: 'Soldier caps', pieces: leftRight('shoulders') },
+    { id: 'arms.soldier', slot: 'arms', label: 'Soldier guards', pieces: [...leftRight('elbows', 'Elbows'), ...leftRight('forearms', 'Forearms')] },
+    { id: 'belt.soldier', slot: 'belt', label: 'Pouch belt', pieces: [
+      { id: 'belt.belt', label: 'Belt', base: true },
+      { id: 'belt.pouches.left', label: 'Left pouches' },
+      { id: 'belt.pouches.right', label: 'Right pouches' },
+    ] },
+    { id: 'legs.soldier', slot: 'legs', label: 'Soldier knees', pieces: leftRight('knees', 'Knees') },
+    { id: 'back.pack', slot: 'back', label: 'Backpack', pieces: [{ id: 'back.pack', label: 'Backpack', base: true }] },
 
     { id: 'body.slim', slot: 'body', label: 'Slim' },
     { id: 'body.average', slot: 'body', label: 'Average' },

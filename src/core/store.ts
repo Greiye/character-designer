@@ -11,9 +11,10 @@ import { defaultFace, isPaint, type ExpressionDef, type ExpressionId } from './f
 import { pickTrait, rollPersonality, type PersonalityDef, type RollTableId } from './personality';
 import { defaultStats, randomStats, setStat, type StatId, type StatsDef } from './stats';
 import { randomShape, setShapeValue, type LikenessData, type ShapeId, type ShapeSliderDef } from './shape';
+import { setPiece } from './pieces';
 import type { PartRegistry } from './registry';
 import { createRng, randomSeed } from './rng';
-import type { CharacterData, PartId, SlotId, TintChannelId } from './types';
+import type { CharacterData, PartId, PieceId, SlotId, TintChannelId } from './types';
 
 export type Listener = (character: CharacterData) => void;
 
@@ -74,6 +75,11 @@ export class CharacterStore {
 
   setPart(slot: SlotId, part: PartId | null): void {
     this.set(setPart(this.registry, this.current, slot, part));
+  }
+
+  /** Put on or take off one piece of a part, e.g. the left shoulder. */
+  setPiece(piece: PieceId, on: boolean): void {
+    this.set(setPiece(this.registry, this.current, piece, on));
   }
 
   /** Put on a whole set of the registry in one step. */

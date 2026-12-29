@@ -145,7 +145,7 @@ describe('body meshes', () => {
 
 describe('clothes', () => {
   const base = createCharacter(registry).parts;
-  const sample = { along: -1, y: 1.2, z: 0 };
+  const sample = { x: 0.1, along: -1, y: 1.2, z: 0 };
 
   it('dresses in every clothes and armor part of the registry', () => {
     const parts = WORN_SLOTS.flatMap((slot) => registry.partsFor(slot).map(({ id }) => id));

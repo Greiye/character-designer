@@ -2,10 +2,12 @@
  * What the stylized look puts on for each clothes and armor part: which
  * garments of the asset, and how they make room for each other.
  */
-import type { CharacterData } from '../../core';
+import type { CharacterData, PieceId } from '../../core';
 
 /** A place on the average body in the bind pose, which stands in for the same place on every other. */
 export interface BodySpot {
+  /** Sideways, the character's left is positive. */
+  x: number;
   y: number;
   /** Forward. */
   z: number;
@@ -66,6 +68,8 @@ export interface Outfit {
   garments: string[];
   /** Which triangles of a garment show, where another one always covers the rest. */
   seen: Record<string, (s: BodySpot) => boolean>;
+  /** Which separate shapes of a garment are worn, by their middle, when some of its pieces are off. */
+  kept: Record<string, (middle: BodySpot) => boolean>;
   /** 0 to 1: how flat clothes lie under the armor here. */
   press(s: BodySpot): number;
   /** Metres a garment sits closer to the skin than it was cut for (negative: further out). */
@@ -82,20 +86,56 @@ const HIPS = 0.923;
 const WAIST = HIPS + 0.07;
 const KNEE = 0.51;
 
-/** What a character wears, bottom layer first. */
-export function dress(parts: CharacterData['parts']): Outfit {
+/** Garments with a piece on each side. */
+const SIDED: Record<string, readonly string[]> = {
+  shoulders: ['caps'],
+  elbows: ['elbow', 'armStrap0'],
+  forearms: ['guard', 'screen', 'armStrap1', 'armStrap2'],
+  knees: WEAR['legs.soldier']!.parts,
+  'belt.pouches': ['pouch', 'pouchFlap'],
+};
+/** Height between the breastplate and the belly plates, which are one garment. */
+const BELLY = 1.22;
+
+/** What a character wears, bottom layer first, without the pieces in `off`. */
+export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = []): Outfit {
   const worn = (slot: (typeof WORN_SLOTS)[number]) => WEAR[parts[slot] ?? ''];
   const hidden = new Set<string>();
-  for (const slot of WORN_SLOTS) if (worn(slot)) for (const name of REPLACES[slot] ?? []) hidden.add(name);
+  const on = (piece: PieceId) => !off.includes(piece);
+  const onSide = (pair: string, x: number) => on(`${pair}.${x > 0 ? 'left' : 'right'}`);
+  const kept: Outfit['kept'] = {};
+  for (const [pair, names] of Object.entries(SIDED)) {
+    const sides = [1, -1].filter((x) => onSide(pair, x)).length;
+    for (const name of names) {
+      if (!sides) hidden.add(name);
+      else if (sides === 1) kept[name] = ({ x }) => onSide(pair, x);
+    }
+  }
+  if (!on('chest.back')) hidden.add('backplate');
+  const [front, belly] = [on('chest.front'), on('chest.belly')];
+  if (!front && !belly) hidden.add('breast');
+  else if (!front || !belly) kept.breast = ({ y }) => (y > BELLY ? front : belly);
+  /** Whether a piece of the arms or legs is worn on this side. */
+  const armed = (x: number) => onSide('elbows', x) || onSide('forearms', x);
+  for (const slot of WORN_SLOTS) if (worn(slot)) for (const name of REPLACES[slot] ?? []) {
+    // On a side without the new piece, the old one stays.
+    const covers = slot === 'shoulders' ? (x: number) => onSide('shoulders', x) : slot === 'arms' ? armed : slot === 'legs' ? (x: number) => onSide('knees', x) : () => true;
+    if (covers(1) && covers(-1)) hidden.add(name);
+    else kept[name] = ({ x }) => !covers(x);
+  }
   const skirt = parts.bottom === 'bottom.robe';
   if (skirt) for (const name of [...WEAR['legs.soldier']!.parts, 'greave']) hidden.add(name); // no room under it
   if (parts.bottom === 'bottom.cargo') hidden.add('bootStrap'); // the trouser legs hang over it
-  if (parts.top === 'top.robe' && worn('arms')) hidden.add('robeCuff');
+  if (parts.top === 'top.robe' && worn('arms')) {
+    if (onSide('forearms', 1) && onSide('forearms', -1)) hidden.add('robeCuff');
+    else kept.robeCuff = ({ x }) => !onSide('forearms', x);
+  }
   const layers = WORN_SLOTS.flatMap((slot) => worn(slot)?.parts ?? []);
   if (skirt) layers.push('belt'); // holds the skirt up, whatever is tucked into it
   const garments = [...new Set(layers)].filter((name) => !hidden.has(name));
   const has = (name: string) => garments.includes(name);
-  const [boots, chest, belt, arms, shoulders, legs, pack] = [has('boots'), has('vest'), has('webBelt'), has('guard'), has('caps'), has('knee'), has('pack')];
+  const [boots, chest, belt, shoulders, legs, pack] = [has('boots'), has('vest'), has('webBelt'), has('caps'), has('knee'), has('pack')];
+  const arms = !!worn('arms');
 
   const seen: Outfit['seen'] = {};
   if (skirt) seen.pants = ({ y }) => y < KNEE;
@@ -109,7 +149,7 @@ export function dress(parts: CharacterData['parts']): Outfit {
   }
 
   const cap: Outfit['cap'] = {};
-  if (arms && parts.top === 'top.robe') cap.robeTop = ({ along }) => (along > 0 ? 0.03 - 0.014 * ramp(along, 0.2, 0.5) : Infinity);
+  if (arms && parts.top === 'top.robe') cap.robeTop = ({ along, x }) => (along > 0 && armed(x) ? 0.03 - 0.014 * ramp(along, 0.2, 0.5) : Infinity);
   if (boots) cap.cargo = ({ y }) => (y < 0.25 ? 0.004 + 0.02 * ramp(y, 0.222, 0.25) : Infinity);
 
   // Armor is cut for the soldier's uniform; over thinner clothes it sits closer.
@@ -121,26 +161,29 @@ export function dress(parts: CharacterData['parts']): Outfit {
   if (!skirt) inset.under = ({ y, along }) => (along < 0 ? 0.006 * ramp(y, 0.99, 0.95) : 0); // tucked into the trousers
   if (skirt) inset.belt = () => -0.026; // around the skirt, not under it
   // Shoulder straps run over the vest, then over the plate.
-  if (chest) inset.packHarness = ({ y, z }) => (z > 0.03 ? -0.01 - 0.01 * ramp(y, 1.45, 1.4) : -0.01);
+  if (chest) inset.packHarness = ({ y, z }) => (z > 0.03 && front ? -0.01 - 0.01 * ramp(y, 1.45, 1.4) : -0.01);
 
   return {
     garments,
     seen,
+    kept,
     inset,
     cap,
-    back: chest && pack ? Object.fromEntries(['pack', 'packPocket', 'packLid', 'packStrap'].map((n) => [n, 0.024])) : {},
+    back: chest && pack ? Object.fromEntries(['pack', 'packPocket', 'packLid', 'packStrap'].map((n) => [n, on('chest.back') ? 0.024 : 0.008])) : {},
     // Plates hold what is under them; pack straps hold some of it.
     give: { chest: chest || has('chest') ? 0 : pack ? 0.5 : 1, hips: has('tasset') ? 0 : 1 },
-    press({ y, z, along }) {
+    press({ x, y, z, along }) {
       let k = 0;
       if (along >= 0) {
-        if (arms) k = Math.max(k, ramp(along, 0.28, 0.4));
-        if (shoulders) k = Math.max(k, 1 - ramp(along, 0.3, 0.45));
+        const [elbow, forearm] = arms ? [onSide('elbows', x), onSide('forearms', x)] : [false, false];
+        if (elbow) k = Math.max(k, forearm ? ramp(along, 0.28, 0.4) : band(along, 0.48, 0.12, 0.08));
+        else if (forearm) k = Math.max(k, ramp(along, 0.5, 0.62));
+        if (shoulders && onSide('shoulders', x)) k = Math.max(k, 1 - ramp(along, 0.3, 0.45));
       } else {
         if (chest || (pack && z > -0.02)) k = Math.max(k, ramp(y, 0.98, 1.03));
         if (belt || skirt) k = Math.max(k, band(y, HIPS + 0.055, 0.035, 0.03));
         if (boots) k = Math.max(k, 1 - ramp(y, 0.222, 0.25));
-        if (legs) k = Math.max(k, band(y, KNEE + 0.012, 0.09, 0.05));
+        if (legs && onSide('knees', x)) k = Math.max(k, band(y, KNEE + 0.012, 0.09, 0.05));
       }
       return k;
     },

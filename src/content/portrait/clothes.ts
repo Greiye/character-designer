@@ -206,7 +206,7 @@ const vest: Draw = (ctx, c, b) => {
     p.lineTo(CX - a + 22, 760);
     p.closePath();
   };
-  piece(ctx, front, plate, () => {
+  if (!c.piecesOff?.includes('chest.front')) piece(ctx, front, plate, () => {
     plateShine(ctx, plate, 670, 890);
     fill(ctx, poly([[CX - a, 780], [CX, 806], [CX + a, 780], [CX + a, 900], [CX - a, 900]]), rgba(plate.shade, 0.8));
     pen(ctx, [[CX - a + 30, 776], [CX, 802], [CX + a - 30, 776]], 4, plate.line);
@@ -222,6 +222,8 @@ const vest: Draw = (ctx, c, b) => {
 const caps: Draw = (ctx, c, b) => {
   const r = tint(c, 'armor');
   for (const s of [-1, 1]) {
+    // The character's own left is on the viewer's right.
+    if (c.piecesOff?.includes(s > 0 ? 'shoulders.left' : 'shoulders.right')) continue;
     const lower: Shape = (p) => {
       p.moveTo(X(s, b.shoulder - 46), 670);
       p.lineTo(X(s, b.shoulder + 36), 672);
