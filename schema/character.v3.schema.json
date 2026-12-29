@@ -59,6 +59,34 @@
         "pattern": "^#[0-9a-f]{6}$"
       }
     },
+    "outfits": {
+      "type": "array",
+      "description": "Saved looks of this character. `parts`, `piecesOff` and `tints` at the top always say what is on now.",
+      "maxItems": 24,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "parts", "tints"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "parts": { "$ref": "#/properties/parts" },
+          "piecesOff": { "$ref": "#/properties/piecesOff" },
+          "tints": { "$ref": "#/properties/tints" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "outfit": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Id of the outfit being worn. Left out when the clothes belong to none."
+    },
+    "pose": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "description": "Clip the character rests in instead of the idle one, e.g. sit. Left out when it just stands."
+    },
     "meta": {
       "type": "object",
       "description": "Free-form data owned by other tools (lore links, stats). The designer keeps it as is."

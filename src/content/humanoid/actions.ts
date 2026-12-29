@@ -364,7 +364,7 @@ const interpolant = (track: THREE.KeyframeTrack) =>
   (track as unknown as { createInterpolant(): { evaluate(t: number): ArrayLike<number> } }).createInterpolant();
 
 /** All bones of a clip at a time (looping past its end). */
-function sampler(clip: THREE.AnimationClip) {
+export function sampler(clip: THREE.AnimationClip) {
   const tracks = new Map(clip.tracks.map((track) => [track.name, interpolant(track)]));
   return (t: number) => {
     const at = t <= clip.duration ? t : t % clip.duration;
@@ -377,7 +377,7 @@ function sampler(clip: THREE.AnimationClip) {
   };
 }
 
-function framesToClip(name: string, duration: number, frames: ReturnType<ReturnType<typeof sampler>>[]): THREE.AnimationClip {
+export function framesToClip(name: string, duration: number, frames: ReturnType<ReturnType<typeof sampler>>[]): THREE.AnimationClip {
   const times = frames.map((_, i) => (frames.length === 1 ? 0 : (i / (frames.length - 1)) * duration));
   return new THREE.AnimationClip(name, duration, [
     new THREE.VectorKeyframeTrack('hips.position', times, frames.flatMap((f) => f.position.toArray())),

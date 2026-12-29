@@ -97,7 +97,8 @@ export class SpriteBaker {
     };
     check();
     const size = Math.round(Math.min(384, Math.max(24, options.size)));
-    await this.view.render(spriteCharacter(character, options));
+    // Every clip is drawn as asked, whatever pose the character rests in.
+    await this.view.render(spriteCharacter({ ...character, pose: undefined }, options));
 
     const clips: Record<string, ClipFrames> = {};
     const shots: Record<string, Shot[][]> = {};

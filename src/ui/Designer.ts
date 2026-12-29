@@ -11,7 +11,13 @@ import { CharacterStore } from '../core/store';
 import type { ShapeSliderDef } from '../core/shape';
 import type { CharacterData, PartId, PartSetDef, SlotDef, SlotId, TintChannelId } from '../core/types';
 import { DEFAULT_VIEW_OPTIONS, hideableSlots, mergeViewOptions, type ViewOptions } from '../core/options';
+import { slotLock, tintLock, type LockId } from '../core/locks';
+import { wardrobeSlots } from '../core/outfits';
+import type { PoseDef, PoseId } from '../core/pose';
 import { button, el } from './dom';
+import { icon } from './icons';
+import { OutfitRow, OutfitsSection, outfitPicture } from './OutfitsPanel';
+import { matches, readPrefs, savePrefs, type SidebarPrefs } from './prefs';
 import { OptionsPanel } from './OptionsPanel';
 import css from './styles.css?inline';
 
@@ -76,6 +82,8 @@ export interface DesignerOptions {
   face?: FaceOptions;
   /** Face sliders. Adds a Face shape tab. Ignored for the store when `store` is given. */
   shape?: ShapeSliderDef[];
+  /** Poses to rest in. Adds a Poses tab. Ignored for the store when `store` is given. */
+  poses?: PoseDef[];
   /** Lets people put a personal face scan on a character (on the Face shape tab). */
   scans?: ScanOptions;
   /** localStorage key for autosave, or null to turn it off. */
@@ -96,6 +104,8 @@ const DEFAULT_STORAGE_KEY = 'character-designer:current';
 const PERSONALITY_TAB = '__personality';
 const STATS_TAB = '__stats';
 const SHAPE_TAB = '__shape';
+const OUTFITS_TAB = '__outfits';
+const POSES_TAB = '__poses';
 /** How many steps Undo goes back, and how close together changes count as one (dragging a slider). */
 const UNDO_STEPS = 50;
 const UNDO_MERGE_MS = 500;
@@ -127,6 +137,14 @@ export class Designer {
   private readonly optionsButton: HTMLButtonElement;
   private readonly undoButton: HTMLButtonElement;
   private readonly panel: OptionsPanel;
+  private readonly prefs: SidebarPrefs;
+  private readonly collapseButton: HTMLButtonElement;
+  private readonly outfitRow: OutfitRow;
+  private outfits: OutfitsSection | null = null;
+  private readonly search: HTMLInputElement;
+  private readonly favoritesButton: HTMLButtonElement;
+  private onlyFavorites = false;
+  private readonly lockLine: HTMLElement;
   /** Bar under the preview, for a page's own controls. */
   readonly stageFooter: HTMLElement;
   private history: CharacterData[] = [];
@@ -164,7 +182,9 @@ export class Designer {
         stats: options.stats,
         expressions: options.face?.expressions,
         shape: options.shape,
+        poses: options.poses,
       });
+    this.prefs = readPrefs(this.storageKey(), this.registry);
     this.personality = this.store.personality;
     this.stats = this.store.stats;
     this.restore();
@@ -199,7 +219,10 @@ export class Designer {
       if (event.key === 'Escape') this.showOptions(false);
     });
     this.stageFooter = el('div', { class: 'cd-stage-footer' });
-    const bar = el('div', { class: 'cd-stage-bar' }, [this.closeUp, this.optionsButton, this.viewSwitch]);
+    this.collapseButton = button('', () => this.setSidebar(this.prefs.collapsed), 'cd-close-up cd-collapse');
+    this.collapseButton.append(icon('sidebar'), el('span', { class: 'cd-collapse-label' }, ['Edit']));
+    this.collapseButton.setAttribute('aria-controls', 'cd-panel');
+    const bar = el('div', { class: 'cd-stage-bar' }, [this.closeUp, this.optionsButton, this.viewSwitch, this.collapseButton]);
     const stageWrap = el('div', { class: 'cd-stage-wrap' }, [bar, this.stage, this.stageFooter, this.panel.element]);
     this.scanInput = el('input', { type: 'file', accept: 'application/json,.json', hidden: '', 'aria-label': 'Face scan file' });
     this.scanInput.addEventListener('change', () => void this.importScan());
@@ -225,7 +248,7 @@ export class Designer {
     this.undoButton = button('Undo', () => this.undo());
     this.undoButton.disabled = true;
     const actions = el('div', { class: 'cd-actions cd-main-actions' }, [
-      button('Randomize', () => this.store.randomize(), 'cd-btn cd-btn-primary'),
+      button('Randomize', () => this.store.randomize(undefined, { locks: this.prefs.locks }), 'cd-btn cd-btn-primary'),
       this.undoButton,
       button('Reset', () => this.store.reset()),
       downloads
@@ -238,7 +261,29 @@ export class Designer {
       this.fileInput,
       this.scanInput,
     ]);
-    const panel = el('div', { class: 'cd-panel' }, [this.nameInput, this.badge, this.summary, this.tabs, this.body, actions, this.status]);
+    this.outfitRow = new OutfitRow(this.store, () => {
+      this.showCategory(OUTFITS_TAB);
+      this.body.querySelector<HTMLElement>('.cd-outfit-new input')?.focus({ preventScroll: true });
+    });
+    this.outfitRow.element.hidden = !wardrobeSlots(this.registry).length;
+    this.search = el('input', { type: 'search', class: 'cd-search', placeholder: 'Search clothes, hair, poses…', 'aria-label': 'Search options', enterkeyhint: 'search' });
+    this.search.addEventListener('input', () => this.find());
+    this.search.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !this.search.value) return;
+      event.preventDefault();
+      this.search.value = '';
+      this.find();
+    });
+    this.favoritesButton = button('', () => {
+      this.onlyFavorites = !this.onlyFavorites;
+      this.find();
+    }, 'cd-chip cd-favorites');
+    this.favoritesButton.append(icon('star'), 'Favorites');
+    const finder = el('div', { class: 'cd-finder', role: 'search' }, [this.search, this.favoritesButton]);
+    this.lockLine = el('div', { class: 'cd-lock-line' });
+    const panel = el('div', { class: 'cd-panel', id: 'cd-panel' }, [
+      this.nameInput, this.badge, this.summary, this.outfitRow.element, finder, this.tabs, this.body, this.lockLine, actions, this.status,
+    ]);
     this.root.append(stageWrap, panel);
     container.appendChild(this.root);
 
@@ -249,8 +294,19 @@ export class Designer {
     }
     if (options.renderers.length < 2) this.viewSwitch.hidden = true;
 
+    const addTab = (label: string, id: string) => {
+      const tab = button(label, () => this.showCategory(id), 'cd-tab');
+      tab.setAttribute('role', 'tab');
+      tab.dataset.category = id;
+      this.tabs.appendChild(tab);
+    };
+    let outfitsTab = false;
     for (const category of this.registry.categories) {
       if (!this.registry.slotsIn(category.id).length) continue;
+      if (category.wardrobe && !outfitsTab) {
+        addTab('Outfits', OUTFITS_TAB);
+        outfitsTab = true;
+      }
       const tab = button(category.label, () => this.showCategory(category.id), 'cd-tab');
       tab.setAttribute('role', 'tab');
       tab.dataset.category = category.id;
@@ -264,6 +320,7 @@ export class Designer {
       if (face) face.after(tab);
       else this.tabs.appendChild(tab);
     }
+    if (this.options.poses?.length) addTab('Poses', POSES_TAB);
     if (this.stats) {
       const tab = button('Stats', () => this.showCategory(STATS_TAB), 'cd-tab');
       tab.setAttribute('role', 'tab');
@@ -278,6 +335,8 @@ export class Designer {
     }
     this.activeCategory = this.registry.categories.find((c) => this.registry.slotsIn(c.id).length)?.id ?? '';
 
+    this.setSidebar(!this.prefs.collapsed);
+    this.syncLocks();
     this.unsubscribe = this.store.subscribe(() => this.onChange());
     this.showCategory(this.activeCategory);
     this.syncName();
@@ -317,6 +376,7 @@ export class Designer {
       if (this.optionsButton.hidden) this.showOptions(false);
       if (this.close) renderer.focus?.('head');
       this.markSliders();
+      this.markPoses();
       this.setStatus('');
     } catch (error) {
       this.rendererId = null;
@@ -324,6 +384,21 @@ export class Designer {
       this.drawThumbnails();
       this.setStatus(`Couldn't open the ${option.label} view: ${message(error)}`, true);
       if (previous && previous !== id) await this.useRenderer(previous);
+    }
+  }
+
+  /** Opens or closes the sidebar, leaving the whole page to the character. Remembered in this browser. */
+  setSidebar(open: boolean): void {
+    this.prefs.collapsed = !open;
+    savePrefs(this.storageKey(), this.prefs);
+    this.root.classList.toggle('is-collapsed', !open);
+    const label = open ? 'Hide the sidebar' : 'Show the sidebar';
+    this.collapseButton.setAttribute('aria-label', label);
+    this.collapseButton.setAttribute('aria-expanded', String(open));
+    this.collapseButton.title = label;
+    if (open) {
+      this.fadeTabs();
+      this.queueThumbnails();
     }
   }
 
@@ -373,9 +448,11 @@ export class Designer {
 
   /** Whether a change is only a slider or a color, as while dragging one. */
   private sameKind(next: CharacterData): boolean {
-    const { parts, name, face, personality, stats, likeness } = this.lastCharacter;
+    const { parts, name, face, personality, stats, likeness, pose, outfit, outfits } = this.lastCharacter;
+    const names = (list: CharacterData['outfits']) => JSON.stringify(list?.map((o) => [o.id, o.name]));
     return next.parts === parts && next.name === name && next.face === face
-      && next.personality === personality && next.stats === stats && next.likeness === likeness;
+      && next.personality === personality && next.stats === stats && next.likeness === likeness
+      && next.pose === pose && next.outfit === outfit && names(next.outfits) === names(outfits);
   }
 
   /** Fades the ends of the tab row that have more tabs past them. */
@@ -424,6 +501,9 @@ export class Designer {
 
   private showCategory(id: string): void {
     this.activeCategory = id;
+    this.search.value = '';
+    this.onlyFavorites = false;
+    this.markFinder();
     for (const tab of this.tabs.querySelectorAll<HTMLElement>('.cd-tab')) {
       const active = tab.dataset.category === id;
       tab.classList.toggle('is-active', active);
@@ -434,9 +514,20 @@ export class Designer {
       if (active) this.tabs.scrollLeft = tab.offsetLeft - this.tabs.offsetLeft - (this.tabs.clientWidth - tab.offsetWidth) / 2;
     }
     this.fadeTabs();
-    this.body.replaceChildren();
-    this.paintCanvas = null;
-    this.paintBg = null;
+    this.clearBody();
+    if (id === OUTFITS_TAB) {
+      this.outfits = new OutfitsSection(this.store, { onList: () => this.queueThumbnails(), say: (text, isError) => this.setStatus(text, isError) });
+      this.body.appendChild(this.outfits.element);
+      this.syncSelection();
+      return;
+    }
+    if (id === POSES_TAB) {
+      this.body.append(...this.poseSections(this.options.poses ?? []));
+      this.syncSelection();
+      this.markPoses();
+      this.drawThumbnails();
+      return;
+    }
     if (id === SHAPE_TAB) {
       this.showShape();
       return;
@@ -454,6 +545,9 @@ export class Designer {
     const face = this.options.face;
     const faceTab = !!face && id === (face.category ?? 'face');
     if (faceTab) this.body.appendChild(this.expressionSection(face));
+    const category = this.registry.categories.find((c) => c.id === id);
+    const locks = this.categoryLocks(id);
+    if (category && locks.length > 2) this.body.prepend(this.lockAll(category.label, faceTab ? [...locks, 'expression'] : locks));
     const sets = this.registry.sets.filter((s) => s.category === id);
     if (sets.length) this.body.appendChild(this.setSection(sets));
     const slots = this.registry.slotsIn(id);
@@ -464,6 +558,177 @@ export class Designer {
     if (faceTab) this.body.appendChild(this.paintSection());
     this.syncSelection();
     this.drawThumbnails();
+  }
+
+  private clearBody(): void {
+    this.body.replaceChildren();
+    this.outfits = null;
+    this.paintCanvas = null;
+    this.paintBg = null;
+  }
+
+  // -------------------------------------------------------------- search and favorites
+
+  private markFinder(): void {
+    this.favoritesButton.classList.toggle('is-selected', this.onlyFavorites);
+    this.favoritesButton.setAttribute('aria-pressed', String(this.onlyFavorites));
+  }
+
+  /** Shows what the search and the favorites filter leave, from every tab at once. */
+  private find(): void {
+    const query = this.search.value.trim();
+    if (!query && !this.onlyFavorites) return this.showCategory(this.activeCategory);
+    this.markFinder();
+    for (const tab of this.tabs.querySelectorAll<HTMLElement>('.cd-tab')) {
+      tab.classList.remove('is-active');
+      tab.setAttribute('aria-selected', 'false');
+    }
+    this.clearBody();
+    const { favorites } = this.prefs;
+    const liked = (id: string) => !this.onlyFavorites || favorites.has(id);
+    for (const category of this.registry.categories) {
+      const sets = this.onlyFavorites ? [] : this.registry.sets.filter((s) => s.category === category.id && matches(query, s.label, 'set'));
+      if (sets.length) this.body.appendChild(this.setSection(sets));
+      for (const slot of this.registry.slotsIn(category.id)) {
+        const found = this.registry.partsFor(slot.id).filter((p) => liked(p.id) && matches(query, p.label, slot.label, category.label, ...(p.tags ?? [])));
+        if (found.length) this.body.appendChild(this.slotSection(slot, found.map((p) => p.id)));
+      }
+    }
+    const poses = (this.options.poses ?? []).filter((p) => liked(`pose:${p.id}`) && matches(query, p.label, p.group, 'pose'));
+    this.body.append(...this.poseSections(poses, false));
+    if (query && !this.onlyFavorites) {
+      const channels = this.registry.tintChannels.filter((c) => this.registry.slots.some((s) => s.tintChannels?.includes(c.id)) && matches(query, c.label, 'color'));
+      if (channels.length) this.body.appendChild(this.tintSection(channels.map((c) => c.id)));
+      const sliders = (this.options.shape ?? []).filter((d) => matches(query, d.label, d.group));
+      if (sliders.length) this.body.appendChild(el('section', { class: 'cd-section cd-shape' }, [el('h3', {}, ['Sliders']), ...sliders.map((d) => this.sliderRow(d))]));
+    }
+    if (!this.body.childElementCount) {
+      this.body.appendChild(el('p', { class: 'cd-dialog-hint cd-nothing' }, [
+        query ? `Nothing${this.onlyFavorites ? ' in your favorites' : ''} matches “${query}”.` : 'No favorites yet. Tap the star on an option to keep it here.',
+      ]));
+    }
+    this.body.scrollTop = 0;
+    this.syncSelection();
+    this.markSliders();
+    this.markPoses();
+    this.queueThumbnails();
+  }
+
+  /** A tile with its star. */
+  private option(tile: HTMLElement, id: string | null, label: string): HTMLElement {
+    const box = el('div', { class: 'cd-option' }, [tile]);
+    if (!id) return box;
+    const star = button('', () => {
+      const { favorites } = this.prefs;
+      if (!favorites.delete(id)) favorites.add(id);
+      savePrefs(this.storageKey(), this.prefs);
+      mark();
+    }, 'cd-star');
+    star.append(icon('star'));
+    star.dataset.favorite = id;
+    const mark = () => {
+      const on = this.prefs.favorites.has(id);
+      star.classList.toggle('is-on', on);
+      star.setAttribute('aria-pressed', String(on));
+      star.setAttribute('aria-label', `Favorite: ${label}`);
+      star.title = on ? 'Remove from favorites' : 'Add to favorites';
+    };
+    mark();
+    box.appendChild(star);
+    return box;
+  }
+
+  // -------------------------------------------------------------- locks
+
+  /** What Randomize could change on a tab: its slots and the colors it shows. */
+  private categoryLocks(id: string): LockId[] {
+    const slots = this.registry.slotsIn(id);
+    const channels = [...new Set(slots.flatMap((s) => s.tintChannels ?? []))];
+    return [...slots.map((s) => slotLock(s.id)), ...channels.map(tintLock)];
+  }
+
+  private toggleLocks(ids: readonly LockId[]): void {
+    const { locks } = this.prefs;
+    const on = !ids.every((id) => locks.has(id));
+    for (const id of ids) {
+      if (on) locks.add(id);
+      else locks.delete(id);
+    }
+    savePrefs(this.storageKey(), this.prefs);
+    this.syncLocks();
+  }
+
+  private lockButton(ids: readonly LockId[], label: string): HTMLButtonElement {
+    const b = button('', () => this.toggleLocks(ids), 'cd-lock');
+    b.append(icon('lock'), icon('unlock'));
+    b.dataset.locks = ids.join(' ');
+    b.setAttribute('aria-label', `Keep ${label} when randomizing`);
+    this.markLock(b);
+    return b;
+  }
+
+  private lockAll(label: string, ids: readonly LockId[]): HTMLElement {
+    const b = this.lockButton(ids, `everything in ${label}`);
+    b.classList.add('cd-lock-all');
+    b.append(el('span', {}, [`Keep all of ${label}`]));
+    return b;
+  }
+
+  private markLock(b: HTMLElement): void {
+    const on = b.dataset.locks!.split(' ').every((id) => this.prefs.locks.has(id as LockId));
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.title = on ? 'Randomize keeps this' : 'Randomize may change this';
+  }
+
+  private syncLocks(): void {
+    for (const b of this.body.querySelectorAll<HTMLElement>('.cd-lock')) this.markLock(b);
+    const count = this.prefs.locks.size;
+    this.lockLine.hidden = !count;
+    this.lockLine.replaceChildren(
+      icon('lock'),
+      el('span', {}, [`Randomize keeps ${count} locked ${count === 1 ? 'thing' : 'things'}.`]),
+      button('Unlock all', () => {
+        this.prefs.locks.clear();
+        savePrefs(this.storageKey(), this.prefs);
+        this.syncLocks();
+      }, 'cd-options-reset'),
+    );
+  }
+
+  private heading(label: string, locks: readonly LockId[]): HTMLElement {
+    return el('div', { class: 'cd-heading' }, [el('h3', {}, [label]), this.lockButton(locks, label)]);
+  }
+
+  // -------------------------------------------------------------- poses
+
+  /** `all`: the Poses tab itself, which can also go back to standing. */
+  private poseSections(poses: readonly PoseDef[], all = true): HTMLElement[] {
+    const sections = [...new Set(poses.map((p) => p.group))].map((group, i) => {
+      const grid = el('div', { class: 'cd-grid', role: 'group', 'aria-label': all ? group : `Poses: ${group}` });
+      grid.addEventListener('keydown', (event) => moveFocus(grid, event));
+      if (all && i === 0) grid.appendChild(this.poseTile(null, 'Relaxed'));
+      for (const pose of poses.filter((p) => p.group === group)) grid.appendChild(this.poseTile(pose.id, pose.label));
+      return el('section', { class: 'cd-section' }, [el('h3', {}, [all ? group : `Poses: ${group}`]), grid]);
+    });
+    if (sections.length) sections[0]!.prepend(el('p', { class: 'cd-dialog-hint cd-pose-note' }, ['This view shows no poses. They show in the 3D views and in 2D.']));
+    return sections;
+  }
+
+  private poseTile(id: PoseId | null, label: string): HTMLElement {
+    const picture = el('canvas', { class: 'cd-look', width: '144', height: '180' });
+    picture.dataset.pose = id ?? '';
+    const tile = button('', () => this.store.setPose(id), 'cd-tile');
+    tile.dataset.pose = id ?? '';
+    tile.title = label;
+    tile.append(picture, el('span', { class: 'cd-tile-label' }, [label]));
+    return this.option(tile, id && `pose:${id}`, label);
+  }
+
+  /** Says so when the open view can't show poses. The choice still saves with the character. */
+  private markPoses(): void {
+    const note = this.body.querySelector<HTMLElement>('.cd-pose-note');
+    if (note) note.hidden = this.renderer?.poses !== false;
   }
 
   /** One-tap sets: each fills several slots at once. */
@@ -521,10 +786,11 @@ export class Designer {
     }
   }
 
-  private slotSection(slot: SlotDef): HTMLElement {
+  /** `only`: parts a search found; without it, all of them and None. */
+  private slotSection(slot: SlotDef, only?: readonly PartId[]): HTMLElement {
     const grid = el('div', { class: 'cd-grid', role: 'radiogroup', 'aria-label': slot.label });
     grid.addEventListener('keydown', (event) => moveFocus(grid, event));
-    const options: (PartId | null)[] = [
+    const options: (PartId | null)[] = only ? [...only] : [
       ...(slot.optional ? [null] : []),
       ...this.registry.partsFor(slot.id).map((p) => p.id),
     ];
@@ -542,9 +808,9 @@ export class Designer {
         tile.appendChild(el('span', { class: 'cd-thumb cd-thumb-empty' }, [partId ? '' : '∅']));
       }
       tile.appendChild(el('span', { class: 'cd-tile-label' }, [label]));
-      grid.appendChild(tile);
+      grid.appendChild(this.option(tile, partId, label));
     }
-    return el('section', { class: 'cd-section' }, [el('h3', {}, [slot.label]), grid]);
+    return el('section', { class: 'cd-section' }, [this.heading(slot.label, [slotLock(slot.id)]), grid]);
   }
 
   private tintSection(channels: TintChannelId[]): HTMLElement {
@@ -559,7 +825,7 @@ export class Designer {
       picker.dataset.channel = channelId;
       picker.addEventListener('input', () => this.store.setTint(channelId, picker.value));
       swatches.appendChild(picker);
-      row.appendChild(swatches);
+      row.append(swatches, this.lockButton([tintLock(channelId)], `the ${channel.label.toLowerCase()} color`));
       section.appendChild(row);
     }
     return section;
@@ -604,6 +870,7 @@ export class Designer {
       this.body.appendChild(
         el('div', { class: 'cd-roll-head cd-shape-head' }, [
           el('h3', {}, ['Sliders']),
+          this.lockButton(['shape'], 'the face shape'),
           button('Reset face', () => this.store.resetShape(), 'cd-btn cd-btn-small'),
         ]),
       );
@@ -753,6 +1020,7 @@ export class Designer {
     const section = el('section', { class: 'cd-section cd-stats' }, [
       el('div', { class: 'cd-roll-head' }, [
         el('h3', {}, ['Stats']),
+        this.lockButton(['stats'], 'the stats'),
         left,
         button('Reset stats', () => this.store.resetStats(), 'cd-btn cd-btn-small'),
       ]),
@@ -815,7 +1083,7 @@ export class Designer {
       chip.dataset.expression = expression.id;
       grid.appendChild(chip);
     }
-    return el('section', { class: 'cd-section' }, [el('h3', {}, ['Default expression']), grid]);
+    return el('section', { class: 'cd-section' }, [this.heading('Default expression', ['expression']), grid]);
   }
 
   private paintSection(): HTMLElement {
@@ -955,6 +1223,7 @@ export class Designer {
     const section = el('section', { class: 'cd-section cd-personality' }, [
       el('div', { class: 'cd-roll-head' }, [
         el('h3', {}, ['Roll tables']),
+        this.lockButton(['personality'], 'the personality'),
         button('Roll all', () => this.store.rollPersonality(), 'cd-btn cd-btn-small'),
       ]),
     ]);
@@ -1004,8 +1273,15 @@ export class Designer {
     this.syncFace();
     this.syncSwatches();
     this.syncPieces();
+    this.outfitRow.sync();
+    this.outfits?.sync();
     const character = this.store.get();
-    for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile')) {
+    for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile[data-pose]')) {
+      const selected = tile.dataset.pose === (character.pose ?? '');
+      tile.classList.toggle('is-selected', selected);
+      tile.setAttribute('aria-pressed', String(selected));
+    }
+    for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile[data-slot]')) {
       const slot = tile.dataset.slot!;
       const selected = (character.parts[slot] ?? '') === tile.dataset.part;
       tile.classList.toggle('is-selected', selected);
@@ -1045,7 +1321,7 @@ export class Designer {
   /** Pictures every option, in the open view's style where it can. Icons it hasn't redrawn yet keep their old picture. */
   private drawThumbnails(): void {
     this.iconRun.abort();
-    if (this.icons === undefined) return;
+    if (this.icons === undefined || this.prefs.collapsed) return;
     const { signal } = (this.iconRun = new AbortController());
     const character = this.store.get();
     const { icons } = this;
@@ -1058,6 +1334,16 @@ export class Designer {
       };
       draw().then(
         () => canvas.classList.remove('is-broken'),
+        () => canvas.classList.add('is-broken'),
+      );
+    }
+    for (const canvas of this.body.querySelectorAll<HTMLCanvasElement>('canvas.cd-look')) {
+      const { outfit, pose } = canvas.dataset;
+      const { pose: _own, ...standing } = character;
+      const shown = outfit !== undefined ? outfitPicture(this.store, outfit) : pose ? { ...standing, pose } : standing;
+      const draw = outfit === undefined && this.renderer?.poses === false ? Promise.resolve(false) : (icons?.drawLook?.(canvas, shown, signal) ?? Promise.resolve(false));
+      draw.then(
+        (drawn) => canvas.classList.toggle('is-broken', !drawn),
         () => canvas.classList.add('is-broken'),
       );
     }
@@ -1190,7 +1476,7 @@ export class Designer {
   }
 
   private importOptions() {
-    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions, shape: this.store.shape };
+    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions, shape: this.store.shape, poses: this.store.poses };
   }
 
   private save(): void {
@@ -1252,8 +1538,9 @@ function moveFocus(grid: HTMLElement, event: KeyboardEvent): void {
   const tiles = [...grid.querySelectorAll<HTMLElement>('.cd-tile')];
   const index = tiles.indexOf(document.activeElement as HTMLElement);
   if (index < 0) return;
-  const top = tiles[0]?.offsetTop ?? 0;
-  const columns = Math.max(1, tiles.filter((t) => t.offsetTop === top).length);
+  const row = (tile: HTMLElement) => tile.parentElement!.offsetTop;
+  const top = tiles[0] ? row(tiles[0]) : 0;
+  const columns = Math.max(1, tiles.filter((t) => row(t) === top).length);
   const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns };
   const delta = step[event.key];
   if (delta === undefined) return;

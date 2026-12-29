@@ -33,6 +33,7 @@ export class SpriteRenderer implements CharacterRenderer {
   private view: ViewOptions = { ...DEFAULT_VIEW_OPTIONS };
   private character: CharacterData | null = null;
   private clip: string;
+  private readonly idle: string;
   private sheet: SpriteSheet | null = null;
   private player: SpritePlayer | null = null;
   private facing: Direction = 'S';
@@ -56,7 +57,7 @@ export class SpriteRenderer implements CharacterRenderer {
     this.scenes = this.backdrop.scenes;
     this.viewOptions = ['speed', 'hidden', 'zoom', ...(this.scenes.length ? (['scene'] as const) : []), 'background'];
     this.baker = new SpriteBaker(registry, pack);
-    this.clip = pack.idleAnimation ?? Object.keys(this.baker.clips)[0]!;
+    this.clip = this.idle = pack.idleAnimation ?? Object.keys(this.baker.clips)[0]!;
     this.canvas.className = 'cd-canvas-3d cd-canvas-sprites';
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute('role', 'img');
@@ -147,7 +148,12 @@ export class SpriteRenderer implements CharacterRenderer {
   }
 
   async render(character: CharacterData): Promise<void> {
+    const rest = this.restClip(character);
+    // A new pose shows right away; otherwise the clip people picked goes on.
+    const changed = rest !== this.restClip(this.character);
+    if (changed) this.clip = rest;
     this.character = character;
+    if (changed) this.changed();
     await this.bake();
   }
 
@@ -190,6 +196,12 @@ export class SpriteRenderer implements CharacterRenderer {
     this.listeners.clear();
     this.canvas.remove();
     this.baker.dispose();
+  }
+
+  /** The clip a character stands in: its pose, or the idle clip. */
+  private restClip(character: CharacterData | null): string {
+    const pose = character?.pose;
+    return pose && this.baker.clips[pose] ? pose : this.idle;
   }
 
   private shown(character: CharacterData): CharacterData {
