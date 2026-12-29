@@ -3,6 +3,7 @@ import { rangeLabel, type PersonalityDef, type RollTable } from '../core/persona
 import { wearsSet } from '../core/character';
 import { wearsPiece } from '../core/pieces';
 import type { PartRegistry } from '../core/registry';
+import type { OptionIcons } from '../core/icons';
 import type { CharacterRenderer } from '../core/renderer';
 import { importCharacter, serializeCharacter } from '../core/schema';
 import { canSetStat, defaultStats, remainingPoints, type StatsDef } from '../core/stats';
@@ -58,7 +59,10 @@ export interface DesignerOptions {
   registry: PartRegistry;
   /** Views the user can switch between. The first one opens by default. */
   renderers: RendererOption[];
-  /** Draws option thumbnails. Without it, options show their names only. */
+  /**
+   * Draws the icons of options the open view can't picture itself
+   * (`CharacterRenderer.icons`). Without either, options show their names only.
+   */
   thumbnails?: ThumbnailSource | null;
   store?: CharacterStore;
   /**
@@ -136,6 +140,9 @@ export class Designer {
   private paintCommitted: string | undefined;
   private renderer: CharacterRenderer | null = null;
   private rendererId: string | null = null;
+  /** Icons in the open view's style; null when it has none, undefined while it opens. */
+  private icons: OptionIcons | null | undefined = null;
+  private iconRun = new AbortController();
   private activeCategory: string;
   private unsubscribe: () => void;
   private frame = 0;
@@ -181,6 +188,8 @@ export class Designer {
       (view, changed) => {
         this.renderer?.setOptions?.(changed);
         this.syncBackground();
+        this.icons?.setOptions?.(view);
+        this.queueThumbnails();
         this.saveView(view);
       },
       () => this.showOptions(false),
@@ -283,6 +292,7 @@ export class Designer {
     const previous = this.rendererId;
     this.renderer?.dispose();
     this.renderer = null;
+    this.dropIcons();
     this.closeUp.hidden = this.optionsButton.hidden = true;
     this.rendererId = id;
     this.markView();
@@ -296,6 +306,11 @@ export class Designer {
       this.renderer = renderer;
       renderer.setOptions?.(this.panel.options);
       await renderer.render(this.store.get());
+      if (this.renderer !== renderer) return; // another view was picked meanwhile
+      this.icons = renderer.icons?.() ?? null;
+      this.icons?.setOptions?.(this.panel.options);
+      if (this.icons) this.icons.changed = () => this.queueThumbnails();
+      this.drawThumbnails();
       this.closeUp.hidden = !renderer.focus;
       this.panel.show(renderer.viewOptions ?? [], renderer);
       this.optionsButton.hidden = !renderer.viewOptions?.length;
@@ -305,6 +320,8 @@ export class Designer {
       this.setStatus('');
     } catch (error) {
       this.rendererId = null;
+      this.icons = null;
+      this.drawThumbnails();
       this.setStatus(`Couldn't open the ${option.label} view: ${message(error)}`, true);
       if (previous && previous !== id) await this.useRenderer(previous);
     }
@@ -387,6 +404,7 @@ export class Designer {
     clearTimeout(this.thumbTimer);
     clearTimeout(this.saveTimer);
     this.renderer?.dispose();
+    this.dropIcons();
     this.root.remove();
   }
 
@@ -398,8 +416,7 @@ export class Designer {
     });
     this.syncSelection();
     this.syncName();
-    clearTimeout(this.thumbTimer);
-    this.thumbTimer = setTimeout(() => this.drawThumbnails(), 120);
+    this.queueThumbnails();
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => this.save(), 300);
     this.options.onChange?.(this.store.get());
@@ -523,7 +540,7 @@ export class Designer {
       const group = partId ? this.registry.part(partId)?.group : undefined;
       if (group) tile.dataset.group = group;
       tile.title = label;
-      if (this.options.thumbnails && partId) {
+      if (partId) {
         const canvas = el('canvas', { class: 'cd-thumb', width: String(THUMB_SIZE), height: String(THUMB_SIZE) });
         tile.appendChild(canvas);
       } else {
@@ -1058,15 +1075,37 @@ export class Designer {
     if (document.activeElement !== this.nameInput && this.nameInput.value !== name) this.nameInput.value = name;
   }
 
+  private dropIcons(): void {
+    this.iconRun.abort();
+    this.icons?.dispose();
+    this.icons = undefined;
+  }
+
+  private queueThumbnails(): void {
+    clearTimeout(this.thumbTimer);
+    this.thumbTimer = setTimeout(() => this.drawThumbnails(), 120);
+  }
+
+  /** Pictures every option, in the open view's style where it can. Icons it hasn't redrawn yet keep their old picture. */
   private drawThumbnails(): void {
-    const source = this.options.thumbnails;
-    if (!source) return;
+    this.iconRun.abort();
+    if (this.icons === undefined) return;
+    const { signal } = (this.iconRun = new AbortController());
     const character = this.store.get();
+    const { icons } = this;
+    const { thumbnails } = this.options;
     for (const canvas of this.body.querySelectorAll<HTMLCanvasElement>('canvas.cd-thumb')) {
       const tile = canvas.parentElement as HTMLElement;
-      source
-        .drawThumbnail(canvas, character, tile.dataset.slot!, tile.dataset.part || null)
-        .catch(() => canvas.classList.add('is-broken'));
+      if (tile.hidden) continue; // the other body type's, drawn once it shows
+      const { slot, part } = tile.dataset as { slot: string; part: string };
+      const draw = async () => {
+        if (await icons?.draw(canvas, character, slot, part, signal)) return;
+        if (!signal.aborted) await thumbnails?.drawThumbnail(canvas, character, slot, part);
+      };
+      draw().then(
+        () => canvas.classList.remove('is-broken'),
+        () => canvas.classList.add('is-broken'),
+      );
     }
   }
 

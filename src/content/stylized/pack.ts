@@ -21,6 +21,7 @@ import { animeGlasses } from '../anime/glasses';
 import { AnimeHead, animeBody, headFrame, belowHead, shadeAnime, slimBody, type AnimeOptions } from '../anime/look';
 import { BUILDS, DEFAULT_BODY, bodyKey, buildOf, isFemale, physiqueOf, type Physique } from '../placeholder/bodies';
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
+import { OPTION_SHOTS } from '../placeholder/icons';
 import { headAccessories } from './accessories';
 import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './cloth';
 import {
@@ -115,7 +116,7 @@ interface Shaped {
 const bodies = new WeakMap<HumanAsset, ReturnType<typeof recent<Shaped>>>();
 function shapedBody(human: HumanAsset, character: CharacterData): Shaped {
   let kept = bodies.get(human);
-  if (!kept) bodies.set(human, (kept = recent<Shaped>(6)));
+  if (!kept) bodies.set(human, (kept = recent<Shaped>(12)));
   const key = bodyKey(character);
   return kept(key, () => {
     const { base, blend, sex: who } = buildOf(character.parts.body);
@@ -1517,6 +1518,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       head: options.anime ? { position: [0.16, 1.69, 1.28], target: [0, 1.655, 0.03] } : { position: [0.16, 1.62, 1.12], target: [0, 1.585, 0.03] },
     },
     standardMaterials: true,
+    icons: OPTION_SHOTS,
     anchors,
     idleAnimation: 'idle',
     tPoseAnimation: 'tPose',

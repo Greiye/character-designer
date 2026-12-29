@@ -18,6 +18,7 @@ import { GEAR_PARTS } from '../lowpoly/gear';
 import { BEARD_PARTS, HAIR_PARTS } from '../lowpoly/hair';
 import { bodyKey, physiqueOf } from './bodies';
 import { ANCHORS } from './design';
+import { OPTION_SHOTS } from './icons';
 import { HERITAGE, RACES, raceStature } from './races';
 
 const FACE_PARTS = [
@@ -53,6 +54,7 @@ export const placeholderPackThree: ThreePack = {
   renderer: 'three',
   camera: { position: [0, 1.15, 4.6], target: [0, 1.0, 0], fov: 30, minDistance: 0.6, head: { position: [0.18, 1.68, 1.25], target: [0, 1.65, 0] } },
   anchors,
+  icons: OPTION_SHOTS,
   // Bones from the rig; the renderer plays `idle` and these clips by name.
   animations: humanoidAnimations(),
   animationInfo: HUMANOID_ANIMATIONS,

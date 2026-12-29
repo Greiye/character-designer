@@ -81,6 +81,16 @@ import { PartRegistry, importCharacter } from '@greiye/character-designer';
 const { character, warnings } = importCharacter(jsonText, registry);
 ```
 
+### Option icons
+
+The designer pictures every option in the style of the open view. A renderer offers this with `icons()`:
+
+- **3D looks** photograph their own models. `ThreePack.icons` says how each slot is framed (`IconShot`: what to look at, how close, from where, and what stays on). Both placeholder looks use `OPTION_SHOTS` in `src/content/placeholder/icons.ts`. Filters and texture styles show in the icons too.
+- **2D sprites** draw the same shots as sprites. **Portraits** cut squares out of the drawing (`PortraitArt.icons`).
+- Options a view has no picture of fall back to `thumbnails`: slots below a portrait's edge, and armor, hats, glasses and jewelry in the PSX look.
+
+Icons are drawn one at a time and kept, so going back to a tab is instant.
+
 ## View options
 
 **Options** over the preview has backgrounds, props and scenery, a filter, and switches and sliders for idle movement, T-pose, blinking, animation speed, hair and accessory physics, cloth physics, soft chest and hips, pulling with the mouse, wind, which extras show, detail, light, camera and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
@@ -173,7 +183,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
 - `personality` is optional. Each trait keeps the die result, the entry id and the text, so a game can show or use the text without the roll tables.
 - `stats` (v2) holds point-buy stats, e.g. `{ "str": 7, "int": 6, "luck": 4 }`. They are **cosmetic**: games show them as flavor (titles, dialogue, idle animations) and never use them for gameplay numbers.
 - `face` (v2) holds the default expression and an optional painted layer: `{ "expression": "smug", "paint": "data:image/png;base64,…" }`.
-- `shape` (v3) holds the face sliders, `-1` to `1`; sliders at 0 are left out.
+- `shape` (v3) holds the face and [body](#body-types-and-proportions) sliders, `-1` to `1`; sliders at 0 are left out.
 - `likeness` (v3) names the face scan the stylized look wears: `{ "id": "me", "name": "Me" }`. The scan itself is never in the file.
 - `check` (v2) is a checksum of everything else, written on export. `importCharacter` returns `integrity: 'ok' | 'modified' | 'unsealed'`. A `modified` file was hand-edited after export: it **still loads**, and the designer shows an "Edited outside the designer" tag. Anyone can recompute the checksum, so treat it as a tamper hint between friends, not security.
 - v1 and v2 files load and upgrade. The old single `accessory` slot moves to its new area slot (a part saved under a slot the registry no longer has follows the part to its new slot).
@@ -243,7 +253,7 @@ An entry covers `min` to `max` (inclusive), so weighting is just a wider range: 
 3. **3D asset** (later): add an entry to the 3D pack under the same id.
 4. `checkCoverage(registry, pack)` lists parts a pack is missing and entries the registry doesn't know. `tests/packs.test.ts` runs it on the placeholder packs; copy that test for your own packs.
 
-For clothes that need a different drawing per body type, use `variantsBy: 'body'` with `variants: { 'body.slim': [...], 'body.broad': [...] }`. The 3D binding takes the same option.
+For clothes that need a different drawing per body type, use `variantsBy: 'body'` with `variants: { 'body.slim': [...], 'body.broad': [...] }`. The 3D binding takes the same option. A pack that builds a new object when something else changes gives a `variantKey(character)`.
 
 A 2D part that is out of frame on the character (shoes on a bust) has empty `layers` and an `icon`: layers that picture it alone, for its thumbnail.
 
@@ -258,6 +268,16 @@ The Race tab has two slots. `race` (required, default `race.human`): human, elf,
 - **Size:** `ThreePack.stature` scales the figure inside `renderer.object`, which stays at scale 1 for games to move. Weapons, seats and mounts scale along.
 - **Files** stay on format v3. Older files open as human with no heritage.
 - **New race:** add the part to the registry, a `RaceLook` in `RACES`, and its 2D layers.
+
+## Body types and proportions
+
+The Body Type tab starts with male or female. Each has five builds: slim, average, athletic, broad and heavy. Switching keeps the build. Below are eight sliders: height, shoulders, waist, hips, and the length and size of arms and legs. They work with every build, race and outfit, in both 3D looks, anime, PSX and the 2D sprites.
+
+- **In the file** there is still one part, `parts.body`. The ids from before keep their shape: `body.slim`, `body.average` and `body.broad` are male, `body.female` is the average female. The female builds are `body.female-slim`, `-athletic`, `-broad` and `-heavy`. Sliders are in `shape` (`height`, `shoulders`, `waist`, `hips`, `armLength`, `legLength`, `armSize`, `legSize`).
+- **Male or female?** Use `isFemale(character.parts)`, not the id.
+- **Builds** are rows in `BUILDS` (`src/content/placeholder/bodies.ts`): a modeled body, sometimes mixed with a second one, and multipliers. A new row is a new build in every 3D look; layered 2D also needs its outline in `BODY_SHAPES` (`kit2d.ts`).
+- **How it works:** `Warp` (`src/content/humanoid/physique.ts`) moves every point by its bone weights. Limbs stretch along the bone and thicken across it, the torso widens by height. Clothes, armor, joints and the soft bodies go through the same numbers, and clips are fitted to the new joints. Longer legs lift the body so that it stands on the floor.
+- **Groups for your own slots:** `groups` on a slot and `group` on its parts give any slot the same switch. A slider with a `category` shows on that tab instead of Face shape.
 
 ## Clothes and armor
 
@@ -382,7 +402,7 @@ const view = new ThreeRenderer(registry, stylizedPack(assets, { anime: {} }));
 
 ## Soft chest and hips
 
-The female body carries soft weight on the chest and hips in both 3D looks. It lags behind jumps and turns, bulges when squashed, and settles in about a second.
+The female bodies carry soft weight on the chest and hips in both 3D looks. It lags behind jumps and turns, bulges when squashed, and settles in about a second.
 
 - **Solver** (`src/renderers/three/softbody.ts`): each part is a cage of 26 point masses, a dome whose base is pinned to a bone. The rest is solved with XPBD in 1/480 s substeps: a pull back to its place, springs between neighbors, and constant volume. Drag works against the body, not the world, so running at a steady speed leaves no lag. All four parts take about 0.2 ms a frame.
 - **Stylized:** the cage's movement goes to the control mesh (`src/content/stylized/soft.ts`), so skin and clothes move together, and loose cloth hangs on the moved body.
@@ -432,10 +452,10 @@ Chunky, flat-shaded people in the spirit of Quaternius' modular characters, gene
 - **Your own part:** draw it into the `Sculpt` in `Figure.sculpt` (`figure.ts`) and bind its id as `{ kind: 'merged' }`; or bind it as `gltf` or `procedural`, which keeps it a separate mesh.
 - **Your own skinned armor:** put `userData.wornBones` (bone names in the order of the mesh's `skinIndex`) on a skinned mesh made in the body's bind pose, and the renderer hangs it on the body's skeleton.
 - **Budgets** are in `tests/lowpoly.test.ts` and `tests/armor.test.ts`: under 2,500 triangles for a bare body, 3,600 for the full soldier set, 8,000 for any random outfit.
-- **Female body** (`body.female`, `src/content/humanoid/female.ts`): the same surfaces reshaped. `WIDTH`, `DEPTH`, `CHEST` and `GLUTE` set the shape.
+- **Female body** (`src/content/humanoid/female.ts`): the same surfaces reshaped; the female builds start from it. `WIDTH`, `DEPTH`, `CHEST` and `GLUTE` set the shape.
 - **Face animation:** `FaceAnimator` (core) drives any renderer with `setFaceState`/`setExpression`: `talk(text)` flaps the lips through visemes made from the text, it blinks on its own, and `react('angry', ms)` shows an expression for a moment (hit, attack...). The low-poly look rewrites a few dozen triangles for it, so this is cheap. The maker's 3D view has a test panel that plays every clip by group, with its weapon or seat and some face reactions.
 - **Spring physics:** hair locks hang on chains of one or two spring joints, extra bones in the character's skeleton (`Sculpt.joint`, `SpringBones`), and hoop earrings, the pendant and the scarf tail on one each, so they sway and settle. Head and shoulder spheres (`pack.springColliders`) keep them out of the body. In the maker, orbiting the camera swings them as if the character turned (`springs: 'camera'`, the default). Games that put `renderer.object` in their own scene call `renderer.updateSprings(dt)` each frame. A glTF part can bring its own hair armature: `springs: { match: '^Hair' }` turns the matching bones into spring chains.
-- **Soft bones:** the female body adds four bones after the 17 rig bones, `left/rightBust` under `chest` and `left/rightGlute` under `hips`. Each takes its matrix (shift, tilt, stretch and squash) from a [soft body](#soft-chest-and-hips). Clips never animate them.
+- **Soft bones:** female bodies add four bones after the 17 rig bones, `left/rightBust` under `chest` and `left/rightGlute` under `hips`. Each takes its matrix (shift, tilt, stretch and squash) from a [soft body](#soft-chest-and-hips). Clips never animate them.
 
 - **Rig:** the body is a skinned mesh with a 17-bone skeleton (VRM names: `hips`, `spine`, `chest`, `neck`, `head`, `left/rightUpperArm`, `LowerArm`, `Hand`, `UpperLeg`, `LowerLeg`, `Foot`; `src/content/humanoid/rig.ts`). Skin weights come from vertex positions, so the flat-shaded mesh never cracks. Anchors (hats, glasses, earrings, hair, neckwear) and spring colliders follow the head and neck bones. Poses are written as limb directions and turned into clips: `idle` loops (relaxed arms, breathing), `renderer.play('jump' | 'attack' | 'hit' | 'cheer' | 'talk')` plays one and blends back. Games that render `object` themselves call `renderer.update(dt)` each frame.
 

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CharacterStore, PartRegistry, checkCoverage, createCharacter, importCharacter, serializeCharacter } from '../src/core';
 import { PLACEHOLDER_EXPRESSIONS, PLACEHOLDER_SHAPE, placeholderPack2D, placeholderRegistry } from '../src/content/placeholder';
+import { BUILDS } from '../src/content/placeholder/bodies';
 import { planLayers } from '../src/renderers/layered2d';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
 import { EXPRESSION_UNITS, HumanAsset, addMorph, faceUnits, type GearMeta, type HumanMeta } from '../src/content/stylized/human';
@@ -36,7 +37,8 @@ describe('stylized asset', () => {
   });
 
   it('has a body for every body type, standing on the floor', () => {
-    for (const { id } of registry.partsFor('body')) {
+    // Every build starts from one of the modeled bodies (tests/bodies.test.ts has the builds themselves).
+    for (const id of new Set(Object.values(BUILDS).flatMap((b) => [b.base, ...(b.blend ? [b.blend[0]] : [])]))) {
       const p = human.floats(`pos.${id.slice(5)}`);
       let low = Infinity, high = -Infinity;
       for (let i = 1; i < p.length; i += 3) {
@@ -57,7 +59,8 @@ describe('stylized asset', () => {
   });
 
   it('has both ends of every slider, and every slider in the UI list', () => {
-    const own = PLACEHOLDER_SHAPE.filter((s) => !s.looks || s.looks.includes('stylized'));
+    // Body proportions move the skeleton instead (src/content/humanoid/physique.ts).
+    const own = PLACEHOLDER_SHAPE.filter((s) => s.category !== 'body').filter((s) => !s.looks || s.looks.includes('stylized'));
     expect(meta.sliders.map((s) => s.id).sort()).toEqual(own.map((s) => s.id).sort());
     for (const def of own) {
       expect(human.morph(`${def.id}+`), def.id).not.toBeNull();

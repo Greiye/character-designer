@@ -3,7 +3,8 @@
  * colors. `drawPortrait` is one frame; `PortraitRenderer` moves it.
  */
 import type { CharacterData } from '../../core/types';
-import type { PortraitArt, PortraitFrame } from '../../renderers/portrait/types';
+import { OPTION_SHOTS } from '../placeholder/icons';
+import type { PortraitArt, PortraitCrop, PortraitFrame } from '../../renderers/portrait/types';
 import { withRaceShape } from '../placeholder/races';
 import { bodyLook, drawBody } from './body';
 import { drawArmor, drawBackItem, drawTop } from './clothes';
@@ -76,4 +77,27 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
   ctx.restore();
 }
 
-export const portraitArt: PortraitArt<FacePose> = { size: PORTRAIT_SIZE, facePose, mixPose, draw: drawPortrait };
+/** Squares of the bust: left edge, top edge, size. What is below the bust has no picture here. */
+const CROPS: Record<string, [number, number, number]> = {
+  race: [90, 40, 720],
+  heritage: [150, 40, 600],
+  hair: [150, 40, 600],
+  beard: [275, 270, 350],
+  eyes: [310, 230, 280],
+  brows: [310, 200, 280],
+  mouth: [350, 345, 200],
+  top: [110, 320, 640],
+  chest: [110, 320, 640],
+  shoulders: [70, 260, 700],
+  back: [110, 320, 640],
+  body: [0, 60, 900],
+  hat: [120, 0, 660],
+  glasses: [250, 180, 400],
+  earrings: [510, 320, 200],
+  neck: [250, 470, 400],
+};
+const icons = Object.fromEntries(
+  Object.entries(CROPS).map(([slot, [x, y, size]]): [string, PortraitCrop] => [slot, { x, y, size, keep: OPTION_SHOTS[slot]!.keep, wear: OPTION_SHOTS[slot]!.wear }]),
+);
+
+export const portraitArt: PortraitArt<FacePose> = { size: PORTRAIT_SIZE, facePose, mixPose, draw: drawPortrait, icons };
