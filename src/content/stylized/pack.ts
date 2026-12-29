@@ -10,7 +10,10 @@ import type { CharacterData } from '../../core';
 import type { ViewOptions } from '../../core/options';
 import { springJoint } from '../../renderers/three/springs';
 import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack } from '../../renderers/three/types';
-import { HUMANOID_BONES, humanoidClips, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
+import { HUMANOID_ANIMATIONS } from '../humanoid/animations';
+import { HUMANOID_PROPS } from '../humanoid/props';
+import { animationsFor, clipShouldersFor, propsFor } from '../humanoid/retarget';
+import { HUMANOID_BONES, type BindPose, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { headAccessories } from './accessories';
 import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './cloth';
@@ -1183,14 +1186,17 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     return pending;
   };
 
+  const bindOf = (info: BodyInfo): BindPose => ({
+    joints: Object.fromEntries(HUMANOID_BONES.map((b) => [b, v3(info.joints[b]!)])) as Record<HumanoidBone, THREE.Vector3>,
+    tips: Object.fromEntries(['head', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot'].map((b) => [b, v3(info.joints[`${b}Tip`]!)])),
+  });
   const rigs = new Map<string, BodyRig>();
   const rig = (character: CharacterData): BodyRig => {
     const [id, info] = bodyInfo(human, character.parts.body);
     let r = rigs.get(id);
     if (!r) {
-      const joints = Object.fromEntries(HUMANOID_BONES.map((b) => [b, v3(info.joints[b]!)])) as Record<HumanoidBone, THREE.Vector3>;
-      const tips = Object.fromEntries(['head', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot'].map((b) => [b, v3(info.joints[`${b}Tip`]!)]));
-      r = { anchors: anchorsFor(info), animations: humanoidClips({ joints, tips }, STANCE) };
+      const bind = bindOf(info);
+      r = { anchors: anchorsFor(info), animations: animationsFor(bind, STANCE), clipShoulders: clipShouldersFor(bind) };
       rigs.set(id, r);
     }
     return r;
@@ -1235,6 +1241,9 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     standardMaterials: true,
     anchors,
     idleAnimation: 'idle',
+    tPoseAnimation: 'tPose',
+    animationInfo: HUMANOID_ANIMATIONS,
+    props: propsFor(HUMANOID_PROPS, bindOf(average)),
     rig,
     springColliders: [
       { position: [0, average.eye[1] + 0.02, 0.04], radius: 0.08, bone: 'head' },

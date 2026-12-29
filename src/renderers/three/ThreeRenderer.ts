@@ -8,6 +8,7 @@ import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/ty
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { HandPlacement } from './hands';
 import { SpringBones, markSpringBones } from './springs';
+import { Stage, type StageSet } from './stage';
 import type { BuildContext, GltfBinding, LiveState, MaterialOptions, ThreeBinding, ThreePack } from './types';
 
 export interface ThreeRendererOptions {
@@ -23,9 +24,13 @@ export interface ThreeRendererOptions {
    * character lives in your scene).
    */
   springs?: boolean | 'camera' | 'world';
+  /** Backgrounds and props people can put around the character (the `scene` and `elements` view options). */
+  stage?: StageSet;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** How far the camera can back off. */
+const MAX_DISTANCE = 8;
 const COMMON_OPTIONS = [
   'idle', 'blink', 'speed', 'hairPhysics', 'hairBounce', 'wind', 'windStrength', 'windDirection',
   'hidden', 'brightness', 'lightAngle', 'zoom', 'background', 'quality',
@@ -54,6 +59,9 @@ export class ThreeRenderer implements CharacterRenderer {
   private readonly gltfCache = new Map<string, Promise<GLTF>>();
   private loader: GLTFLoader | null = null;
   private readonly cameraTarget: THREE.Vector3;
+  private readonly stage: Stage | null;
+  readonly scenes: StageSet['scenes'];
+  readonly elements: StageSet['elements'];
   private token = 0;
   private frameRequested = false;
   private readonly anchors = new Map<string, THREE.Object3D>();
@@ -71,7 +79,7 @@ export class ThreeRenderer implements CharacterRenderer {
   private source: CharacterData | null = null;
   private view: ViewOptions = { ...DEFAULT_VIEW_OPTIONS };
   readonly viewOptions: readonly ViewOptionKey[];
-  private lights: { light: THREE.Light; intensity: number; position: THREE.Vector3 }[] = [];
+  private lights: { light: THREE.Light; intensity: number; position: THREE.Vector3; color: THREE.Color }[] = [];
   private environmentIntensity = 1;
   private windTime = 0;
   private readonly wind = new THREE.Vector3();
@@ -118,9 +126,19 @@ export class ThreeRenderer implements CharacterRenderer {
     this.cameraTarget = new THREE.Vector3(...cam.target);
     this.springs = new SpringBones(this.root);
     this.mixer = new THREE.AnimationMixer(this.root);
+    this.scenes = options.stage?.scenes ?? [];
+    this.elements = options.stage?.elements ?? [];
+    this.stage = options.stage ? new Stage(this.scene, options.stage, () => {
+      this.light();
+      this.controls?.update(); // back inside a smaller scene
+      this.requestFrame();
+    }) : null;
     this.viewOptions = [
       ...COMMON_OPTIONS,
       ...(options.controls === false ? [] : (['rotate', 'rotateSpeed'] as const)),
+      ...(pack.tPoseAnimation ? (['tPose'] as const) : []),
+      ...(this.scenes.length ? (['scene'] as const) : []),
+      ...(this.elements.length ? (['elements'] as const) : []),
       ...(pack.viewOptions ?? []),
     ];
     this.springs.colliders = pack.springColliders ?? [];
@@ -179,6 +197,7 @@ export class ThreeRenderer implements CharacterRenderer {
   private applyOptions(): void {
     const v = this.view;
     this.mixer.timeScale = v.speed;
+    this.changeRest();
     if (this.idleAction) this.idleAction.timeScale = v.idle ? 1 : 0;
     this.springs.bounce = v.hairBounce;
     if (!v.hairPhysics) this.springs.reset();
@@ -191,10 +210,28 @@ export class ThreeRenderer implements CharacterRenderer {
     }
     const background = v.background ?? this.options.background;
     this.scene.background = background ? new THREE.Color(background) : null;
-    this.scene.environmentIntensity = this.environmentIntensity * v.brightness;
+    // A failed download leaves the scene without its models; the character still shows.
+    if (this.renderer) this.stage?.show(v.scene, v.elements).catch((error: unknown) => console.warn('Background or prop not loaded:', error));
+    this.light();
+    if (this.renderer) {
+      const screen = window.devicePixelRatio || 1;
+      const ratio = v.quality === 'high' ? Math.min(screen, 2) : v.quality === 'medium' ? Math.min(screen, 1.25) : Math.min(screen, 1) * 0.75;
+      if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    }
+  }
+
+  /** Lights as the look, the options and the scene have them. */
+  private light(): void {
+    const v = this.view;
+    const mood = this.stage?.current?.light;
+    const tint = new THREE.Color(mood?.color ?? '#ffffff');
+    this.scene.environmentIntensity = this.environmentIntensity * v.brightness * (mood?.fill ?? 1);
     const angle = THREE.MathUtils.degToRad(v.lightAngle);
-    for (const { light, intensity, position } of this.lights) {
-      light.intensity = intensity * v.brightness;
+    const strongest = Math.max(...this.lights.map((l) => ((l.light as THREE.DirectionalLight).isDirectionalLight ? l.intensity : 0)));
+    for (const { light, intensity, position, color } of this.lights) {
+      const key = intensity === strongest;
+      light.intensity = intensity * v.brightness * ((key ? mood?.key : mood?.fill) ?? 1);
+      light.color.copy(color).multiply(tint);
       if ((light as THREE.DirectionalLight).isDirectionalLight) light.position.copy(position).applyAxisAngle(UP, angle);
       const shadow = (light as THREE.DirectionalLight).shadow;
       if (!light.userData.shadows || !shadow) continue;
@@ -205,12 +242,30 @@ export class ThreeRenderer implements CharacterRenderer {
         shadow.map?.dispose();
         shadow.map = null;
       }
+      this.reachShadow(light as THREE.DirectionalLight);
     }
-    if (this.renderer) {
-      const screen = window.devicePixelRatio || 1;
-      const ratio = v.quality === 'high' ? Math.min(screen, 2) : v.quality === 'medium' ? Math.min(screen, 1.25) : Math.min(screen, 1) * 0.75;
-      if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
-    }
+    this.keepAboveFloor();
+  }
+
+  /** A scene or props need shadows on the floor around the character, not only on itself. */
+  private reachShadow(light: THREE.DirectionalLight): void {
+    const camera = light.shadow.camera;
+    const own = (light.userData.shadowBox ??= [camera.left, camera.right, camera.top, camera.bottom, camera.far]) as number[];
+    const wide = !!this.stage?.current || !!this.view.elements.length;
+    const [left, right, top, bottom, far] = wide ? [-2.2, 2.2, 2, -2, 9] : own;
+    if (camera.left === left) return;
+    Object.assign(camera, { left, right, top, bottom, far });
+    camera.updateProjectionMatrix();
+  }
+
+  /** In a scene the camera stays off the floor and inside the walls. */
+  private keepAboveFloor(): void {
+    const { controls } = this;
+    if (!controls) return;
+    const scene = this.stage?.current;
+    controls.maxDistance = scene?.maxDistance ?? MAX_DISTANCE;
+    const drop = (controls.target.y - 0.12) / Math.max(0.2, this.camera.position.distanceTo(controls.target));
+    controls.maxPolarAngle = scene ? Math.PI / 2 + Math.asin(THREE.MathUtils.clamp(drop, 0, 1)) : Math.PI;
   }
 
   /** The wind right now: steady, with gusts. */
@@ -273,7 +328,7 @@ export class ThreeRenderer implements CharacterRenderer {
       .filter((o): o is THREE.Light => (o as THREE.Light).isLight)
       .map((light) => {
         if (light.castShadow) light.userData.shadows = (light as THREE.DirectionalLight).shadow.mapSize.x;
-        return { light, intensity: light.intensity, position: light.position.clone() };
+        return { light, intensity: light.intensity, position: light.position.clone(), color: light.color.clone() };
       });
 
     if (this.options.controls !== false) {
@@ -281,13 +336,14 @@ export class ThreeRenderer implements CharacterRenderer {
       controls.target.copy(this.cameraTarget);
       controls.enablePan = false;
       controls.minDistance = this.pack.camera?.minDistance ?? 1.5;
-      controls.maxDistance = 8;
+      controls.maxDistance = MAX_DISTANCE;
       controls.addEventListener('change', () => {
+        this.keepAboveFloor();
         this.requestFrame();
         this.kickSprings();
       });
-      controls.update();
       this.controls = controls;
+      controls.update();
     }
 
     this.applyOptions();
@@ -417,7 +473,7 @@ export class ThreeRenderer implements CharacterRenderer {
   play(name: string, fade = 0.15): Promise<void> {
     const clip = this.clips[name];
     if (!clip || !this.root.getObjectByName('hips')) return Promise.resolve();
-    if (name === this.pack.idleAnimation) {
+    if (name === this.restAnimation) {
       this.stop(fade);
       return Promise.resolve();
     }
@@ -437,7 +493,7 @@ export class ThreeRenderer implements CharacterRenderer {
       const onFinish = (event: { action: THREE.AnimationAction }) => {
         if (event.action !== action || info?.hold) return;
         const next = info?.next;
-        if (next && this.pack.animations?.[next]) void this.play(next, fade);
+        if (next && this.clips[next]) void this.play(next, fade);
         else this.stop(fade);
       };
       this.mixer.addEventListener('finished', onFinish);
@@ -460,9 +516,29 @@ export class ThreeRenderer implements CharacterRenderer {
     this.loop();
   }
 
+  /** The clip to come back to: the idle clip, or the T-pose while that option is on. */
+  private get restAnimation(): string | undefined {
+    return (this.view.tPose && this.pack.tPoseAnimation) || this.pack.idleAnimation;
+  }
+
+  /** Swaps the clip under everything else after `tPose` changes. */
+  private changeRest(fade = 0.2): void {
+    const clip = this.restAnimation ? this.clips[this.restAnimation] : undefined;
+    const old = this.idleAction;
+    if (!clip || !old || old.getClip() === clip) return;
+    const next = this.mixer.clipAction(clip);
+    this.idleAction = next;
+    if (this.currentAction === next) this.endCurrent(); // it was played on its own
+    else if (this.currentAction) old.stop(); // `stop` starts the new one
+    else {
+      next.reset().play();
+      old.crossFadeTo(next, fade, false);
+    }
+  }
+
   /** The clip playing now (the idle clip when nothing else does). */
   get playing(): string | null {
-    return this.currentClip ?? (this.idleAction ? (this.pack.idleAnimation ?? null) : null);
+    return this.currentClip ?? (this.idleAction ? (this.restAnimation ?? null) : null);
   }
 
   private endCurrent(): void {
@@ -587,8 +663,9 @@ export class ThreeRenderer implements CharacterRenderer {
         bone.attach(anchor);
       }
     }
-    this.hands = this.pack.clipShoulders ? new HandPlacement(this.root, this.pack.clipShoulders) : null;
-    const idle = this.pack.idleAnimation ? this.clips[this.pack.idleAnimation] : undefined;
+    const shoulders = rig?.clipShoulders ?? this.pack.clipShoulders;
+    this.hands = shoulders ? new HandPlacement(this.root, shoulders) : null;
+    const idle = this.restAnimation ? this.clips[this.restAnimation] : undefined;
     if (idle && this.root.getObjectByName('hips')) {
       this.idleAction = this.mixer.clipAction(idle);
       this.idleAction.timeScale = this.view.idle ? 1 : 0;
@@ -680,6 +757,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.mixer.stopAllAction();
     for (const object of this.propObjects.values()) disposeObject(object);
     this.propObjects.clear();
+    this.stage?.dispose();
     this.observer?.disconnect();
     this.controls?.dispose();
     for (const entry of this.slots.values()) disposeObject(entry.object);

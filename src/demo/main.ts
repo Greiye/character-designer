@@ -11,6 +11,7 @@ import {
   placeholderStats,
 } from '../content/placeholder';
 import { HUMANOID_FACE_LAYOUT } from '../content/humanoid';
+import { createStage } from '../content/stage';
 import { Layered2DRenderer, ImageCache } from '../renderers/layered2d';
 import { readFaceScan } from '../content/stylized/likeness';
 import { Designer } from '../ui';
@@ -23,6 +24,8 @@ const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPac
 
 // One face ships with the demo; scans people add are kept in their browser only.
 const scans = demoFaceScans(`${import.meta.env.BASE_URL}faces/my-face.face.json`, 'my-face');
+
+const stage = createStage(`${import.meta.env.BASE_URL}stage/`);
 
 let stylizedPack: Promise<ThreePack> | null = null;
 
@@ -60,7 +63,7 @@ const designer = new Designer(document.getElementById('app')!, {
         ]);
         stylizedPack ??= loadStylizedPack(`${import.meta.env.BASE_URL}stylized/`, { scans });
         stylizedPack.catch(() => (stylizedPack = null)); // try again next time
-        const renderer = new ThreeRenderer(registry, await stylizedPack);
+        const renderer = new ThreeRenderer(registry, await stylizedPack, { stage });
         attachAnimationTest(renderer);
         return renderer;
       },
@@ -74,12 +77,12 @@ const designer = new Designer(document.getElementById('app')!, {
           import('../renderers/three'),
           import('../content/placeholder/three'),
         ]);
-        const renderer = new ThreeRenderer(registry, placeholderPackThree);
+        const renderer = new ThreeRenderer(registry, placeholderPackThree, { stage });
         attachAnimationTest(renderer);
         return renderer;
       },
     },
-    { id: '2d', label: '2D', create: () => new Layered2DRenderer(registry, placeholderPack2D, { cache }) },
+    { id: '2d', label: '2D', create: () => new Layered2DRenderer(registry, placeholderPack2D, { cache, scenes: stage.scenes }) },
   ],
 });
 
@@ -98,7 +101,7 @@ const REACTIONS: Record<string, { expression: string; ms: number; line?: string 
   wave: { expression: 'laugh', ms: 1600, line: 'Hey!' },
 };
 
-/** For packs without `animationInfo` (the stylized look has only these clips). */
+/** For packs without `animationInfo`. */
 const BASIC_CLIPS: Record<string, AnimationInfo> = Object.fromEntries(
   ['Jump', 'Attack', 'Hit', 'Cheer'].map((label) => [label.toLowerCase(), { label, group: 'Basics' }]),
 );
@@ -157,7 +160,7 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     );
   select.onchange = showGroup;
   showGroup();
-  row().append(select, btn('Stop', () => playClip('idle')), input, btn('Talk', talk));
+  row().append(select, btn('Stop', stop), input, btn('Talk', talk));
 
   function playClip(name: string) {
     renderer.setProps(info[name]?.props ?? []);
@@ -166,6 +169,11 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     if (!reaction) return;
     void current.react(reaction.expression, reaction.ms);
     if (reaction.line) void current.talk(reaction.line);
+  }
+  /** Back to standing: the idle clip, or the T-pose while that option is on. */
+  function stop() {
+    renderer.setProps([]);
+    renderer.stop();
   }
   function talk() {
     void current.talk(input.value);

@@ -296,7 +296,7 @@ export class Designer {
       renderer.setOptions?.(this.panel.options);
       await renderer.render(this.store.get());
       this.closeUp.hidden = !renderer.focus;
-      this.panel.show(renderer.viewOptions ?? []);
+      this.panel.show(renderer.viewOptions ?? [], renderer);
       this.optionsButton.hidden = !renderer.viewOptions?.length;
       if (this.optionsButton.hidden) this.showOptions(false);
       if (this.close) renderer.focus?.('head');

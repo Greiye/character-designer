@@ -14,6 +14,8 @@ export interface ViewOptions {
   /** Breathing and swaying while nothing else plays. */
   idle: boolean;
   blink: boolean;
+  /** Stand in a T-pose instead of the idle clip. Clips still play, then come back to it. */
+  tPose: boolean;
   /** Animation speed, 1 is normal. */
   speed: number;
   /** Spring bones: hair locks and dangling accessories. */
@@ -43,6 +45,10 @@ export interface ViewOptions {
   rotate: boolean;
   rotateSpeed: number;
   zoom: number;
+  /** Surroundings: the id of one of the renderer's `scenes`, or null for none. */
+  scene: string | null;
+  /** Things standing around the character: ids of the renderer's `elements`. */
+  elements: string[];
   /** `#rrggbb`, or null for the page behind the character. */
   background: string | null;
   quality: 'low' | 'medium' | 'high';
@@ -51,7 +57,7 @@ export interface ViewOptions {
 export type ViewOptionKey = keyof ViewOptions;
 
 export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
-  idle: true, blink: true, speed: 1,
+  idle: true, blink: true, tPose: false, speed: 1,
   hairPhysics: true, hairBounce: 1,
   clothPhysics: true, clothLooseness: 1,
   wind: false, windStrength: 0.5, windDirection: 45,
@@ -59,7 +65,7 @@ export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
   fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat',
   brightness: 1, lightAngle: 0,
   rotate: false, rotateSpeed: 1, zoom: 1,
-  background: null, quality: 'high',
+  scene: null, elements: [], background: null, quality: 'high',
 };
 
 /** Lowest and highest value of every numeric option. */
@@ -77,13 +83,15 @@ export const VIEW_OPTION_RANGES = {
 
 /** `changes` over `base`; values of the wrong type are ignored and numbers kept in range. */
 export function mergeViewOptions(base: Readonly<ViewOptions>, changes: unknown): ViewOptions {
-  const next: Record<string, unknown> = { ...base, hidden: [...base.hidden] };
+  const next: Record<string, unknown> = { ...base, hidden: [...base.hidden], elements: [...base.elements] };
   const from = (changes && typeof changes === 'object' ? changes : {}) as Record<string, unknown>;
   for (const key of Object.keys(DEFAULT_VIEW_OPTIONS) as ViewOptionKey[]) {
     const value = from[key];
     if (value === undefined) continue;
-    if (key === 'hidden') {
-      if (Array.isArray(value)) next.hidden = [...new Set(value.filter((v) => typeof v === 'string'))];
+    if (key === 'hidden' || key === 'elements') {
+      if (Array.isArray(value)) next[key] = [...new Set(value.filter((v) => typeof v === 'string'))];
+    } else if (key === 'scene') {
+      if (value === null || typeof value === 'string') next.scene = value;
     } else if (key === 'background') {
       if (value === null || (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value))) next.background = value;
     } else if (key === 'quality') {

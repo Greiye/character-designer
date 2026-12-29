@@ -6,6 +6,7 @@ A "create your character" editor built as a module. One character profile shows 
 - **2D renderer** (`src/renderers/layered2d`): stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
 - **3D renderer** (`src/renderers/three`): one Object3D per equipped slot, keyed by the same part ids; tint channels live on materials. Draws the face texture, hangs accessories off attach points, and can switch expressions at runtime. Ships with low-poly placeholder parts and a glTF binding for real models.
 - **Stylized look** (`src/content/stylized`, assets in `public/stylized`): hand-painted characters on Quaternius' base bodies, with face sliders, expressions, cloth, swaying hair and private face scans.
+- **Backgrounds and props** (`src/content/stage`, assets in `public/stage`): nine places to stand in and things to put around the character, for every view.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes, low-poly three.js characters, canvas-drawn face decals and stats, so everything runs before real art exists.
 
@@ -43,6 +44,8 @@ Entry points:
 | `@greiye/character-designer/content/placeholder/three` | placeholder 3D pack |
 | `@greiye/character-designer/content/stylized` | stylized 3D pack, face scan reader and store |
 | `@greiye/character-designer/stylized/*` | its asset files (about 19 MB), to serve from your own site |
+| `@greiye/character-designer/content/stage` | backgrounds, props and scenery |
+| `@greiye/character-designer/stage/*` | their models and pictures (about 5 MB), to serve from your own site |
 
 Embed the full editor:
 
@@ -71,7 +74,7 @@ const { character, warnings } = importCharacter(jsonText, registry);
 
 ## View options
 
-**Options** over the preview has switches and sliders for idle movement, blinking, animation speed, hair and accessory physics, cloth physics, wind, which extras show, detail, light, camera, background and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
+**Options** over the preview has backgrounds, props and scenery, and switches and sliders for idle movement, T-pose, blinking, animation speed, hair and accessory physics, cloth physics, wind, which extras show, detail, light, camera and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
 
 Games set the same things on the renderer, or give the designer other starting values:
 
@@ -82,6 +85,23 @@ designer.setViewOptions({ hidden: ['hat'] });
 ```
 
 `ViewOptions` in `src/core/options.ts` documents every field, with defaults and ranges. Only optional slots and those marked `hideable` can be hidden, so a character is always dressed. A pack adds its own options with `viewOptions` and `setOptions`. `designer.stageFooter` is a bar under the preview for a page's own controls.
+
+## Backgrounds, props and T-pose
+
+```ts
+import { createStage } from '@greiye/character-designer/content/stage';
+
+const stage = createStage('/stage/'); // folder with the asset files
+const renderer = new ThreeRenderer(registry, pack, { stage });
+new Layered2DRenderer(registry, pack2D, { scenes: stage.scenes }); // the same places as pictures
+renderer.setOptions({ scene: 'white', elements: ['chest', 'tree'], tPose: true });
+```
+
+- **Scenes:** `white` (plain white floor, unending sky), `studio`, `sunset`, `night`, `meadow`, `woods`, `village`, `tavern`, `station`. Each has a sky, a floor that fades into the horizon, its own light and, except for the first two, scenery all around. In a scene the camera stays above the floor and, indoors, inside the walls.
+- **Elements:** chest, barrel, anvil, training dummy, market stall, tree, rock, sci-fi computer and more; they line up around the character without overlapping. The 2D view has scenes only.
+- **T-pose** (`tPose`) replaces the idle clip: other clips still play and come back to it. `renderer.play('tPose')` and `play('aPose')` hold the pose once. A pack offers the option by naming a `tPoseAnimation`.
+- **Adding one:** list its models in `scripts/stage/kits.json`, build the kits with `scripts/stage/build.mjs`, describe it in `src/content/stage/index.ts`, then take its picture with `scripts/stage/pictures.mjs`. Models load only when a scene or element needs them.
+- **Source:** Quaternius' Fantasy Props, Medieval Village, Modular Sci-Fi and Stylized Nature MegaKits (Standard, CC0 1.0), see `public/stage/LICENSE.txt`.
 
 ## Character JSON
 
@@ -291,7 +311,7 @@ Chunky, flat-shaded people in the spirit of Quaternius' modular characters, gene
 
 ### Animations
 
-The rig ships about 100 clips: moving, pistol, rifle, bow, sword and shield, fighting, sitting and riding, work, and social gestures. `pack.animationInfo` (`src/content/humanoid/animations.ts`) lists them all with a label, a group, whether they loop, what follows, and the props they are made for.
+The rig ships about 130 clips, for the low-poly and the stylized look: moving, pistol, rifle, bow, sword and shield, dagger, staff and spells, fighting, sitting and riding, work, and social gestures. `pack.animationInfo` (`src/content/humanoid/animations.ts`) lists them all with a label, a group, whether they loop, what follows, and the props they are made for.
 
 ```ts
 renderer.setProps(['rifle']);        // a weapon in the hand, a seat, a mount; [] clears
@@ -301,15 +321,16 @@ renderer.stop();                     // back to idle
 renderer.update(dt);                 // each frame, when you render `object` yourself
 ```
 
-- **Props:** `pistol`, `rifle`, `bow`, `sword`, `shield`, `axe`, `torch`, `lantern`, `chair`, `carSeat`, `horse`, `motorbike` (`pack.props`). `play` never changes props. To use your own weapon model, parent it to the `rightHand` bone with the position and rotation in `src/content/humanoid/grips.ts`.
+- **Props:** `pistol`, `rifle`, `bow`, `sword`, `shield`, `axe`, `dagger`, `staff`, `torch`, `lantern`, `chair`, `carSeat`, `horse`, `motorbike` (`pack.props`). `play` never changes props. To use your own weapon model, parent it to the `rightHand` bone with the position and rotation in `src/content/humanoid/grips.ts`.
 - **In place:** clips don't move the character; move `object` yourself. Riding clips put the hips at 1.2 m (horse) and 0.9 m (motorbike) above the ground (`SEAT`), swimming clips about a meter up.
 - **Your own mixes:** `layerClips(name, legs, upperBody)` takes the legs from one clip and the rest from another, e.g. crouch walking with a rifle.
 - **Body types:** clips are made on the average body. For two-handed weapons, reins and steering, the renderer moves the hands back to where the clip put them on wider or narrower shoulders.
 
-Where they come from: 70 clips are retargeted from Quaternius' [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) and [Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html) (Standard, CC0 1.0). Rifle, bow, riding, gestures and all props are made in code (`actions.ts`, `props.ts`). To change the retargeted set, download both packs, edit the list in `scripts/ual-to-clips.mjs` and run:
+Where they come from: 94 clips are retargeted from Quaternius' [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), [Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html) (Standard), Ultimate Animated Character Pack and RPG Characters (all CC0 1.0, also on [his OpenGameArt page](https://opengameart.org/users/quaternius)). Rifle, bow, riding, gestures and all props are made in code (`actions.ts`, `props.ts`). To change the retargeted set, download both packs, edit the list in `scripts/ual-to-clips.mjs` and run:
 
 ```
 node scripts/ual-to-clips.mjs UAL1_Standard.glb UAL2_Standard.glb
+node scripts/ual-to-clips.mjs --more UAL1_Standard.glb UAL2_Standard.glb <RPG Characters FBX folder> <Animated Characters FBX folder>
 ```
 
 The 3D path reuses everything except the asset pack:
@@ -335,6 +356,7 @@ src/
   content/lowpoly/      low-poly characters: body, clothes, hair, faces, atlases, merged mesh
   content/stylized/     stylized characters: pack, cage math, materials, skin painting, face scans
   content/placeholder/  placeholder registry, SVG art, low-poly 3D pack, face decals, stats, personality tables
+  content/stage/        backgrounds, props and scenery
   demo/                 demo app wiring
 tests/                  Vitest (core, packs, UI in jsdom)
 schema/                 JSON Schema for the character format
@@ -343,4 +365,6 @@ assets-src/humanoid/    the first low-poly body's sources (.blend, .fbx, UV layo
 scripts/check-art.mjs   art-spec checker
 scripts/stylized/       builds public/stylized (Python)
 public/stylized/        stylized look assets
+scripts/stage/          packs public/stage: model kits and pictures of the backgrounds
+public/stage/           models and pictures of the backgrounds and props
 ```

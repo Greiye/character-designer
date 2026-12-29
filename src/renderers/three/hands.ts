@@ -4,23 +4,26 @@ type Vec = [number, number, number];
 
 /**
  * Keeps both hands where a clip puts them when the body's shoulders are
- * wider or narrower than those of the body the clip was made on. Without it
+ * wider or narrower, or its arms longer or shorter, than those of the body the clip was made on. Without it
  * the hands drift apart (or into each other) on a rifle or on reins.
  *
  * Runs after the mixer: `restore()` before `mixer.update`, `apply()` after.
  */
 export class HandPlacement {
   private weight = 0;
-  private readonly arms: { upper: THREE.Object3D; lower: THREE.Object3D; hand: THREE.Object3D; shift: THREE.Vector3; saved: THREE.Quaternion[] | null }[] = [];
+  private readonly arms: { upper: THREE.Object3D; lower: THREE.Object3D; hand: THREE.Object3D; shoulder: THREE.Vector3; lengths: [number, number]; saved: THREE.Quaternion[] | null }[] = [];
 
-  constructor(root: THREE.Object3D, shoulders: { left: Vec; right: Vec }) {
+  constructor(root: THREE.Object3D, shoulders: { left: Vec; right: Vec; arm?: [number, number] }) {
     for (const side of ['left', 'right'] as const) {
       const upper = root.getObjectByName(`${side}UpperArm`);
       const lower = root.getObjectByName(`${side}LowerArm`);
       const hand = root.getObjectByName(`${side}Hand`);
       if (!upper || !lower || !hand) continue;
-      const shift = new THREE.Vector3(...shoulders[side]).sub(upper.position);
-      if (shift.length() > 0.002) this.arms.push({ upper, lower, hand, shift, saved: null });
+      const shoulder = new THREE.Vector3(...shoulders[side]);
+      const own: [number, number] = [lower.position.length(), hand.position.length()];
+      const lengths = shoulders.arm ?? own;
+      const off = shoulder.distanceTo(upper.position) + Math.abs(lengths[0] - own[0]) + Math.abs(lengths[1] - own[1]);
+      if (off > 0.002) this.arms.push({ upper, lower, hand, shoulder, lengths, saved: null });
     }
   }
 
@@ -45,7 +48,10 @@ export class HandPlacement {
       const root = upper.position;
       const elbow = lower.position.clone().applyQuaternion(upper.quaternion).add(root);
       const wrist = hand.position.clone().applyQuaternion(lowerRotation).add(elbow);
-      const target = wrist.clone().addScaledVector(arm.shift, this.weight);
+      // Where the same rotations put the wrist of the body the clip was made on.
+      const clipWrist = lower.position.clone().setLength(arm.lengths[0]).applyQuaternion(upper.quaternion).add(arm.shoulder);
+      clipWrist.add(hand.position.clone().setLength(arm.lengths[1]).applyQuaternion(lowerRotation));
+      const target = wrist.clone().lerp(clipWrist, this.weight);
 
       const a = lower.position.length();
       const b = hand.position.length();

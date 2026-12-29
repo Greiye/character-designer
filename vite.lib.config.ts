@@ -16,6 +16,7 @@ export default defineConfig({
         ui: 'src/ui/index.ts',
         'content-placeholder': 'src/content/placeholder/index.ts',
         'content-stylized': 'src/content/stylized/index.ts',
+        'content-stage': 'src/content/stage/index.ts',
         'content-placeholder-three': 'src/content/placeholder/three.ts',
       },
     },

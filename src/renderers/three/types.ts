@@ -156,6 +156,8 @@ export interface LiveState {
 export interface BodyRig {
   anchors?: Record<string, [number, number, number]>;
   animations?: Record<string, AnimationClip>;
+  /** As the pack's `clipShoulders`, for this body. */
+  clipShoulders?: ThreePack['clipShoulders'];
 }
 
 /** What a menu or a game needs to know about a clip. */
@@ -246,10 +248,15 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   rig?(character: CharacterData): BodyRig;
   /** Loops, follow-ups and props per clip. Clips without an entry play once. */
   animationInfo?: Record<string, AnimationInfo>;
-  /** Shoulder joints (relative to the chest joint, bind pose) of the body the clips were made on, for `placedHands`. */
-  clipShoulders?: { left: [number, number, number]; right: [number, number, number] };
+  /**
+   * Shoulder joints (relative to the chest joint, bind pose) of the body the clips were made on, for
+   * `placedHands`; `arm` is the length of its upper arm and forearm, where they differ from this body's.
+   */
+  clipShoulders?: { left: [number, number, number]; right: [number, number, number]; arm?: [number, number] };
   /** Weapons, seats and mounts, shown with `renderer.setProps(['rifle'])`. */
   props?: Record<string, PropDef>;
   /** Clip that loops when nothing else plays. */
   idleAnimation?: string;
+  /** Clip that takes its place while the `tPose` view option is on. */
+  tPoseAnimation?: string;
 }
