@@ -16,9 +16,9 @@ const SOLDIER = {
 /** The PSX heroine's clothes and colors. */
 const WAYFARER = { top: 'top.robe', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' };
 const WAYFARER_TINTS = { outfitPrimary: '#2f6b5e', outfitSecondary: '#d8b25a', pants: '#4a3f52', shoes: '#6e4528', gloves: '#7d5535', straps: '#4d3122', accent: '#c8452f' };
-const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
-const VILLAGER = { top: 'top.vest', bottom: 'bottom.patched', shoes: 'shoes.leather', gloves: null, chest: 'chest.apron', hat: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
-const VILLAGER_TINTS = { outfitPrimary: '#5e4e33', outfitSecondary: '#b3aa92', straps: '#806757', pants: '#6b5346', shoes: '#54402f' };
+export const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
+export const VILLAGER = { top: 'top.vest', bottom: 'bottom.patched', shoes: 'shoes.leather', gloves: null, chest: 'chest.apron', hat: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
+export const VILLAGER_TINTS = { outfitPrimary: '#5e4e33', outfitSecondary: '#b3aa92', straps: '#806757', pants: '#6b5346', shoes: '#54402f' };
 /** Swimwear, and what goes over it. It is left out of Randomize, so nobody turns up in armor and flip-flops. */
 const BEACH = { tags: ['beach'], random: false };
 const SWIM = ['#e2557f', '#2a9fb0', '#8fce3a', '#f2b63c', '#d9402f', '#2b5fb8', '#22242c', '#f4f1e8'];
@@ -290,12 +290,6 @@ export const placeholderRegistry: RegistryDef = {
     },
   ],
   sets: [
-    // A whole character, face and all.
-    {
-      id: 'horned-villager', label: 'Horned villager', category: 'race',
-      parts: { ...VILLAGER, race: 'race.fiendkin', heritage: null, body: 'body.average', hair: 'hair.halfup', beard: 'beard.full', eyes: 'eyes.sleepy', brows: 'brows.straight', mouth: 'mouth.neutral', glasses: null, earrings: null, neck: null },
-      tints: { ...VILLAGER_TINTS, skin: '#9d8bae', hair: '#35323d', eyes: '#f3f0fa' },
-    },
     { id: 'casual', label: 'Casual', category: 'outfit', parts: clothes('top.tee') },
     { id: 'jacket', label: 'Jacket', category: 'outfit', parts: clothes('top.jacket') },
     { id: 'robe', label: 'Robe', category: 'outfit', parts: clothes('top.robe', 'bottom.robe') },

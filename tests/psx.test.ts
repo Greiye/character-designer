@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PartRegistry, applySet, createCharacter } from '../src/core';
+import { PartRegistry, createCharacter, createFromPreset } from '../src/core';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
-import { placeholderRegistry } from '../src/content/placeholder';
+import { PLACEHOLDER_CHARACTERS, placeholderRegistry } from '../src/content/placeholder';
 import { PSX_CLOTHES, PSX_HAIR, psxModel, psxPack } from '../src/content/psx';
 import { BODY, BODY_SIZE, HAIR, HAIR_SIZE, type Region } from '../src/content/psx/regions';
 import { ThreeRenderer } from '../src/renderers/three';
@@ -56,7 +56,7 @@ describe('PSX look', () => {
   }, 30_000);
 
   it('keeps the horned villager within the budget too, horns and apron included', () => {
-    const { parts } = applySet(registry, createCharacter(registry), 'horned-villager');
+    const { parts } = createFromPreset(registry, PLACEHOLDER_CHARACTERS.find((c) => c.id === 'kazka')!).character;
     const count = (change: Record<string, string | null> = {}) => {
       const { body, hair } = psxModel({ ...parts, ...change });
       return body.triangles + hair.triangles;

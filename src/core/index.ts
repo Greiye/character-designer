@@ -15,6 +15,7 @@ export * from './skin';
 export * from './integrity';
 export * from './store';
 export * from './schema';
+export * from './presets';
 export * from './options';
 export * from './renderer';
 export * from './animator';

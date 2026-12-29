@@ -1,0 +1,42 @@
+import type { PresetDef } from '../../core/presets';
+import { NO_ARMOR, VILLAGER, VILLAGER_TINTS } from './registry';
+
+/**
+ * Characters that ship with the maker. To add one: make it in the maker,
+ * press Export JSON, and paste the file's contents as `character` here.
+ */
+export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
+  {
+    // The operator of Iron Sparrow, rebuilt from the maker's own parts.
+    id: 'kori',
+    name: 'Kori',
+    description: 'Iron Sparrow operator',
+    character: {
+      parts: {
+        ...NO_ARMOR, race: 'race.human', heritage: null, body: 'body.female-kori',
+        hair: 'hair.swept', beard: null, eyes: 'eyes.narrow', brows: 'brows.straight', mouth: 'mouth.neutral',
+        top: 'top.jacket', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: null, belt: 'belt.soldier',
+        glasses: null, earrings: null, neck: null,
+      },
+      tints: {
+        skin: '#efd3c8', hair: '#b4bcc4', eyes: '#4a5058', outfitPrimary: '#8a7654', outfitSecondary: '#77767c',
+        pants: '#26262c', shoes: '#232327', straps: '#5c3a26', accent: '#484b42',
+      },
+    },
+  },
+  {
+    // From Mike's character sheet.
+    id: 'kazka',
+    name: 'Kazka',
+    description: 'Horned villager',
+    view: 'psx', // the only look that draws the vest, apron and half-up hair
+    character: {
+      parts: {
+        ...VILLAGER, race: 'race.fiendkin', heritage: null, body: 'body.average',
+        hair: 'hair.halfup', beard: 'beard.full', eyes: 'eyes.sleepy', brows: 'brows.straight', mouth: 'mouth.neutral',
+        glasses: null, earrings: null, neck: null,
+      },
+      tints: { ...VILLAGER_TINTS, skin: '#9d8bae', hair: '#35323d', eyes: '#f3f0fa' },
+    },
+  },
+];
