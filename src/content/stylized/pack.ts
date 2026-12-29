@@ -1103,7 +1103,7 @@ class Figure {
       // A garment that is partly left out doesn't cover all it could.
       if (!seen[name] && !kept[name] && human.has(mask)) human.raw(mask).forEach((bits, i) => (covered[i] = covered[i]! | bits));
     }
-    this.shared.cuts.covered(garments.filter((name) => !seen[name] && !kept[name]), this.sex)?.forEach((bits, i) => (covered[i] = covered[i]! | bits));
+    this.shared.cuts.covered(garments.filter((name) => !kept[name]), this.sex, seen)?.forEach((bits, i) => (covered[i] = covered[i]! | bits));
     if (this.anime) {
       const src = human.raw(`skin.${this.sex}.src`);
       const rest = human.floats(`skin.${this.sex}.pos.${this.bodyId.slice(5)}`);

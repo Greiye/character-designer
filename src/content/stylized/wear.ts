@@ -183,7 +183,8 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   else if (boots && has('pants')) for (const name of ['boots', 'bootStrap', ...WEAR['shoes.boots']!.parts.filter((n) => n.startsWith('lace'))]) seen[name] = ({ y }) => y < 0.11;
 
   // A level line on the bodies is higher at the sides here.
-  const waistline = ({ x }: BodySpot) => HIPS - 0.01 + 0.5 * Math.max(0, Math.abs(x) - 0.03);
+  const [low, rise] = isFemale(parts) ? [0.03, 0.42] : [0.01, 0.5];
+  const waistline = ({ x }: BodySpot) => HIPS - low + rise * Math.max(0, Math.abs(x) - 0.03);
   if (skirt || wrapped) for (const name of ['shirt', 'shirtTrim', 'sweater', 'hoodie', 'hoodieHem', 'hoodiePouch', 'tank', 'openShirt', 'openShirtTrim', ...WEAR['top.tee']!.parts, ...WEAR['top.jacket']!.parts, ...WEAR['top.field']!.parts, 'under']) {
     const own = seen[name];
     seen[name] = (s) => (s.along >= 0 || s.y > (skirt ? HIPS + 0.045 : waistline(s))) && (own?.(s) ?? true); // tucked in

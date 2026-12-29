@@ -42,8 +42,8 @@ interface CutDef extends Cloth {
   push?(s: BodySpot): readonly [number, number, number];
   /** How often triangles are split for round edges: all of a coarse base, or the ones along the outline. */
   fine?: number;
-  /** The skin under it is left out. */
-  hides?: boolean;
+  /** The skin under it is left out, up to this far inside the edge (meters; true: 7 mm). */
+  hides?: boolean | number;
 }
 /** Soles, under the whole foot. */
 interface SoleDef extends Cloth {
@@ -114,10 +114,10 @@ const close = ({ x, y }: BodySpot) => 0.02 * linear(y, 0.9, 0.98) * linear(Math.
 const CUTS: Record<string, CutDef> = {
   swimBand: { from: 'drape', keep: band, lift: 0.0045, tint: 'outfitPrimary', mat: 'cloth', hides: true },
   swimBandTrim: { from: 'drape', keep: band, lift: 0.0035, tint: 'outfitSecondary', mat: 'cloth', hides: true },
-  bikini: { from: 'drape', keep: bikini, lift: 0.0045, tint: 'outfitPrimary', mat: 'cloth', hides: true },
+  bikini: { from: 'drape', keep: bikini, lift: 0.0045, tint: 'outfitPrimary', mat: 'cloth', hides: 0.022 },
   bikiniCord: { from: 'drape', keep: halter, lift: 0.0042, tint: 'outfitSecondary', mat: 'webbing', fine: 3 },
   suitTop: { from: 'drape', keep: (s) => min(suitTop(s), s.y - 0.9), lift: 0.0045, tint: 'outfitPrimary', mat: 'cloth', hides: true },
-  suit: { from: 'drape', keep: (s) => min(suitTop(s), briefs(2)(s)), lift: smooth, tint: 'outfitPrimary', mat: 'cloth', hides: true },
+  suit: { from: 'drape', keep: (s) => min(suitTop(s), briefs(2)(s)), lift: smooth, tint: 'outfitPrimary', mat: 'cloth', hides: 0.04 },
   briefs: { from: 'drape', keep: briefs(0.975), lift: smooth, tint: 'pants', mat: 'cloth', hides: true },
   tank: { from: 'tee', keep: tank, lift: 0, tint: 'outfitPrimary', mat: 'cloth', fine: 1, hides: true },
   tankMark: { from: 'tee', keep: ({ x, y, z }) => (z < 0.03 ? -1 : (0.05 - Math.abs(x) - Math.abs(y - 1.17) * 0.95) * 0.8), lift: 0.0012, tint: 'outfitSecondary', mat: 'cloth', fine: 1 },
@@ -146,10 +146,10 @@ const CUTS: Record<string, CutDef> = {
   },
   hoodCord: { from: 'field', keep: ({ x, y, z }) => (z < 0.03 ? -1 : min(0.0045 - Math.abs(Math.abs(x) - 0.036), y - 1.29, 1.45 - y)), lift: 0.0055, tint: 'outfitSecondary', mat: 'webbing', fine: 2 },
 
-  trunks: { from: 'cargo', keep: ({ y }) => y - 0.6, lift: 0.001, tint: 'pants', mat: 'cloth', fine: 1 },
+  trunks: { from: 'cargo', keep: ({ y }) => y - 0.6, lift: 0.001, tint: 'pants', mat: 'cloth', fine: 1, hides: 0.05 },
   trunksWaist: { from: 'drape', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 0.85, 0.978 - s.y)), lift: 0.0055, tint: 'pants', mat: 'rib', shade: 0.92 },
   trunksStripe: { from: 'cargo', keep: ({ x, y, z }) => min(y - 0.6, 0.93 - y, Math.abs(x) < 0.12 ? -1 : 0.011 - Math.abs(z - 0.02)), lift: 0.0025, tint: 'outfitSecondary', mat: 'cloth', fine: 1 },
-  denim: { from: 'pants', keep: ({ y }) => y - 0.735, lift: 0.001, tint: 'pants', mat: 'canvas', fine: 1 },
+  denim: { from: 'pants', keep: ({ y }) => y - 0.735, lift: 0.001, tint: 'pants', mat: 'canvas', fine: 1, hides: 0.04 },
   denimCuff: { from: 'pants', keep: ({ y }) => min(y - 0.73, 0.758 - y), lift: 0.0035, tint: 'pants', mat: 'canvas', shade: 1.3, fine: 1 },
   denimWaist: { from: 'drape', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 0.85, 0.974 - s.y)), lift: 0.0055, tint: 'pants', mat: 'canvas', shade: 0.86 },
   skirt: { from: 'robeSkirt', keep: ({ y }) => min(y - 0.56, 0.992 - y), lift: (s) => 0.022 * ramp(0.95 - s.y, 0, 0.36) - close(s), tint: 'pants', mat: 'canvas', fine: 1 },
@@ -488,8 +488,9 @@ export class CutGarments {
   private readonly spots: Record<Sex, readonly BodySpot[]>;
   constructor(
     private readonly human: HumanAsset,
-    spots: readonly BodySpot[],
+    private readonly shared: readonly BodySpot[],
   ) {
+    const spots = this.shared;
     this.spots = { m: ownSpots(human, 'm', spots), f: ownSpots(human, 'f', spots) };
   }
 
@@ -508,20 +509,22 @@ export class CutGarments {
     return data;
   }
 
-  /** Which triangles of the skin these garments cover, bit by bit. */
-  covered(names: readonly string[], sex: Sex): Uint8Array | null {
-    const defs = names.map((name) => CUTS[name]).filter((def) => def?.hides);
+  /** Which triangles of the skin these garments cover, bit by bit. `seen` says where one shows, if not everywhere. */
+  covered(names: readonly string[], sex: Sex, seen: Partial<Record<string, (s: BodySpot) => boolean>> = {}): Uint8Array | null {
+    const hiding = names.filter((name) => CUTS[name]?.hides);
+    const defs = hiding.map((name) => CUTS[name]);
     if (!defs.length) return null;
     const [src, ref, bary, idx] = ['src', 'ref', 'b', 'idx'].map((n) => this.human.raw(`skin.${sex}.${n}`)) as [Uint16Array, Uint16Array, Uint8Array, Uint16Array];
     // One cut from a garment covers no more than that one does.
     const masks = defs.map((def) => (this.human.has(`hide.${sex}.g.${def!.from}`) ? this.human.raw(`hide.${sex}.g.${def!.from}`) : null));
     const out = new Uint8Array(Math.ceil(idx.length / 24));
-    const margin = 0.007;
     for (let t = 0; t < idx.length / 3; t++) {
+      const shown: BodySpot[] = [];
       const corners = [0, 1, 2].map((k) => {
         const mix = new Map<number, number>();
         const v = src[idx[t * 3 + k]!]! * 3;
         for (let r = v; r < v + 3; r++) if (bary[r]) mix.set(ref[r]!, (mix.get(ref[r]!) ?? 0) + bary[r]! / 255);
+        shown.push(spotOf(mix, this.shared));
         return spotOf(mix, this.spots[sex]);
       });
       const mean = (...s: BodySpot[]): BodySpot => {
@@ -531,7 +534,7 @@ export class CutGarments {
       // Outlines bend, so the middle is checked too.
       const [a, b, c] = corners as [BodySpot, BodySpot, BodySpot];
       const places = [a, b, c, mean(a, b), mean(b, c), mean(c, a), mean(a, b, c)];
-      if (defs.some((def, i) => (!masks[i] || (masks[i][t >> 3]! >> (t & 7)) & 1) && places.every((at) => def!.keep(at) > margin))) out[t >> 3]! |= 1 << (t & 7);
+      if (defs.some((def, i) => shown.every((s) => seen[hiding[i]!]?.(s) ?? true) && (!masks[i] || (masks[i][t >> 3]! >> (t & 7)) & 1) && places.every((at) => def!.keep(at) > (typeof def!.hides === 'number' ? def!.hides : 0.007)))) out[t >> 3]! |= 1 << (t & 7);
     }
     return out;
   }
