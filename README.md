@@ -71,7 +71,7 @@ const { character, warnings } = importCharacter(jsonText, registry);
 
 ## View options
 
-**Options** over the preview has switches and sliders for idle movement, blinking, animation speed, hair and accessory physics, cloth physics, wind, which extras show, detail, light, camera, background and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
+**Options** over the preview has switches and sliders for idle movement, blinking, animation speed, hair and accessory physics, cloth physics, pulling with the mouse, wind, which extras show, detail, light, camera, background and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
 
 Games set the same things on the renderer, or give the designer other starting values:
 
@@ -82,6 +82,16 @@ designer.setViewOptions({ hidden: ['hat'] });
 ```
 
 `ViewOptions` in `src/core/options.ts` documents every field, with defaults and ranges. Only optional slots and those marked `hideable` can be hidden, so a character is always dressed. A pack adds its own options with `viewOptions` and `setOptions`. `designer.stageFooter` is a bar under the preview for a page's own controls.
+
+### Pulling hair and clothes
+
+In both 3D looks, people can drag hair, scarves, pendants, hoop earrings and clothes with the mouse or a finger. They follow the pointer and swing back when let go; dragging anything else still turns the camera. **Pull hair and clothes** in the options (`setOptions({ drag: false })`) switches it off, and so does `drag: false` in the renderer's constructor.
+
+- **Spring joints** (`SpringBones.grab`): the held joint goes to the pointer and the joints above it in the chain give way. `userData.grab = false` on a bone or object keeps the pointer off it; the female body's soft bones have that.
+- **Stylized cloth** (`ClothSheet.grab`): the held patch of the net gets extra slack until it is let go. Cloth held down by armor stays put.
+- **Low-poly clothes and stylized hair** have no joints or net there, so a `Pinch` (`src/renderers/three/grab.ts`) bends the mesh around the held spot. Armor, shoes, gloves and hats don't give.
+
+A game with its own pointer handling calls `renderer.grab(raycaster)`, moves the grip with `grip.pull(worldPoint)` and ends with `grip.release()`. A pack makes its own parts pullable with `grab(root, hit)`.
 
 ## Character JSON
 

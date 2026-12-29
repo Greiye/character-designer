@@ -1,5 +1,6 @@
 import type { SpringCollider, SpringParams } from './springs';
-import type { AnimationClip, Material, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
+import type { Grip } from './grab';
+import type { AnimationClip, Intersection, Material, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { ViewOptionKey, ViewOptions } from '../../core/options';
 import type { AssetPack } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
@@ -238,6 +239,11 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
    * something still moves.
    */
   simulate?(root: Object3D, dt: number, frame?: Object3D, wind?: Vector3): boolean;
+  /**
+   * Takes hold of something the pack moves itself (cloth, hair without spring
+   * joints) where the pointer hit it. Null when there is nothing to pull.
+   */
+  grab?(root: Object3D, hit: Intersection): Grip | null;
   /** View options the pack handles itself, on top of the renderer's own. */
   viewOptions?: readonly ViewOptionKey[];
   /** Called with all view options when they change, and after the character changes. */

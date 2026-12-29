@@ -72,6 +72,7 @@ export const placeholderPackThree: ThreePack = {
   viewOptions: ['textureStyle'],
   parts,
   update: (root, character, state) => (Figure.of(root)?.update(character, state) ? 'springs' : undefined),
+  grab: (root, hit) => Figure.of(root)?.grab(hit) ?? null,
   setOptions: (root, options) => Figure.of(root)?.setStyle(options.textureStyle),
 };
 

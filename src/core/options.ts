@@ -23,6 +23,8 @@ export interface ViewOptions {
   clothPhysics: boolean;
   /** How far cloth may swing: 1 as designed. */
   clothLooseness: number;
+  /** Pulling hair, accessories and clothes with the mouse or a finger. */
+  drag: boolean;
   wind: boolean;
   /** 0 to 1. */
   windStrength: number;
@@ -54,6 +56,7 @@ export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
   idle: true, blink: true, speed: 1,
   hairPhysics: true, hairBounce: 1,
   clothPhysics: true, clothLooseness: 1,
+  drag: true,
   wind: false, windStrength: 0.5, windDirection: 45,
   hidden: [],
   fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat',

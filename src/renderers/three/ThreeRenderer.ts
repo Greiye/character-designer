@@ -6,6 +6,7 @@ import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { JointGrip, castSkinned, jointAt, type Grip } from './grab';
 import { HandPlacement } from './hands';
 import { SpringBones, markSpringBones } from './springs';
 import type { BuildContext, GltfBinding, LiveState, MaterialOptions, ThreeBinding, ThreePack } from './types';
@@ -23,9 +24,17 @@ export interface ThreeRendererOptions {
    * character lives in your scene).
    */
   springs?: boolean | 'camera' | 'world';
+  /**
+   * Let the user pull hair, accessories and clothes with the mouse or a
+   * finger; they swing back when let go. Dragging anything else still orbits.
+   * On by default where `controls` are, off without springs.
+   */
+  drag?: boolean;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** Milliseconds between looks at what is under a moving mouse. */
+const HOVER_EVERY = 80;
 const COMMON_OPTIONS = [
   'idle', 'blink', 'speed', 'hairPhysics', 'hairBounce', 'wind', 'windStrength', 'windDirection',
   'hidden', 'brightness', 'lightAngle', 'zoom', 'background', 'quality',
@@ -80,6 +89,11 @@ export class ThreeRenderer implements CharacterRenderer {
   private springFrame = 0;
   private springIdle = 0;
   private springTime = 0;
+  /** What is held, and what was let go and still swings back. */
+  private readonly grips = new Set<Grip>();
+  private drag: { grip: Grip; pointer: number; plane: THREE.Plane; from: THREE.Vector3 } | null = null;
+  private hoverTime = 0;
+  private readonly raycaster = new THREE.Raycaster();
   /** Plays the pack's clips on the body's bones. */
   readonly mixer: THREE.AnimationMixer;
   private idleAction: THREE.AnimationAction | null = null;
@@ -121,6 +135,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.viewOptions = [
       ...COMMON_OPTIONS,
       ...(options.controls === false ? [] : (['rotate', 'rotateSpeed'] as const)),
+      ...(this.canDrag ? (['drag'] as const) : []),
       ...(pack.viewOptions ?? []),
     ];
     this.springs.colliders = pack.springColliders ?? [];
@@ -183,6 +198,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.springs.bounce = v.hairBounce;
     if (!v.hairPhysics) this.springs.reset();
     this.pack.setOptions?.(this.root, v);
+    if (!v.drag) this.dropGrips();
     this.camera.zoom = v.zoom;
     this.camera.updateProjectionMatrix();
     if (this.controls) {
@@ -276,6 +292,8 @@ export class ThreeRenderer implements CharacterRenderer {
         return { light, intensity: light.intensity, position: light.position.clone() };
       });
 
+    if (this.canDrag) this.listen(renderer.domElement); // before the orbit controls, to have the first say
+
     if (this.options.controls !== false) {
       const controls = new OrbitControls(this.camera, renderer.domElement);
       controls.target.copy(this.cameraTarget);
@@ -296,6 +314,108 @@ export class ThreeRenderer implements CharacterRenderer {
     this.resize();
   }
 
+  private get canDrag(): boolean {
+    return this.options.springs !== false && (this.options.drag ?? this.options.controls !== false);
+  }
+
+  /** Aims at a point of the canvas. */
+  private aim(event: PointerEvent): THREE.Raycaster {
+    const box = this.renderer!.domElement.getBoundingClientRect();
+    const at = new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2);
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(at, this.camera);
+    return this.raycaster;
+  }
+
+  private listen(canvas: HTMLCanvasElement): void {
+    const stop = (event: PointerEvent) => {
+      if (!this.drag || event.pointerId !== this.drag.pointer) return;
+      event.stopImmediatePropagation();
+      this.drag.grip.release();
+      this.drag = null;
+      canvas.style.cursor = '';
+      this.loop();
+    };
+    canvas.addEventListener('pointerdown', (event) => {
+      if (this.drag) return event.stopImmediatePropagation(); // a second finger
+      if (event.button !== 0 || !event.isPrimary || !this.view.drag) return;
+      const held = this.grab(this.aim(event));
+      if (!held) return;
+      event.stopImmediatePropagation();
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.camera.getWorldDirection(new THREE.Vector3()), held.point);
+      this.drag = { grip: held.grip, pointer: event.pointerId, plane, from: held.point.clone() };
+      canvas.setPointerCapture(event.pointerId);
+      canvas.style.cursor = 'grabbing';
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      if (this.drag) {
+        event.stopImmediatePropagation();
+        if (event.pointerId !== this.drag.pointer) return;
+        const to = this.aim(event).ray.intersectPlane(this.drag.plane, new THREE.Vector3());
+        if (!to) return;
+        // Lift it off the body a little, toward the viewer, the further the more.
+        const { normal } = this.drag.plane;
+        this.drag.grip.pull(to.addScaledVector(normal, -Math.min(0.06, 0.4 * to.distanceTo(this.drag.from))));
+        return;
+      }
+      if (event.pointerType !== 'mouse' || event.buttons || event.timeStamp - this.hoverTime < HOVER_EVERY) return;
+      this.hoverTime = event.timeStamp;
+      canvas.style.cursor = this.view.drag && this.touch(this.aim(event), true) ? 'grab' : '';
+    });
+    canvas.addEventListener('pointerup', stop);
+    canvas.addEventListener('pointercancel', stop);
+    canvas.addEventListener('lostpointercapture', stop);
+  }
+
+  /**
+   * Takes hold of the hair, accessory or cloth a ray hits, for games with
+   * their own pointer handling: `pull` the grip to a point in world space,
+   * then `release` it. Null when the ray hits nothing that gives way.
+   */
+  grab(ray: THREE.Raycaster): { grip: Grip; point: THREE.Vector3 } | null {
+    const found = this.touch(ray, false);
+    if (!found?.grip) return null;
+    this.grips.add(found.grip);
+    this.loop();
+    return { grip: found.grip, point: found.point };
+  }
+
+  /** What a ray hits first, if it can be pulled. With `look`, nothing is taken hold of. */
+  private touch(ray: THREE.Raycaster, look: boolean): { grip: Grip | null; point: THREE.Vector3 } | null {
+    this.root.updateWorldMatrix(true, true);
+    const plain: THREE.Object3D[] = [];
+    let hit: THREE.Intersection | null = null;
+    this.root.traverseVisible((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) {
+        const found = castSkinned(o as THREE.SkinnedMesh, ray.ray);
+        if (found && found.distance < (hit?.distance ?? Infinity)) hit = found;
+      } else if ((o as THREE.Mesh).isMesh) plain.push(o);
+    });
+    const [other] = ray.intersectObjects(plain, false);
+    if (other && other.distance < ((hit as THREE.Intersection | null)?.distance ?? Infinity)) hit = other;
+    if (!hit) return null;
+    const { joint, blocked } = jointAt(hit);
+    if (blocked) return null;
+    if (joint) {
+      if (!this.view.hairPhysics) return null;
+      if (look) return { grip: null, point: hit.point };
+      return this.springs.grab(joint, hit.point) ? { grip: new JointGrip(this.springs), point: hit.point } : null;
+    }
+    const grip = this.pack.grab?.(this.root, hit) ?? null;
+    return grip && { grip, point: hit.point };
+  }
+
+  private stepGrips(dt: number): boolean {
+    for (const grip of [...this.grips]) if (!grip.step(dt)) this.grips.delete(grip);
+    return this.grips.size > 0;
+  }
+
+  /** Lets everything go at once, before meshes change. */
+  private dropGrips(): void {
+    for (const grip of this.grips) grip.end();
+    this.grips.clear();
+  }
+
   resize(): void {
     if (!this.renderer || !this.container) return;
     const width = Math.max(1, this.container.clientWidth);
@@ -310,6 +430,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.source = character;
     character = withHidden(this.registry, character, this.view.hidden);
     const token = ++this.token;
+    this.dropGrips();
     this.last = character;
     const wanted = new Map<SlotId, { part: PartId; key: string; binding: ThreeBinding }>();
     for (const slot of this.registry.slots) {
@@ -605,10 +726,11 @@ export class ThreeRenderer implements CharacterRenderer {
    * space unless you pass another `frame`.
    */
   updateSprings(dt: number, frame?: THREE.Object3D): boolean {
+    const held = this.stepGrips(dt);
     const wind = this.blow(dt);
     this.springs.wind.copy(wind);
     const swaying = this.view.hairPhysics && this.springs.update(dt, frame);
-    return (this.pack.simulate?.(this.root, dt, frame, wind) ?? false) || swaying;
+    return (this.pack.simulate?.(this.root, dt, frame, wind) ?? false) || swaying || held;
   }
 
   /**
@@ -624,7 +746,7 @@ export class ThreeRenderer implements CharacterRenderer {
   }
 
   private get hasPhysics(): boolean {
-    return this.springs.count > 0 || !!this.pack.simulate;
+    return this.springs.count > 0 || !!this.pack.simulate || this.grips.size > 0;
   }
 
   /** Runs the frame loop while motions play and until hair and accessories settle. */
@@ -650,7 +772,7 @@ export class ThreeRenderer implements CharacterRenderer {
       }
       if (this.idleAction || this.currentAction) this.updateBody(dt);
       let moving = !!this.currentAction || (!!this.idleAction && this.view.idle);
-      if (this.controls?.autoRotate) moving = this.controls.update(dt) || moving;
+      if (this.controls?.autoRotate && !this.drag) moving = this.controls.update(dt) || moving;
       if (this.options.springs !== false && this.hasPhysics) {
         const frame = this.options.springs === 'world' ? undefined : this.camera;
         moving = this.updateSprings(dt, frame) || moving;
@@ -672,6 +794,8 @@ export class ThreeRenderer implements CharacterRenderer {
 
   dispose(): void {
     this.token++;
+    this.dropGrips();
+    this.drag = null;
     if (this.springFrame) cancelAnimationFrame(this.springFrame);
     this.springFrame = 0;
     for (const motion of this.motions) motion.done();

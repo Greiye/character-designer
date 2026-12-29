@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { CharacterData } from '../../core';
 import type { TextureStyle } from '../../core/options';
+import { Pinch, bindPoint, mainBone, type Grip } from '../../renderers/three/grab';
 import type { BuildContext, ThreeBinding } from '../../renderers/three/types';
 import { FACE_ROOM, features } from './features';
 import { HUMANOID_FACE_SPACE } from '../humanoid';
@@ -88,6 +89,12 @@ function accessory(s: Sculpt, id: string, character: CharacterData): void {
   s.bake(binding.build(tagging(character)), 'head', place, id.replace(/\W/g, '_'), def.tile);
 }
 
+/** Tints of soft clothes, which can be pulled. Armor, leather and skin stay put. */
+const CLOTH = ['outfitPrimary', 'outfitSecondary', 'pants'];
+/** Metres of cloth that come along around a pulled spot, and how far it can go. */
+const PINCH_RADIUS = 0.15;
+const PINCH_REACH = 0.12;
+
 const DEFAULT_TINTS: Record<string, string> = Object.fromEntries(placeholderRegistry.tintChannels.map((c) => [c.id, c.default]));
 
 let bare: Float32Array | null = null;
@@ -126,6 +133,8 @@ export class Figure {
   private solid = new Sculpt();
   private face = new Sculpt();
   private body: Body;
+  /** The latest pull on the clothes. */
+  private pinch: Grip | null = null;
   private shapeKey = '';
   private faceKey = '';
   private tintKey = '';
@@ -266,6 +275,48 @@ export class Figure {
     const at = new THREE.Vector3();
     for (let b: THREE.Object3D | null = bone; b && b !== this.mesh; b = b.parent) at.add(b.position);
     return at;
+  }
+
+  /** A pinch of the clothes that were hit: bends the corners around it, and puts them back. */
+  grab(hit: THREE.Intersection): Grip | null {
+    const { solid, mesh } = this;
+    const soft = (corner: number) => corner < solid.corners && CLOTH.includes(solid.swatches[solid.swatch[corner]!]!.tint ?? '');
+    if (hit.object !== mesh || !hit.face || !soft(hit.face.a)) return null;
+    const { bone, inverse } = mainBone(mesh, hit.face);
+    if (bone.name === 'head') return null; // hats
+    const at = bindPoint(mesh, hit);
+    const position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const normal = mesh.geometry.getAttribute('normal') as THREE.BufferAttribute;
+    // Every triangle has its own corners; ones in the same place share a direction, or the cloth would tear.
+    const out = new Map<string, THREE.Vector3>();
+    const near: { corner: number; rest: THREE.Vector3; share: number; out: THREE.Vector3 }[] = [];
+    for (let corner = 0; corner < solid.corners; corner++) {
+      if (!soft(corner)) continue;
+      const rest = new THREE.Vector3().fromArray(solid.position, corner * 3).multiplyScalar(0.01); // an earlier pull may still show in the mesh
+      const far = rest.distanceToSquared(at) / PINCH_RADIUS ** 2;
+      if (far >= 1) continue;
+      const key = rest.toArray().map((v) => Math.round(v * 1e4)).join();
+      const direction = out.get(key) ?? new THREE.Vector3();
+      out.set(key, direction.add(new THREE.Vector3().fromBufferAttribute(normal, corner)));
+      near.push({ corner, rest, share: (1 - far) ** 2, out: direction });
+    }
+    for (const direction of out.values()) direction.normalize();
+    const to = new THREE.Vector3();
+    let started = false;
+    const grip: Grip = new Pinch({ bone, inverse, at, reach: PINCH_REACH }, (offset) => {
+      if (!started) {
+        started = true;
+        this.pinch?.end(); // only one at a time
+        this.pinch = grip;
+      }
+      for (const { corner, rest, share, out: direction } of near) {
+        to.copy(offset).multiplyScalar(share);
+        to.addScaledVector(direction, -Math.min(0, to.dot(direction))); // not into the body
+        position.setXYZ(corner, rest.x + to.x, rest.y + to.y, rest.z + to.z);
+      }
+      position.needsUpdate = true;
+    });
+    return grip;
   }
 
   /** Copies a sculpted piece into the mesh's buffers. */

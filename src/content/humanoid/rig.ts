@@ -111,6 +111,7 @@ export function buildHumanoidSkeleton(
   const extra = soft.map((def) => {
     const bone = new THREE.Bone();
     bone.name = def.name;
+    bone.userData.grab = false; // part of the body, not something to pull on
     const joint = new THREE.Vector3(...def.joint).multiplyScalar(0.01);
     const along = new THREE.Vector3(...def.tail).multiplyScalar(0.01).sub(joint);
     bone.position.subVectors(joint, joints[def.parent]);
