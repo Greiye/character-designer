@@ -1,15 +1,15 @@
 import type { ShapeSliderDef } from '../../core';
 
 const def = (group: string, id: string, label: string, extra: Partial<ShapeSliderDef> = {}): ShapeSliderDef => ({ id, label, group, ...extra });
-const MESH = { looks: ['stylized', 'three'] };
+const MESH = { looks: ['stylized', 'three', '2d'] };
 const FINE = { looks: ['stylized'] };
 
 /**
  * Face sliders every character carries. The stylized look uses all of
- * them; the low-poly and 2D looks use the ones that list them, or have no `looks`.
+ * them; the low-poly look and the 2D sprites drawn from it use the ones that list them, or have no `looks`.
  */
 export const PLACEHOLDER_SHAPE: ShapeSliderDef[] = [
-  def('Head', 'proportions', 'Proportions', { looks: ['three'] }),
+  def('Head', 'proportions', 'Proportions', { looks: ['three', '2d'] }),
   def('Head', 'faceWidth', 'Face width', MESH),
   def('Head', 'faceLength', 'Face length', FINE),
   def('Head', 'fullness', 'Fullness', FINE),

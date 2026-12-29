@@ -79,7 +79,21 @@ const designer = new Designer(document.getElementById('app')!, {
         return renderer;
       },
     },
-    { id: '2d', label: '2D', create: () => new Layered2DRenderer(registry, placeholderPack2D, { cache }) },
+    {
+      id: '2d',
+      label: '2D',
+      create: async () => {
+        const [{ SpriteRenderer }, { placeholderPackThree }, { attachSpriteControls, savedSpriteOptions }] = await Promise.all([
+          import('../renderers/sprites'),
+          import('../content/placeholder/three'),
+          import('./sprites'),
+        ]);
+        const renderer = new SpriteRenderer(registry, placeholderPackThree);
+        void renderer.setSpriteOptions(savedSpriteOptions());
+        attachSpriteControls(renderer, { name: () => designer.store.get().name, download: window.self === window.top });
+        return renderer;
+      },
+    },
   ],
 });
 
