@@ -175,6 +175,99 @@
         }
       },
       "additionalProperties": false
+    },
+    "skin": {
+      "type": "object",
+      "description": "Tattoos, scars, freckles, moles and makeup. Left out when there are none. Positions are on the body area, not in any model's units.",
+      "properties": {
+        "details": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "required": [
+              "design",
+              "area",
+              "x",
+              "y",
+              "size"
+            ],
+            "properties": {
+              "design": {
+                "type": "string",
+                "minLength": 1
+              },
+              "area": {
+                "enum": [
+                  "face",
+                  "neck",
+                  "torso",
+                  "leftArm",
+                  "rightArm",
+                  "leftLeg",
+                  "rightLeg"
+                ]
+              },
+              "x": {
+                "type": "number",
+                "minimum": -0.5,
+                "maximum": 0.5,
+                "description": "Face: across the paint square. Elsewhere: turns around the area from its front (arms: from the outside)."
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "From the top of the area to its end."
+              },
+              "size": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 40,
+                "description": "Centimeters."
+              },
+              "angle": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "makeup": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "color",
+              "strength"
+            ],
+            "properties": {
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

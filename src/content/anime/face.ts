@@ -4,11 +4,12 @@
  * cells of an atlas. Which cell an expression, viseme or blink uses comes from
  * the shared `resolveFace`. Drawn in centimeters on the head, y up.
  */
-import type { CharacterData } from '../../core';
+import type { CharacterData, MakeupValue } from '../../core';
 import type { LiveState } from '../../renderers/three/types';
 import { resolveFace, type BrowPose, type EyeKind, type MouthKind, type ResolvedFace } from '../placeholder/face';
 import { mix, withAlpha } from '../placeholder/face-realistic';
-import { EYE_X, EYE_Y, FACE_BOTTOM, FACE_CM, MOUTH_Y, NOSE_Y } from './head';
+import { drawFaceSkin, faceSkinKey, type FaceFit } from '../skin/face';
+import { EYE_X, EYE_Y, FACE_BOTTOM, FACE_CM, MOUTH_Y, NOSE_Y, paintArea } from './head';
 
 type G = CanvasRenderingContext2D;
 type P = readonly [number, number];
@@ -110,8 +111,8 @@ export function faceCells(character: CharacterData, state: LiveState): FaceCell[
 }
 
 /** What the atlas's drawings depend on. */
-export const atlasKey = ({ parts, tints, shape }: CharacterData): string =>
-  JSON.stringify([parts.eyes, parts.brows, parts.mouth, parts.body, tints.skin, tints.eyes, tints.hair, shape?.eyeSize, shape?.eyeOpen, shape?.eyeTilt, shape?.mouthWidth]);
+export const atlasKey = ({ parts, tints, shape, skin }: CharacterData): string =>
+  JSON.stringify([skin?.makeup?.lipstick, parts.eyes, parts.brows, parts.mouth, parts.body, tints.skin, tints.eyes, tints.hair, shape?.eyeSize, shape?.eyeOpen, shape?.eyeTilt, shape?.mouthWidth]);
 
 /** Draws every cell for one character, on a transparent sheet. */
 export function drawFaceAtlas(canvas: HTMLCanvasElement, character: CharacterData): void {
@@ -140,7 +141,7 @@ export function drawFaceAtlas(canvas: HTMLCanvasElement, character: CharacterDat
       const [kind, open] = ({ low: ['open', 0.34], shut: ['closedDown', 1], happy: ['closedUp', 1] } as Record<string, [EyeKind, number]>)[b] ?? [b as EyeKind, 1];
       drawEye(g, neutral, kind, side, open, character, skin, lashes);
     } else if (feature === 'mouth') {
-      drawMouth(g, a as MouthKind, 0, neutral.mouthWidth, skin);
+      drawMouth(g, a as MouthKind, 0, neutral.mouthWidth, skin, character.skin?.makeup?.lipstick);
     } else {
       const [expression, side] = a.split(':');
       drawBrow(g, neutral, resolveFace(character, { expression }).brows[side ? 1 : 0], browColor);
@@ -151,8 +152,20 @@ export function drawFaceAtlas(canvas: HTMLCanvasElement, character: CharacterDat
 
 // ---------------------------------------------------------------- what stays put
 
-export const baseKey = ({ parts, tints, shape }: CharacterData): string =>
-  JSON.stringify([tints.skin, parts.beard, parts.beard && tints.hair, shape?.eyeSpacing, shape?.mouthHeight, shape?.noseLength]);
+export const baseKey = (character: CharacterData): string => {
+  const { parts, tints, shape } = character;
+  return JSON.stringify([faceSkinKey(character), tints.skin, parts.beard, parts.beard && tints.hair, shape?.eyeSpacing, shape?.mouthHeight, shape?.noseLength]);
+};
+
+/** Centimeters per unit of the paint square on this head, and its features in units. */
+export function animeFit({ shape = {} }: CharacterData): FaceFit {
+  const cm = [EYE_X / 21.6, (EYE_Y - MOUTH_Y) / 59] as const;
+  return {
+    cm,
+    eye: { x: 21.6 * (1 + 0.16 * (shape.eyeSpacing ?? 0)), y: 104, w: 2.45 / cm[0], h: 1.55 / cm[1] },
+    mouth: { y: 163 - (0.6 * (shape.mouthHeight ?? 0)) / cm[1], w: 1.65 / cm[0] },
+  };
+}
 
 /** Skin, blush, nose and beard, under the features. */
 export function drawFaceBase(g: G, character: CharacterData): void {
@@ -178,6 +191,16 @@ export function drawFaceBase(g: G, character: CharacterData): void {
   g.fillStyle = withAlpha(mix(skin, '#8a2f2a', 0.62), 0.8);
   taper(g, (t) => cubic([-0.2, noseY - 0.42], [0, noseY - 0.52], [0.2, noseY - 0.45], [0.3, noseY - 0.22], t), (t) => 0.05 * Math.sin(Math.PI * t));
   spot(g, -0.08, noseY + 0.28, 0.22, 0.26, '#ffffff', 0.5);
+  // Freckles, scars and makeup, under the beard and the features.
+  const sheet = document.createElement('canvas');
+  sheet.width = sheet.height = faceSkinKey(character) ? size : 1;
+  if (sheet.width > 1) {
+    drawFaceSkin(sheet.getContext('2d')!, character, animeFit(character));
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(sheet, ...paintArea(size));
+    g.restore();
+  }
   drawBeard(g, character, MOUTH_Y + 0.6 * (shape.mouthHeight ?? 0));
 }
 
@@ -320,10 +343,25 @@ function drawBrow(g: G, face: ResolvedFace, pose: BrowPose, color: string): void
   taper(g, (t) => cubic(a, [-0.5, lerp(a[1], d[1], 0.33) + arch], [1.2, lerp(a[1], d[1], 0.66) + arch * 1.2], d, t), (t) => style.width * 0.024 * (0.45 + 0.55 * Math.min(1, t * 5)) * (1 - t ** 2.2) + 0.012);
 }
 
-function drawMouth(g: G, kind: MouthKind, y: number, width: number, skin: string): void {
+function drawMouth(g: G, kind: MouthKind, y: number, width: number, skin: string, lipstick?: MakeupValue): void {
   const w = 1.65 * width;
-  const ink = mix(skin, '#6a1a1e', 0.78);
-  const lip = (at: number) => spot(g, 0, at, 0.85, 0.2, mix(skin, '#e0503f', 0.7), 0.45);
+  const ink = lipstick ? mix(mix(skin, '#6a1a1e', 0.78), mix(lipstick.color, '#1a0a10', 0.35), lipstick.strength) : mix(skin, '#6a1a1e', 0.78);
+  /** Closed lips: a hint of the lower one, or both painted around the line. */
+  const lip = (at: number, bend = 0) => {
+    if (!lipstick) return spot(g, 0, at, 0.85, 0.2, mix(skin, '#e0503f', 0.7), 0.45);
+    g.save();
+    g.globalCompositeOperation = 'destination-over';
+    g.fillStyle = withAlpha(lipstick.color, 0.25 + 0.7 * lipstick.strength);
+    const h = w * 0.62;
+    g.beginPath();
+    g.moveTo(-h, y + bend);
+    g.quadraticCurveTo(-h * 0.45, y + 0.36, 0, y + 0.2);
+    g.quadraticCurveTo(h * 0.45, y + 0.36, h, y + bend);
+    g.bezierCurveTo(h * 0.6, y - 0.62, -h * 0.6, y - 0.62, -h, y + bend);
+    g.fill();
+    g.restore();
+    spot(g, -0.12, y - 0.26, 0.3, 0.09, '#ffffff', 0.4);
+  };
   const line = (a: P, b: P, c: P, d: P) => {
     g.fillStyle = ink;
     taper(g, (t) => cubic(a, b, c, d, t), (t) => 0.035 + 0.035 * Math.abs(2 * t - 1) ** 3 + 0.03 * Math.sin(Math.PI * t));
@@ -355,6 +393,14 @@ function drawMouth(g: G, kind: MouthKind, y: number, width: number, skin: string
     }
     g.restore();
     path();
+    if (lipstick) {
+      g.strokeStyle = withAlpha(lipstick.color, 0.25 + 0.7 * lipstick.strength);
+      g.lineWidth = 0.36;
+      g.save();
+      g.globalCompositeOperation = 'destination-over';
+      g.stroke();
+      g.restore();
+    }
     g.strokeStyle = ink;
     g.lineWidth = 0.09;
     g.stroke();

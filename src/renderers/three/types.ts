@@ -1,9 +1,10 @@
 import type { SpringCollider, SpringParams } from './springs';
 import type { IconShot } from '../../core/icons';
 import type { Grip } from './grab';
-import type { AnimationClip, Intersection, Material, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
+import type { AnimationClip, BufferGeometry, Intersection, Material, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { ViewOptionKey, ViewOptions } from '../../core/options';
 import type { AssetPack } from '../../core/renderer';
+import type { SkinPlace } from '../../core/skin';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 
 export interface MaterialOptions {
@@ -197,6 +198,12 @@ export interface PropDef {
   position?: [number, number, number];
   quaternion?: [number, number, number, number];
   animate?(object: Object3D, motion: PropMotion): void;
+}
+
+/** Skin that details can be placed on: a mesh's `userData.skin`. */
+export interface SkinSurface {
+  /** The place at a point of a triangle, given as the shares of its corners. */
+  place(geometry: BufferGeometry, face: { a: number; b: number; c: number }, corners: readonly [number, number, number]): SkinPlace | null;
 }
 
 export interface ThreePack extends AssetPack<ThreeBinding> {

@@ -10,6 +10,7 @@
 import type { FaceData } from './face';
 import type { Personality } from './personality';
 import type { LikenessData, ShapeData } from './shape';
+import type { SkinData } from './skin';
 import type { Stats } from './stats';
 
 export type SlotId = string;
@@ -136,6 +137,8 @@ export interface CharacterData {
   shape?: ShapeData;
   /** Personal face scan worn in the stylized look. Only its id; the scan is a separate private file. */
   likeness?: LikenessData;
+  /** Tattoos, scars, freckles, moles and makeup. Left out when there are none. */
+  skin?: SkinData;
   created: string;
   updated: string;
 }

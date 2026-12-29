@@ -31,6 +31,8 @@ export interface RealisticFaceInput {
   skin: string;
   iris: string;
   hair: string;
+  /** Turns the lips' own color into what is worn on them. */
+  lips?: (own: string) => string;
   features: ReadonlySet<string>;
 }
 
@@ -338,7 +340,8 @@ function drawLips(ctx: CanvasRenderingContext2D, input: RealisticFaceInput, mx: 
     outerUp[N] = outerLow[N] = { x: R.x + ring, y: my };
   }
 
-  const lip = mix(mix(input.skin, '#b8424f', 0.42), '#000000', 0.06);
+  const own = mix(mix(input.skin, '#b8424f', 0.42), '#000000', 0.06);
+  const lip = input.lips?.(own) ?? own;
   const lipDark = mix(lip, '#3a1218', 0.28);
   const lipLine = mix(input.skin, '#2a0c0e', 0.78);
 

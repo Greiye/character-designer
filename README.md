@@ -170,6 +170,10 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
   "stats": { "str": 4, "dex": 7, "con": 5, "int": 8, "wis": 6, "cha": 5, "luck": 5 },
   "face": { "expression": "smug" },
   "shape": { "jaw": 0.4, "eyeSpacing": -0.2 },
+  "skin": {
+    "details": [{ "design": "tattoo.rose", "area": "rightArm", "x": 0.14, "y": 0.57, "size": 11 }],
+    "makeup": { "lipstick": { "color": "#b3202e", "strength": 0.7 } }
+  },
   "created": "2026-12-02T09:00:00.000Z",
   "updated": "2026-12-02T09:05:00.000Z",
   "check": "1a2b3c4d5e6f70"
@@ -184,6 +188,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
 - `stats` (v2) holds point-buy stats, e.g. `{ "str": 7, "int": 6, "luck": 4 }`. They are **cosmetic**: games show them as flavor (titles, dialogue, idle animations) and never use them for gameplay numbers.
 - `face` (v2) holds the default expression and an optional painted layer: `{ "expression": "smug", "paint": "data:image/png;base64,…" }`.
 - `shape` (v3) holds the face sliders, `-1` to `1`; sliders at 0 are left out.
+- `skin` is optional: tattoos, scars, freckles, moles and makeup, see [Skin details and makeup](#skin-details-and-makeup). Files without it load as before.
 - `likeness` (v3) names the face scan the stylized look wears: `{ "id": "me", "name": "Me" }`. The scan itself is never in the file.
 - `check` (v2) is a checksum of everything else, written on export. `importCharacter` returns `integrity: 'ok' | 'modified' | 'unsealed'`. A `modified` file was hand-edited after export: it **still loads**, and the designer shows an "Edited outside the designer" tag. Anyone can recompute the checksum, so treat it as a tamper hint between friends, not security.
 - v1 and v2 files load and upgrade. The old single `accessory` slot moves to its new area slot (a part saved under a slot the registry no longer has follows the part to its new slot).
@@ -213,6 +218,27 @@ const view = new ThreeRenderer(registry, placeholderPackThree);
 await view.render(character);
 await view.setExpression('laugh'); // null goes back to the default
 ```
+
+## Skin details and makeup
+
+The Skin tab puts tattoos, scars, freckles and moles on the body, and eye shadow, eyeliner, blush and lipstick on the face. They are drawn into the skin's color, so they add no triangles, and they show in the 3D looks and the sprites. "Place on the body" lets you tap or drag on bare skin in the preview.
+
+```ts
+import { PLACEHOLDER_SKIN, drawSkinDesign } from '@greiye/character-designer/content/placeholder';
+
+const store = new CharacterStore(registry, undefined, { skin: PLACEHOLDER_SKIN });
+const i = store.addSkinDetail('tattoo.rose');            // at the design's usual place
+store.setSkinDetail(i, { area: 'leftLeg', x: 0, y: 0.7, size: 9, angle: 15, color: '#8a2331' });
+store.setMakeup('lipstick', { color: '#b3202e', strength: 0.7 }); // null takes it off
+
+new Designer(element, { registry, renderers, skin: { ...PLACEHOLDER_SKIN, draw: drawSkinDesign } }); // turns the tab on
+```
+
+- A place is saved on the body, not on a model, so it stays on the same spot in every look and body type. `area` is `face`, `neck`, `torso`, `leftArm`, `rightArm`, `leftLeg` or `rightLeg`. `x` is turns around it from the front (`0.5` is the back), `y` runs from its top (0) to its end (1), and `size` is in centimeters. On the face, `x` and `y` are the same square as the face paint. Up to 40 details, later ones on top.
+- Order on the face: skin, makeup and details, then face paint. Clothes, armor and hair cover them.
+- Import with `importCharacter(json, registry, { skin: PLACEHOLDER_SKIN })` drops designs that don't exist, with a warning. Without `skin` everything readable is kept.
+- To add a design: draw it in `src/content/skin/designs.ts` and list it in `DESIGNS` with its usual places. All art there is original canvas drawing.
+- For a new 3D look: give `SkinLayer` (`src/content/skin/layer.ts`) the bind pose joints, `prepare` the skin geometry, `patch` its material and call `update` on each render.
 
 ## Accessories and attach points
 
@@ -499,6 +525,7 @@ src/
   content/lowpoly/      low-poly characters: body, clothes, hair, faces, atlases, merged mesh
   content/anime/        anime characters: head, face atlas, hair, shading
   content/stylized/     stylized characters: pack, cage math, materials, skin painting, face scans
+  content/skin/         tattoos, scars, freckles, moles and makeup: designs, body chart, shader layer
   content/portrait/     portrait art: faces, hair, clothes, accessories
   content/placeholder/  placeholder registry, SVG art, low-poly 3D pack, face decals, stats, personality tables
   content/stage/        backgrounds, props and scenery

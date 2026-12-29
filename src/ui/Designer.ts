@@ -12,6 +12,7 @@ import type { ShapeSliderDef } from '../core/shape';
 import type { CharacterData, PartId, PartSetDef, SlotDef, SlotId, TintChannelId } from '../core/types';
 import { DEFAULT_VIEW_OPTIONS, hideableSlots, mergeViewOptions, type ViewOptions } from '../core/options';
 import { button, el } from './dom';
+import { SkinPanel, type SkinOptions } from './SkinPanel';
 import { OptionsPanel } from './OptionsPanel';
 import css from './styles.css?inline';
 
@@ -76,6 +77,8 @@ export interface DesignerOptions {
   face?: FaceOptions;
   /** Face sliders. Adds a Face shape tab. Ignored for the store when `store` is given. */
   shape?: ShapeSliderDef[];
+  /** Tattoos, scars, freckles, moles and makeup. Adds a Skin tab. Ignored for the store when `store` is given. */
+  skin?: SkinOptions;
   /** Lets people put a personal face scan on a character (on the Face shape tab). */
   scans?: ScanOptions;
   /** localStorage key for autosave, or null to turn it off. */
@@ -96,6 +99,7 @@ const DEFAULT_STORAGE_KEY = 'character-designer:current';
 const PERSONALITY_TAB = '__personality';
 const STATS_TAB = '__stats';
 const SHAPE_TAB = '__shape';
+const SKIN_TAB = '__skin';
 /** How many steps Undo goes back, and how close together changes count as one (dragging a slider). */
 const UNDO_STEPS = 50;
 const UNDO_MERGE_MS = 500;
@@ -135,6 +139,7 @@ export class Designer {
   private readonly scanInput: HTMLInputElement;
   private scanList: ScanInfo[] = [];
   private close = false;
+  private skinPanel: SkinPanel | null = null;
   private paintCanvas: HTMLCanvasElement | null = null;
   private paintBg: HTMLCanvasElement | null = null;
   private paintCommitted: string | undefined;
@@ -164,6 +169,7 @@ export class Designer {
         stats: options.stats,
         expressions: options.face?.expressions,
         shape: options.shape,
+        skin: options.skin,
       });
     this.personality = this.store.personality;
     this.stats = this.store.stats;
@@ -264,6 +270,14 @@ export class Designer {
       if (face) face.after(tab);
       else this.tabs.appendChild(tab);
     }
+    if (options.skin && this.store.skin) {
+      const tab = button('Skin', () => this.showCategory(SKIN_TAB), 'cd-tab');
+      tab.setAttribute('role', 'tab');
+      tab.dataset.category = SKIN_TAB;
+      const before = this.tabs.querySelector(`[data-category="${SHAPE_TAB}"]`) ?? this.tabs.querySelector(`[data-category="${options.face?.category ?? 'face'}"]`);
+      if (before) before.after(tab);
+      else this.tabs.appendChild(tab);
+    }
     if (this.stats) {
       const tab = button('Stats', () => this.showCategory(STATS_TAB), 'cd-tab');
       tab.setAttribute('role', 'tab');
@@ -316,6 +330,7 @@ export class Designer {
       this.optionsButton.hidden = !renderer.viewOptions?.length;
       if (this.optionsButton.hidden) this.showOptions(false);
       if (this.close) renderer.focus?.('head');
+      this.skinPanel?.sync();
       this.markSliders();
       this.setStatus('');
     } catch (error) {
@@ -373,9 +388,10 @@ export class Designer {
 
   /** Whether a change is only a slider or a color, as while dragging one. */
   private sameKind(next: CharacterData): boolean {
-    const { parts, name, face, personality, stats, likeness } = this.lastCharacter;
+    const { parts, name, face, personality, stats, likeness, skin } = this.lastCharacter;
     return next.parts === parts && next.name === name && next.face === face
-      && next.personality === personality && next.stats === stats && next.likeness === likeness;
+      && next.personality === personality && next.stats === stats && next.likeness === likeness
+      && next.skin?.details?.length === skin?.details?.length;
   }
 
   /** Fades the ends of the tab row that have more tabs past them. */
@@ -400,6 +416,7 @@ export class Designer {
     this.destroyed = true;
     window.removeEventListener('resize', this.fadeTabs);
     this.unsubscribe();
+    this.skinPanel?.destroy();
     cancelAnimationFrame(this.frame);
     clearTimeout(this.thumbTimer);
     clearTimeout(this.saveTimer);
@@ -437,6 +454,13 @@ export class Designer {
     this.body.replaceChildren();
     this.paintCanvas = null;
     this.paintBg = null;
+    this.skinPanel?.destroy();
+    this.skinPanel = null;
+    if (id === SKIN_TAB && this.options.skin) {
+      this.skinPanel = new SkinPanel(this.store, this.options.skin, this.stage, () => this.renderer);
+      this.body.appendChild(this.skinPanel.element);
+      return;
+    }
     if (id === SHAPE_TAB) {
       this.showShape();
       return;
@@ -1004,6 +1028,7 @@ export class Designer {
     this.syncFace();
     this.syncSwatches();
     this.syncPieces();
+    this.skinPanel?.sync();
     const character = this.store.get();
     for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile')) {
       const slot = tile.dataset.slot!;
@@ -1017,7 +1042,7 @@ export class Designer {
       chip.classList.toggle('is-selected', worn);
       chip.setAttribute('aria-pressed', String(worn));
     }
-    for (const swatch of this.body.querySelectorAll<HTMLElement>('.cd-swatch')) {
+    for (const swatch of this.body.querySelectorAll<HTMLElement>('.cd-swatch[data-channel]')) {
       swatch.classList.toggle('is-selected', character.tints[swatch.dataset.channel!] === swatch.dataset.color);
     }
     for (const picker of this.body.querySelectorAll<HTMLInputElement>('.cd-picker')) {
@@ -1190,7 +1215,7 @@ export class Designer {
   }
 
   private importOptions() {
-    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions, shape: this.store.shape };
+    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions, shape: this.store.shape, skin: this.store.skin };
   }
 
   private save(): void {
