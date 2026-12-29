@@ -4,7 +4,7 @@
  * already. An outline says what to keep, as metres to the nearest edge, so
  * hems and necklines come out smooth on any body.
  */
-import { MODELED_ON, type HumanAsset, type Sex } from './human';
+import { STANDARD, type HumanAsset, type Sex } from './human';
 import { ramp, type BodySpot } from './wear';
 
 /** What `Figure.addGarment` needs of a garment, from the asset or from here. */
@@ -246,9 +246,9 @@ type Pairs = readonly (readonly [number, number])[];
  */
 const MEASURES: Record<Sex, { y: Pairs; z: Pairs; x: Pairs }> = {
   m: {
-    y: [[0, 0], [0.552, 0.51], [0.883, 0.838], [1.054, 0.955], [1.217, 1.093], [1.289, 1.212], [1.388, 1.297], [1.453, 1.36], [1.491, 1.409], [1.541, 1.485], [1.566, 1.51]],
-    z: [[0.88, 0.035], [1.2, 0.03], [1.39, 0.045], [1.49, 0.05], [1.55, 0.09]],
-    x: [[0, 1], [2, 1]],
+    y: [[0, 0], [0.526, 0.51], [0.864, 0.838], [0.985, 0.955], [1.128, 1.093], [1.258, 1.212], [1.351, 1.297], [1.418, 1.36], [1.469, 1.409], [1.548, 1.485], [1.573, 1.51]],
+    z: [[0, 0.046], [2, 0.046]],
+    x: [[0, 0.97], [2, 0.97]],
   },
   f: {
     y: [[0, 0], [0.543, 0.51], [0.846, 0.838], [1, 0.955], [1.16, 1.09], [1.245, 1.212], [1.335, 1.297], [1.4, 1.36], [1.441, 1.409], [1.494, 1.485], [1.515, 1.51]],
@@ -258,7 +258,7 @@ const MEASURES: Record<Sex, { y: Pairs; z: Pairs; x: Pairs }> = {
 };
 /** The places outlines are measured in, taken from the body itself: a level hem comes out level on it. */
 export function ownSpots(human: HumanAsset, sex: Sex, spots: readonly BodySpot[]): BodySpot[] {
-  const at = human.floats(`pos.${MODELED_ON[sex]}`);
+  const at = human.floats(`pos.${STANDARD[sex]}`);
   const own = MEASURES[sex];
   const within = (pairs: Pairs, v: number) => through(pairs, Math.min(pairs[pairs.length - 1]![0], Math.max(pairs[0]![0], v)));
   return spots.map((s, v) => {
@@ -615,8 +615,8 @@ export class CutGarments {
   }
 
   private model(sex: Sex): Model {
-    const { leftUpperArm: shoulder, leftHand: wrist } = this.human.meta.bodies[`body.${MODELED_ON[sex]}`]!.joints;
-    return { at: this.human.floats(`pos.${MODELED_ON[sex]}`), shoulder: shoulder!, wrist: wrist! };
+    const { leftUpperArm: shoulder, leftHand: wrist } = this.human.meta.bodies[`body.${STANDARD[sex]}`]!.joints;
+    return { at: this.human.floats(`pos.${STANDARD[sex]}`), shoulder: shoulder!, wrist: wrist! };
   }
 
   get(name: string, sex: Sex): GarmentData | null {
@@ -628,7 +628,7 @@ export class CutGarments {
       if (CUTS[name]) data = tailor(this.human, CUTS[name], spots, this.model(sex));
       else if (KNOTS[name]) data = tie(KNOTS[name], spots, skin());
       else if (GUARDS[name]) data = guard(GUARDS[name], spots, skin());
-      else if (SOLES[name]) data = sole(SOLES[name], spots, skin(), this.human.floats(`pos.${MODELED_ON[sex]}`));
+      else if (SOLES[name]) data = sole(SOLES[name], spots, skin(), this.human.floats(`pos.${STANDARD[sex]}`));
       else return null;
       this.made.set(key, data);
     }

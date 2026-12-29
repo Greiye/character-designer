@@ -28,6 +28,7 @@ import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './clo
 import {
   HumanAsset,
   MODELED_ON,
+  STANDARD,
   PART_SHAPE,
   addMorph,
   addNormals,
@@ -911,7 +912,7 @@ class Figure {
     // The head carries hair; what hangs below the neck goes partly with the chest, and sways.
     const HEAD = HUMANOID_BONES.indexOf('head');
     const CHEST = HUMANOID_BONES.indexOf('chest');
-    const at = human.meta.bodies[`body.${MODELED_ON[this.sex]}`]!;
+    const at = human.meta.bodies[`body.${STANDARD[this.sex]}`]!;
     const si = new Uint8Array(count * 4);
     const sw = new Uint8Array(count * 4);
     const flex = new Float32Array(count);

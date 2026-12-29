@@ -424,7 +424,7 @@ const pack = await loadStylizedPack('/stylized/', { scans: browserFaceScans() })
 const view = new ThreeRenderer(registry, pack);
 ```
 
-- **Hand-painted characters** built on [Quaternius'](https://quaternius.com) Universal Base Characters (CC0): male and female body, eyes, brows, hair and beard.
+- **Hand-painted characters** built on [Quaternius'](https://quaternius.com) Universal Base Characters (CC0): heads, female body, eyes, brows, hair and beard. The male body below the head is [MakeHuman's](http://www.makehumancommunity.org) regular male (CC0).
 - **Same ids as the other looks.** Every registry part has a stylized version, on the same 17 bones, clips and attach points as the low-poly body.
 - **One hidden control mesh, the cage,** carries everything. Sliders, expressions, scans and clothes change the cage; the visible meshes follow the cage triangle each of their vertices sits on (`ride()` in `pack.ts`). So a new body or hairstyle needs binding to the cage once, and then has all sliders and expressions.
 - **Clothes** carry simulated folds with painted shading. At runtime `ClothSheet` (`src/content/stylized/cloth.ts`) hangs them on a net of springs: hems, open jackets, wide sleeves and the robe lag, swing and settle, and can't sink into the body or legs. How loose each garment is where is set in `CLOTH` in `pack.ts`. It runs with the spring bones: `renderer.update(dt)` or `updateSprings(dt)` in a game, off with `springs: false` or `setOptions({ clothPhysics: false })`. Armor plates stay rigid. Hair leans with one spring bone in the head, long locks more than short ones, and follows the hair physics, bounce and wind options.
