@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softLimit, type Grip } from '../../renderers/three/grab';
 
 /**
  * Spring cloth for the stylized look.
@@ -15,6 +16,8 @@ export interface SheetPoint {
   slack: number;
   /** How far it may move in, toward the body. */
   inward: number;
+  /** 0 to 1: how freely fingers can pull it, less where armor lies on it (default 1). */
+  give?: number;
 }
 
 export interface LegCapsule {
@@ -22,6 +25,20 @@ export interface LegCapsule {
   to: string;
   r0: number;
   r1: number;
+}
+
+interface Pinched {
+  /** The points under the fingers, with weights that add up to 1. */
+  near: readonly (readonly [point: number, weight: number])[];
+  /** Everything drawn along, with how much. */
+  points: [point: number, share: number][];
+  /** Furthest it can be pulled, in metres. */
+  reach: number;
+  /** Where the fingers are, in world space. */
+  to: THREE.Vector3 | null;
+  /** Where they took hold, and from there to the points, in world and frame space. */
+  from: THREE.Vector3;
+  bias: THREE.Vector3 | null;
 }
 
 const STEP = 1 / 60;
@@ -44,6 +61,10 @@ export class ClothSheet {
   private readonly edges: Uint16Array;
   private readonly length: Float32Array;
   private readonly room: Float32Array;
+  /** Room beyond its slack that a pulled point has, in metres. Fades once let go. */
+  private readonly extra: Float32Array;
+  private readonly at: Map<number, number>;
+  private pinch: Pinched | null = null;
   private readonly matrices: THREE.Matrix4[];
   private readonly capsules: { a: THREE.Vector3; b: THREE.Vector3; def: LegCapsule }[];
   /** Movement of the body under the sheet in the bind pose, by base vertex id. The sheet hangs on the moved body. */
@@ -70,7 +91,8 @@ export class ClothSheet {
     this.delta = new Float32Array(count * 3);
     [this.rest, this.restNormal, this.target, this.normal, this.cur, this.prev, this.shown] = [make(), make(), make(), make(), make(), make(), make()];
     this.turn = make(9);
-    const at = new Map(Array.from(verts, (v, i) => [v, i] as const));
+    this.extra = make(1);
+    const at = (this.at = new Map(Array.from(verts, (v, i) => [v, i] as const)));
     const seen = new Set<number>();
     const edges: number[] = [];
     for (let t = 0; t < triangles.length; t += 3) {
@@ -113,6 +135,78 @@ export class ClothSheet {
   /** Drops all motion: the garment sits where the skeleton puts it. */
   reset(): void {
     this.fresh = true;
+  }
+
+  /**
+   * A pinch of cloth around some base vertices (with weights). Nothing moves
+   * until it is pulled. Null where the cloth is held down.
+   */
+  grab(spot: readonly (readonly [vertex: number, weight: number])[], from: THREE.Vector3): Grip | null {
+    const near = spot.flatMap(([v, w]) => (this.at.has(v) && w > 0 ? [[this.at.get(v)!, w] as const] : []));
+    const total = near.reduce((sum, [, w]) => sum + w, 0);
+    if (!total) return null;
+    const c = [0, 0, 0];
+    let slack = 0;
+    let give = 0;
+    for (const [i, w] of near) {
+      const k = w / total;
+      for (let a = 0; a < 3; a++) c[a] = c[a]! + this.rest[i * 3 + a]! * k;
+      slack += this.points[i]!.slack * this.looseness * k;
+      give += (this.points[i]!.give ?? 1) * k;
+    }
+    if (give < 0.3) return null;
+    const radius = 0.13 + 0.2 * slack;
+    const points: Pinched['points'] = [];
+    for (let i = 0; i < this.points.length; i++) {
+      const d2 = ((this.rest[i * 3]! - c[0]!) ** 2 + (this.rest[i * 3 + 1]! - c[1]!) ** 2 + (this.rest[i * 3 + 2]! - c[2]!) ** 2) / radius ** 2;
+      if (d2 < 1) points.push([i, (1 - d2) ** 2 * (this.points[i]!.give ?? 1)]);
+    }
+    const pinch: Pinched = { near: near.map(([i, w]) => [i, w / total] as const), points, reach: 0.12 + 0.6 * slack, from: from.clone(), to: null, bias: null };
+    const release = () => {
+      if (this.pinch === pinch) this.pinch = null;
+    };
+    let held = true;
+    return {
+      pull: (point) => {
+        if (!held) return;
+        this.pinch = pinch;
+        (pinch.to ??= new THREE.Vector3()).copy(point);
+      },
+      release: () => {
+        held = false;
+        release();
+      },
+      step: () => held,
+      end: () => {
+        held = false;
+        release();
+      },
+    };
+  }
+
+  /** Draws the pinched points toward the pointer. */
+  private tug(scale: number, toFrame: THREE.Matrix4): void {
+    if (!this.pinch?.to) return;
+    const { near, points, reach, from, to } = this.pinch;
+    const { cur, target } = this;
+    const middle = (p: Float32Array) => near.reduce((v, [i, w]) => {
+      for (let a = 0; a < 3; a++) v.setComponent(a, v.getComponent(a) + p[i * 3 + a]! * w);
+      return v;
+    }, new THREE.Vector3());
+    this.pinch.bias ??= middle(cur).sub(from.clone().applyMatrix4(toFrame));
+    const by = to.clone().applyMatrix4(toFrame).add(this.pinch.bias).sub(middle(target));
+    softLimit(by, reach * scale);
+    for (const [i, k] of points) {
+      this.extra[i] = Math.max(this.extra[i]!, reach * k);
+      for (let a = 0; a < 3; a++) {
+        const j = i * 3 + a;
+        cur[j] = cur[j]! + (target[j]! + by.getComponent(a) * k - cur[j]!) * 0.6 * k;
+      }
+    }
+  }
+
+  private slackOf(i: number): number {
+    return this.points[i]!.slack * this.looseness + this.extra[i]!;
   }
 
   /** Posed place, normal and rotation of every point, in frame space. */
@@ -168,6 +262,7 @@ export class ClothSheet {
       this.accumulator = 0;
       this.cur.set(this.target);
       this.prev.set(this.target);
+      this.extra.fill(0);
       // A capsule never pushes a point that already rests that close to the leg.
       this.capsules.forEach((c, k) => {
         for (let i = 0; i < this.verts.length; i++) this.room[i * this.capsules.length + k] = Math.max(0, this.toCapsule(this.target, i, c).distance - 0.002 * scale);
@@ -181,22 +276,23 @@ export class ClothSheet {
       while (this.accumulator >= STEP) {
         this.accumulator -= STEP;
         this.time += STEP;
-        this.step(scale, down, wind);
+        this.step(scale, down, wind, toFrame);
       }
     }
     return this.publish(scale);
   }
 
-  private step(scale: number, down: THREE.Vector3, wind: THREE.Vector3): void {
+  private step(scale: number, down: THREE.Vector3, wind: THREE.Vector3, toFrame: THREE.Matrix4): void {
     const { cur, prev, target, points, turn } = this;
     for (let i = 0; i < points.length; i++) {
-      const slack = points[i]!.slack * this.looseness;
+      this.extra[i] = this.extra[i]! < 1e-4 ? 0 : this.extra[i]! * 0.9;
+      const slack = this.slackOf(i);
       const j = i * 3;
       if (!slack) {
         for (let k = 0; k < 3; k++) prev[j + k] = cur[j + k] = target[j + k]!;
         continue;
       }
-      const loose = Math.min(1, slack / 0.12);
+      const loose = Math.min(1, (points[i]!.slack * this.looseness) / 0.12);
       const pull = 0.32 * (1 - loose) ** 2 + 0.014;
       const keep = 0.86 + 0.1 * loose;
       // Gusts travel over the cloth, so it ripples instead of leaning.
@@ -211,11 +307,13 @@ export class ClothSheet {
       }
     }
     for (let round = 0; round < ITERATIONS; round++) {
+      this.tug(scale, toFrame);
       for (let e = 0; e < this.length.length; e++) {
         const ia = this.edges[e * 2]!;
         const ib = this.edges[e * 2 + 1]!;
-        const wa = points[ia]!.slack ? 1 : 0;
-        const wb = points[ib]!.slack ? 1 : 0;
+        const wa = this.slackOf(ia) ? 1 : 0;
+        const wb = this.slackOf(ib) ? 1 : 0;
+        if (!wa && !wb) continue;
         const a = ia * 3;
         const b = ib * 3;
         const x = cur[a]! - cur[b]!, y = cur[a + 1]! - cur[b + 1]!, z = cur[a + 2]! - cur[b + 2]!;
@@ -235,7 +333,7 @@ export class ClothSheet {
     const legs = this.capsules.length;
     for (let i = 0; i < points.length; i++) {
       const { inward } = points[i]!;
-      const slack = points[i]!.slack * this.looseness;
+      const slack = this.slackOf(i);
       if (!slack) continue;
       const j = i * 3;
       let x = cur[j]! - target[j]!, y = cur[j + 1]! - target[j + 1]!, z = cur[j + 2]! - target[j + 2]!;

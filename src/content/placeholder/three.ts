@@ -75,6 +75,7 @@ export const placeholderPackThree: ThreePack = {
   viewOptions: ['textureStyle', 'bodyPhysics', 'bodySoftness'],
   parts,
   update: (root, character, state) => (Figure.of(root)?.update(character, state) ? 'springs' : undefined),
+  grab: (root, hit) => Figure.of(root)?.grab(hit) ?? null,
   simulate: (root, dt, frame) => Figure.of(root)?.simulate(dt, frame) ?? false,
   setOptions: (root, options) => {
     const figure = Figure.of(root);

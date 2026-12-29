@@ -5,6 +5,7 @@ import type { LiveState } from '../../renderers/three/types';
 import { HUMANOID_BONES } from '../humanoid/rig';
 import { raceOf } from '../placeholder/races';
 import type { BodyInfo } from '../stylized/human';
+import type { HairPinch } from '../stylized/materials';
 import { atlasKey, baseKey, drawFaceAtlas, drawFaceBase, faceCells } from './face';
 import { hairGeometry } from './hair';
 import { EYE_Y, headGeometry, paintArea, type HeadFrame } from './head';
@@ -117,6 +118,7 @@ export class AnimeHead {
     info: BodyInfo,
     private readonly add: AddMesh,
     sway: { value: THREE.Vector3 },
+    pinch: HairPinch,
     private readonly options: AnimeOptions,
   ) {
     this.frame = headFrame(info);
@@ -130,7 +132,7 @@ export class AnimeHead {
       faceCells: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, -99, 0, 1)) },
     };
     this.uniforms.facePaint.value!.needsUpdate = true;
-    this.hairMaterial = hairMaterial(this.strands, sway);
+    this.hairMaterial = hairMaterial(this.strands, sway, pinch);
     this.face = this.add('face', this.skin(new THREE.BufferGeometry()), faceMaterial(this.baseMap, this.uniforms));
   }
 
@@ -151,6 +153,11 @@ export class AnimeHead {
     geometry.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true));
     return geometry;
+  }
+
+  /** Whether this mesh is hair that can be pulled. */
+  isHair(mesh: THREE.Object3D): boolean {
+    return mesh === this.hair.get('hair');
   }
 
   private changed(what: string, key: string): boolean {

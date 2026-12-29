@@ -1,5 +1,6 @@
 /** Soft two-tone shading for the anime look, and the materials of the head and hair. */
 import * as THREE from 'three';
+import { swayShader, type HairPinch } from '../stylized/materials';
 import { FACE_ATLAS } from './face';
 import { FACE_BOTTOM, FACE_CM } from './head';
 
@@ -126,14 +127,14 @@ export function strandTexture(): THREE.Texture {
 }
 
 /** Hair with strands, darker roots and a ring of shine. `flex` and `sway` are those of `swayingHair`. */
-export function hairMaterial(strands: THREE.Texture, sway: { value: THREE.Vector3 }): THREE.MeshStandardMaterial {
+export function hairMaterial(strands: THREE.Texture, sway: { value: THREE.Vector3 }, pinch: HairPinch): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ map: strands, side: THREE.DoubleSide, roughness: 1, vertexColors: true });
   material.userData.tintChannel = 'hair';
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.hairSway = sway;
+    swayShader(shader, sway, pinch, false);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float flex;\nattribute float ring;\nuniform vec3 hairSway;\nvarying float vRing;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += hairSway * flex;\nvRing = ring;');
+      .replace('#include <common>', '#include <common>\nattribute float ring;\nvarying float vRing;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRing = ring;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vRing;')
       .replace(

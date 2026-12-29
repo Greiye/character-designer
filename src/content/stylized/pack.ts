@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { CharacterData } from '../../core';
 import type { ViewOptions } from '../../core/options';
+import { Pinch, bindPoint, mainBone, type Grip } from '../../renderers/three/grab';
 import { springJoint } from '../../renderers/three/springs';
 import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack, UpdateResult } from '../../renderers/three/types';
 import { HUMANOID_ANIMATIONS } from '../humanoid/animations';
@@ -37,7 +38,7 @@ import { HERITAGE, RACES, raceOf, racePieces, raceStature, withRaceShape } from 
 import { curlCloud } from './curls';
 import { raceMeshes, shapeEars } from './race';
 import { decodeBase64, type FaceScan, type FaceScanStore } from './likeness';
-import { eyeTexture, fabricMaterial, outfitMaterial, setDetail, skinMaterial, swayingHair, swayingShadow, type Fabric } from './materials';
+import { PINCH_FLEX, eyeTexture, fabricMaterial, outfitMaterial, setDetail, skinMaterial, swayingHair, swayingShadow, type Fabric, type HairPinch } from './materials';
 import { paintSkin } from './skin';
 import { SOFT_BODIES, SoftCage } from './soft';
 import { WORN_PARTS, WORN_SLOTS, dress, ramp, type BodySpot, type Outfit } from './wear';
@@ -206,7 +207,7 @@ class Figure {
   private raceKey = '';
   private racial: THREE.Group[] = [];
   private curls: THREE.Mesh | null = null;
-  private readonly garments = new Map<string, { ref: Uint16Array; w: Uint8Array; per: number; move(cloth: Float32Array | null): void }>();
+  private readonly garments = new Map<string, { ref: Uint16Array; w: Uint8Array; per: number; mesh: THREE.SkinnedMesh; move(cloth: Float32Array | null): void }>();
   private readonly sheets: { sheet: ClothSheet; parts: { move(cloth: Float32Array | null): void }[] }[] = [];
   private clothFrame: THREE.Object3D | undefined;
   private readonly soft: SoftCage | null;
@@ -220,6 +221,10 @@ class Figure {
   private readonly hairSway = { value: new THREE.Vector3() };
   /** Stands in for the painted head, with its hair, eyes and mouth. */
   private readonly animeHead: AnimeHead | null = null;
+  private readonly hairPinch: HairPinch = { at: { value: new THREE.Vector3() }, by: { value: new THREE.Vector3() } };
+  private hairOn = true;
+  /** The latest pull on the hair, which has the uniforms. */
+  private lock: Grip | null = null;
 
   constructor(
     private readonly assets: StylizedAssets,
@@ -268,7 +273,7 @@ class Figure {
     this.hairMaterials = ([1, 2, 3] as const).map((n) => {
       const material = swayingHair(new THREE.MeshStandardMaterial({
         map: this.texture(`hair${n}`, true), normalMap: n < 3 ? this.texture(`hair${n as 1 | 2}.normal`) : null, side: THREE.DoubleSide, roughness: 0.6, metalness: 0,
-      }), this.hairSway);
+      }), this.hairSway, this.hairPinch);
       material.userData = { tintChannel: 'hair', shade: 1.7, shared: true };
       return material;
     });
@@ -277,7 +282,7 @@ class Figure {
     this.skinIndex = human.raw(`skin.${this.sex}.idx`) as Uint16Array;
     this.addSkin();
     if (anime) {
-      this.animeHead = new AnimeHead(this.info, (...mesh) => this.skinned(...mesh), this.hairSway, anime);
+      this.animeHead = new AnimeHead(this.info, (...mesh) => this.skinned(...mesh), this.hairSway, this.hairPinch, anime);
       return;
     }
     this.addSurface('teeth', new THREE.MeshStandardMaterial({ color: '#e6dfd0', roughness: 0.35, side: THREE.DoubleSide })).castShadow = false;
@@ -567,7 +572,7 @@ class Figure {
       move(null);
     };
     this.bound.set(`g.${name}`, { mesh, update, face: false });
-    this.garments.set(name, { ref, w, per: 3, move });
+    this.garments.set(name, { ref, w, per: 3, mesh, move });
   }
 
   private addGarment(name: string, outfit: Outfit): void {
@@ -667,7 +672,7 @@ class Figure {
       move(null);
     };
     this.bound.set(id, { mesh, update, face: false });
-    this.garments.set(name, { ref: ref as Uint16Array, w: w as Uint8Array, per: 4, move });
+    this.garments.set(name, { ref: ref as Uint16Array, w: w as Uint8Array, per: 4, mesh, move });
   }
 
   /** Hangs the loose garments of the outfit on spring sheets. */
@@ -697,7 +702,7 @@ class Figure {
         const along = arm > 0.4 ? Math.max(0, ((x - armX!) * (handX! - armX!) + (y - armY!) * (handY! - armY!)) / armLength2) : -1;
         const free = 1 - press(this.shared.spots[v]!);
         const { slack, inward } = def.point({ y, z: base[v * 3 + 2]!, along, hips: joints.hips![1]!, chest: joints.chest![1]!, knee: joints.leftLowerLeg![1]! });
-        return { slack: slack * free, inward: inward * free };
+        return { slack: slack * free, inward: inward * free, give: free };
       });
       const triangles = human.raw(def.net) as Uint16Array;
       const legs = def.legs ? LEGS : [];
@@ -713,11 +718,45 @@ class Figure {
   setOptions(options: ViewOptions): void {
     if (options.clothPhysics !== this.clothOn) this.clothFlat = false;
     this.clothOn = options.clothPhysics;
+    this.hairOn = options.hairPhysics;
     if (this.soft) this.soft.bodies.softness = options.bodyPhysics ? options.bodySoftness : 0;
     for (const { sheet } of this.sheets) sheet.looseness = options.clothLooseness;
     for (const { mesh } of this.bound.values()) {
       setDetail(mesh.material as THREE.Material, { fabric: options.fabricDetail, skin: options.skinDetail });
     }
+  }
+
+  /** A pinch of the cloth or hair that was hit, if it gives way. */
+  grab(hit: THREE.Intersection): Grip | null {
+    if (!hit.face) return null;
+    const mesh = hit.object as THREE.SkinnedMesh;
+    if (mesh === this.bound.get('hair')?.mesh || this.animeHead?.isHair(mesh)) {
+      const flex = mesh.geometry.getAttribute('flex') as THREE.BufferAttribute;
+      const { a, b, c } = hit.face;
+      if (!this.hairOn || Math.max(flex.getX(a), flex.getX(b), flex.getX(c)) < PINCH_FLEX * 0.4) return null;
+      const { at, by } = this.hairPinch;
+      const spot = bindPoint(mesh, hit);
+      let started = false;
+      const grip: Grip = new Pinch({ ...mainBone(mesh, hit.face), at: spot, reach: 0.12 }, (offset) => {
+        if (!started) {
+          started = true;
+          this.lock?.end(); // only one lock at a time
+          this.lock = grip;
+        }
+        at.value.copy(spot);
+        by.value.copy(offset);
+      });
+      return grip;
+    }
+    if (!this.clothOn) return null;
+    for (const garment of this.garments.values()) {
+      if (garment.mesh !== mesh) continue;
+      const sheet = this.sheets.find(({ parts }) => parts.includes(garment))?.sheet;
+      const { ref, w, per } = garment;
+      const spot = [hit.face.a, hit.face.b, hit.face.c].flatMap((i) => Array.from({ length: per }, (_, k) => [ref[i * per + k]!, w[i * per + k]!] as const));
+      return sheet?.grab(spot, hit.point) ?? null;
+    }
+    return null;
   }
 
   /** Leans the hair and runs the cloth. Inertia is measured in `frame`'s space, or in the world. */
@@ -1470,6 +1509,10 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     simulate(root, dt, frame, wind) {
       const group = root.getObjectByName('human');
       return (group && figures.get(group)?.simulate(dt, frame, wind)) ?? false;
+    },
+    grab(root, hit) {
+      const group = root.getObjectByName('human');
+      return (group && figures.get(group)?.grab(hit)) ?? null;
     },
     viewOptions: ['clothPhysics', 'clothLooseness', 'bodyPhysics', 'bodySoftness', 'fabricDetail', ...(options.anime ? [] : (['skinDetail'] as const)), 'shadows'],
     setOptions(root, options) {

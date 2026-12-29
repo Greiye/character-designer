@@ -83,7 +83,7 @@ const { character, warnings } = importCharacter(jsonText, registry);
 
 ## View options
 
-**Options** over the preview has backgrounds, props and scenery, a filter, and switches and sliders for idle movement, T-pose, blinking, animation speed, hair and accessory physics, cloth physics, soft chest and hips, wind, which extras show, detail, light, camera and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
+**Options** over the preview has backgrounds, props and scenery, a filter, and switches and sliders for idle movement, T-pose, blinking, animation speed, hair and accessory physics, cloth physics, soft chest and hips, pulling with the mouse, wind, which extras show, detail, light, camera and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
 
 Games set the same things on the renderer, or give the designer other starting values:
 
@@ -119,6 +119,16 @@ renderer.setOptions({ scene: 'white', elements: ['chest', 'tree'], tPose: true }
 - **T-pose** (`tPose`) replaces the idle clip: other clips still play and come back to it. `renderer.play('tPose')` and `play('aPose')` hold the pose once. A pack offers the option by naming a `tPoseAnimation`.
 - **Adding one:** list its models in `scripts/stage/kits.json`, build the kits with `scripts/stage/build.mjs`, describe it in `src/content/stage/index.ts`, then take its picture with `scripts/stage/pictures.mjs`. Models load only when a scene or element needs them.
 - **Source:** Quaternius' Fantasy Props, Medieval Village, Modular Sci-Fi and Stylized Nature MegaKits (Standard, CC0 1.0), see `public/stage/LICENSE.txt`.
+
+## Pulling hair and clothes
+
+In the 3D looks, people can drag hair, scarves, pendants, hoop earrings and clothes with the mouse or a finger. They follow the pointer and swing back when let go; dragging anything else still turns the camera. **Pull hair and clothes** in the options (`setOptions({ drag: false })`) switches it off, and so does `drag: false` in the renderer's constructor.
+
+- **Spring joints** (`SpringBones.grab`): the held joint goes to the pointer and the joints above it in the chain give way. `userData.grab = false` on a bone or object keeps the pointer off it; the female body's soft bones have that.
+- **Stylized cloth** (`ClothSheet.grab`): the held patch of the net gets extra slack until it is let go. Cloth held down by armor stays put.
+- **Low-poly clothes and stylized hair** have no joints or net there, so a `Pinch` (`src/renderers/three/grab.ts`) bends the mesh around the held spot. Armor, shoes, gloves and hats don't give.
+
+A game with its own pointer handling calls `renderer.grab(raycaster)`, moves the grip with `grip.pull(worldPoint)` and ends with `grip.release()`. A pack makes its own parts pullable with `grab(root, hit)`.
 
 ## Character JSON
 

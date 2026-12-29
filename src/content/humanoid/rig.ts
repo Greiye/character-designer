@@ -109,6 +109,7 @@ export function buildHumanoidSkeleton(
   const extra = soft.map((def) => {
     const bone = new THREE.Bone();
     bone.name = def.name;
+    bone.userData.grab = false; // part of the body, not something to pull on
     bone.position.subVectors(new THREE.Vector3(...def.body.center), joints[def.parent]);
     bone.updateMatrix();
     bone.matrixAutoUpdate = false; // the soft body writes the matrix
