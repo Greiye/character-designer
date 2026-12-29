@@ -44,6 +44,7 @@ export interface Layered2DOptions {
  */
 export class Layered2DRenderer implements CharacterRenderer {
   readonly kind = '2d';
+  readonly poses = false;
   readonly viewOptions: readonly ViewOptionKey[];
   readonly scenes: readonly StageChoice[];
   private view: ViewOptions = { ...DEFAULT_VIEW_OPTIONS };

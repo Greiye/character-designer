@@ -1,4 +1,6 @@
 import { hslToHex, normalizeHex } from './color';
+import { slotLock, tintLock, type LockId } from './locks';
+import { takeOffOutfit, wardrobeChannels, wardrobeSlots } from './outfits';
 import { keepPiecesOff } from './pieces';
 import type { PartRegistry } from './registry';
 import { pick, type Rng } from './rng';
@@ -120,10 +122,12 @@ export function wearsSet(registry: PartRegistry, character: CharacterData, setId
 /**
  * Back to registry defaults. Keeps id, name, meta, personality, stats and
  * created. The face goes back to its default expression without paint, the
- * sliders to 0, and a face scan is taken off.
+ * sliders to 0, a face scan, skin details and makeup are taken off and the
+ * character stands. Saved
+ * outfits stay as they are; none of them is worn any more.
  */
 export function resetCharacter(registry: PartRegistry, character: CharacterData, defaultExpression?: string): CharacterData {
-  const { shape: _shape, likeness: _likeness, piecesOff: _pieces, ...rest } = character;
+  const { shape: _shape, likeness: _likeness, piecesOff: _pieces, pose: _pose, skin: _skin, outfit: _outfit, ...rest } = character;
   return {
     ...rest,
     ...(character.face ? { face: { expression: defaultExpression ?? character.face.expression } } : {}),
@@ -143,9 +147,14 @@ export interface RandomizeOptions {
   emptyChance?: number;
   /** Chance a tint comes from outside the channel palette (default 0.15). */
   offPaletteChance?: number;
+  /** What stays as it is. */
+  locks?: ReadonlySet<LockId>;
 }
 
-/** Random parts and tints. Deterministic for a given rng seed. */
+/**
+ * Random parts and tints. Deterministic for a given rng seed. New clothes
+ * belong to no saved outfit, so rerolling never overwrites one.
+ */
 export function randomizeCharacter(
   registry: PartRegistry,
   character: CharacterData,
@@ -156,7 +165,7 @@ export function randomizeCharacter(
   const parts = { ...character.parts };
   const tints = { ...character.tints };
 
-  const slots = options.slots ?? registry.slots.map((s) => s.id);
+  const slots = (options.slots ?? registry.slots.map((s) => s.id)).filter((id) => !options.locks?.has(slotLock(id)));
   for (const slotId of slots) {
     const slot = registry.slot(slotId);
     if (!slot) continue;
@@ -168,7 +177,7 @@ export function randomizeCharacter(
     }
   }
 
-  const channels = options.tintChannels ?? registry.tintChannels.map((t) => t.id);
+  const channels = (options.tintChannels ?? registry.tintChannels.map((t) => t.id)).filter((id) => !options.locks?.has(tintLock(id)));
   for (const channelId of channels) {
     const channel = registry.channel(channelId);
     if (!channel) continue;
@@ -179,5 +188,7 @@ export function randomizeCharacter(
         : hslToHex(rng() * 360, 0.35 + rng() * 0.5, 0.3 + rng() * 0.45);
   }
 
-  return keepPiecesOff(registry, { ...character, parts, tints, updated: now() }, slots);
+  const next = keepPiecesOff(registry, { ...character, parts, tints, updated: now() }, slots);
+  const redressed = wardrobeSlots(registry).some((id) => slots.includes(id)) || wardrobeChannels(registry).some((id) => channels.includes(id));
+  return redressed ? takeOffOutfit(next) : next;
 }

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VIEW_OPTIONS, PartRegistry, importCharacter, serializeCharacter, type CharacterData, type CharacterRenderer, type ViewOptions } from '../src/core';
 import {
   PLACEHOLDER_EXPRESSIONS,
+  PLACEHOLDER_POSES,
   drawFace,
   placeholderPersonality,
   placeholderRegistry,
@@ -54,7 +55,7 @@ describe('Designer', () => {
   it('shows a tab per category and the first tab’s options', () => {
     setup();
     const tabs = [...document.querySelectorAll('.cd-tab')].map((t) => t.textContent);
-    expect(tabs).toEqual(['Race', 'Hair', 'Face', 'Clothes', 'Armor', 'Body Type', 'Accessories']);
+    expect(tabs).toEqual(['Race', 'Hair', 'Face', 'Outfits', 'Clothes', 'Armor', 'Body Type', 'Accessories']);
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('race.human');
     openTab('hair');
     const tiles = [...document.querySelectorAll<HTMLElement>('.cd-tile')].map((t) => t.dataset.part);
@@ -442,7 +443,7 @@ describe('Designer', () => {
       renderers: [{ id: 'a', label: 'A', create: () => new FakeRenderer() }],
     });
     document.querySelector<HTMLElement>('[data-category="face"]')!.click();
-    const chips = [...document.querySelectorAll<HTMLElement>('.cd-chip')].map((c) => c.dataset.expression);
+    const chips = [...document.querySelectorAll<HTMLElement>('.cd-chip[data-expression]')].map((c) => c.dataset.expression);
     expect(chips).toEqual(PLACEHOLDER_EXPRESSIONS.map((e) => e.id));
     document.querySelector<HTMLElement>('.cd-chip[data-expression="wink"]')!.click();
     expect(designer.store.get().face?.expression).toBe('wink');
@@ -498,5 +499,97 @@ describe('Designer', () => {
     hair.dispatchEvent(new Event('change'));
     expect(designer.store.get().likeness?.hair).toBe(false);
     designer.destroy();
+  });
+});
+
+describe('Sidebar', () => {
+  const KEY = 'sidebar-test';
+  const open = () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    return new Designer(document.getElementById('app')!, {
+      registry: new PartRegistry(placeholderRegistry), storageKey: KEY, poses: PLACEHOLDER_POSES,
+      renderers: [{ id: 'a', label: 'A', create: () => new FakeRenderer() }],
+    });
+  };
+  const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+  const press = (label: string) => [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === label)!.click();
+  const search = (text: string) => {
+    const input = $('.cd-search') as HTMLInputElement;
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+  };
+  const found = () => [...document.querySelectorAll<HTMLElement>('.cd-tile')].map((t) => t.dataset.part ?? `pose:${t.dataset.pose}`);
+
+  it('closes, and stays closed after a reload', () => {
+    localStorage.clear();
+    open();
+    expect($('.cd-collapse').getAttribute('aria-expanded')).toBe('true');
+    $('.cd-collapse').click();
+    expect($('.cd-designer').classList.contains('is-collapsed')).toBe(true);
+    open();
+    expect($('.cd-designer').classList.contains('is-collapsed')).toBe(true);
+    $('.cd-collapse').click();
+    expect($('.cd-designer').classList.contains('is-collapsed')).toBe(false);
+  });
+
+  it('saves outfits and changes in one tap', () => {
+    localStorage.clear();
+    const { store } = open();
+    openTab('__outfits');
+    press('Everyday');
+    press('Combat');
+    store.applySet('soldier');
+    $('.cd-outfit-row [data-outfit="everyday"]').click();
+    expect(store.get()).toMatchObject({ outfit: 'everyday', parts: { chest: null } });
+    expect($('.cd-outfit-row .is-selected').textContent).toBe('Everyday');
+    press('Undo');
+    expect(store.get()).toMatchObject({ outfit: 'combat', parts: { chest: 'chest.soldier' } });
+  });
+
+  it('keeps locked parts when randomizing, also after a reload', () => {
+    localStorage.clear();
+    open();
+    openTab('hair');
+    $('[data-locks="slot:hair"]').click();
+    const { store } = open();
+    store.setPart('hair', 'hair.afro');
+    for (let i = 0; i < 15; i++) {
+      press('Randomize');
+      expect(store.get().parts.hair).toBe('hair.afro');
+    }
+    press('Unlock all');
+    expect($('.cd-lock-line').hidden).toBe(true);
+  });
+
+  it('searches every tab at once', () => {
+    localStorage.clear();
+    const { store } = open();
+    search('boots');
+    expect(found()).toEqual(['shoes.boots']);
+    $('.cd-tile').click();
+    expect(store.get().parts.shoes).toBe('shoes.boots');
+    search('horse');
+    expect(found()).toEqual(['pose:ride']);
+    $('.cd-tile').click();
+    expect(store.get().pose).toBe('ride');
+    search('zzz');
+    expect($('.cd-nothing').textContent).toContain('zzz');
+    openTab('hair');
+    expect(($('.cd-search') as HTMLInputElement).value).toBe('');
+    expect(found()).toContain('hair.bob');
+  });
+
+  it('collects favorites', () => {
+    localStorage.clear();
+    open();
+    openTab('hair');
+    $('[data-favorite="hair.bob"]').click();
+    openTab('__poses');
+    $('[data-favorite="pose:sit"]').click();
+    open();
+    $('.cd-favorites').click();
+    expect(found()).toEqual(['hair.bob', 'pose:sit']);
+    search('bob');
+    expect(found()).toEqual(['hair.bob']);
   });
 });

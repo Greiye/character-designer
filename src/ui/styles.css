@@ -35,6 +35,10 @@
     grid-template-rows: minmax(0, 1fr);
     height: 100vh;
   }
+
+  .cd-designer.is-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .cd-stage-wrap {
@@ -52,6 +56,11 @@
   .cd-stage-wrap {
     flex: 0 0 auto;
     height: max(300px, 50vh);
+  }
+
+  .is-collapsed .cd-stage-wrap {
+    height: calc(100vh - 24px);
+    height: calc(100dvh - 24px);
   }
 }
 
@@ -136,6 +145,235 @@
   padding: 12px;
   border-radius: var(--cd-radius);
   background: var(--cd-panel);
+}
+
+.is-collapsed .cd-panel {
+  display: none;
+}
+
+.cd-collapse {
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.cd-designer:not(.is-collapsed) .cd-collapse-label {
+  display: none;
+}
+
+.cd-outfit-row,
+.cd-finder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cd-outfit-row {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cd-outfit-row .cd-chip {
+  flex: none;
+}
+
+.cd-outfit-more {
+  color: var(--cd-muted);
+  border-style: dashed;
+}
+
+.cd-search {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--cd-line);
+  border-radius: 8px;
+  background: var(--cd-panel-2);
+  color: var(--cd-text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.cd-search::placeholder {
+  color: var(--cd-muted);
+}
+
+.cd-favorites {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+}
+
+.cd-favorites.is-selected .cd-icon-star,
+.cd-star.is-on .cd-icon-star {
+  fill: currentColor;
+}
+
+.cd-nothing {
+  padding: 24px 0;
+  text-align: center;
+}
+
+.cd-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cd-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--cd-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cd-lock:hover,
+.cd-star:hover {
+  color: var(--cd-text);
+}
+
+.cd-lock.is-on,
+.cd-star.is-on {
+  color: var(--cd-accent);
+}
+
+.cd-lock:not(.is-on) .cd-icon-lock,
+.cd-lock.is-on .cd-icon-unlock {
+  display: none;
+}
+
+.cd-lock-all {
+  margin-left: -6px;
+}
+
+.cd-lock-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--cd-muted);
+}
+
+.cd-option {
+  position: relative;
+  display: flex;
+}
+
+.cd-option .cd-tile {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.cd-star {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: rgb(255 255 255 / 0.55);
+  cursor: pointer;
+}
+
+.cd-look {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 6px;
+  background: radial-gradient(circle at 50% 40%, #4a6b8a, #1e2a3a);
+}
+
+.cd-look.is-broken {
+  display: none;
+}
+
+.cd-tile:has(.cd-look.is-broken) {
+  justify-content: center;
+  min-height: 56px;
+  padding-right: 30px;
+}
+
+.cd-outfits {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.cd-outfit {
+  display: flex;
+  gap: 10px;
+  padding: 8px;
+  border: 2px solid var(--cd-line);
+  border-radius: 10px;
+  background: var(--cd-panel-2);
+}
+
+.cd-outfit.is-selected {
+  border-color: var(--cd-accent);
+}
+
+.cd-outfit-wear {
+  flex: 0 0 84px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.cd-outfit-wear:has(.is-broken) {
+  display: none;
+}
+
+.cd-outfit-side {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cd-outfit-side .cd-roll-select {
+  background: var(--cd-panel);
+  font-weight: 600;
+}
+
+.cd-outfit-side .cd-actions {
+  align-items: center;
+}
+
+.cd-outfit-side .cd-btn {
+  background: var(--cd-panel);
+}
+
+.cd-outfit-on {
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--cd-accent);
+}
+
+.cd-outfit-new {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .cd-name {
@@ -239,6 +477,10 @@
 .cd-tile:focus-visible,
 .cd-btn:focus-visible,
 .cd-tab:focus-visible,
+.cd-lock:focus-visible,
+.cd-star:focus-visible,
+.cd-search:focus-visible,
+.cd-outfit-wear:focus-visible,
 .cd-swatch:focus-visible {
   outline: 3px solid #7fb2ff;
   outline-offset: 2px;
@@ -275,7 +517,7 @@
 
 .cd-tint-row {
   display: grid;
-  grid-template-columns: 86px 1fr;
+  grid-template-columns: 86px 1fr auto;
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
@@ -693,6 +935,59 @@
 }
 
 
+
+.cd-skin-editor:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.cd-skin-editor .cd-dialog-hint {
+  margin: 0;
+}
+
+.cd-skin-editor .cd-roll-select {
+  flex: 1 1 120px;
+}
+
+.cd-skin-place.is-active {
+  border-color: var(--cd-accent);
+  color: var(--cd-accent);
+}
+
+.cd-skin-slider {
+  width: 100%;
+  accent-color: var(--cd-accent);
+}
+
+.cd-skin-thumb {
+  border-radius: 6px;
+}
+
+.cd-skin-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.cd-skin-row .cd-chip {
+  padding: 4px 8px;
+}
+
+.cd-skin-makeup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cd-stage.is-placing {
+  cursor: crosshair;
+  touch-action: none;
+}
+
 .cd-main-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -842,11 +1137,27 @@
     min-height: 44px;
   }
 
-  .cd-piece-row .cd-chip {
+  .cd-piece-row .cd-chip,
+  .cd-outfit-row .cd-chip,
+  .cd-favorites,
+  .cd-search {
     min-height: 40px;
   }
 
+  .cd-lock {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .cd-star {
+    top: 2px;
+    right: 2px;
+    width: 36px;
+    height: 36px;
+  }
+
   .cd-shape-slider,
+  .cd-skin-slider,
   .cd-option-slider {
     height: 36px;
     margin: 0;
@@ -864,6 +1175,17 @@
     bottom: 8px;
     width: auto;
     height: calc(50vh - 30px);
+  }
+}
+
+/* Six views and three buttons in one row next to the sidebar. */
+@media (min-width: 900px) and (max-width: 1240px) {
+  .cd-designer:not(.is-collapsed) .cd-view-btn {
+    padding: 6px 8px;
+  }
+
+  .cd-designer:not(.is-collapsed) .cd-options-label {
+    display: none;
   }
 }
 
@@ -892,6 +1214,10 @@
 
   .cd-options-label {
     display: none;
+  }
+
+  .cd-collapse {
+    margin-left: auto;
   }
 }
 

@@ -5,7 +5,7 @@ import type { TextureStyle } from '../../core/options';
 import { Pinch, bindPoint, mainBone, type Grip } from '../../renderers/three/grab';
 import type { BuildContext, ThreeBinding } from '../../renderers/three/types';
 import { FACE_ROOM, features } from './features';
-import { HUMANOID_FACE_SPACE } from '../humanoid';
+import { HUMANOID_FACE_LAYOUT, HUMANOID_FACE_SPACE } from '../humanoid';
 import { HUMANOID_ARMOR, buildArmor } from '../humanoid/armor';
 import { FEMALE_SOFT_BONES, reshapeFemaleCm } from '../humanoid/female';
 import { Warp } from '../humanoid/physique';
@@ -15,6 +15,9 @@ import { HATS } from '../placeholder/accessories';
 import { BUILDS, buildOf, physiqueOf } from '../placeholder/bodies';
 import { ANCHORS, DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { HELMETS } from '../placeholder/helmet';
+import { resolveFace } from '../placeholder/face';
+import type { FaceFit } from '../skin/face';
+import { SkinLayer, jointsOf } from '../skin/layer';
 import { COVERING_HATS, raceOf, withRaceShape } from '../placeholder/races';
 import { placeholderRegistry } from '../placeholder/registry';
 import { atlasMaterial, colorAtlas, type TileName } from './atlas';
@@ -146,6 +149,18 @@ export function proportions(value = 0): { head: number; hands: number; feet: num
   return { head: at(1, 1.24, 1.55), hands: at(0.95, 1.14, 1.4), feet: at(0.97, 1.1, 1.32) };
 }
 
+/** Where the look's eyes and mouth are, for makeup. The mouth's shapes lie over painted lips. */
+function faceFit(character: CharacterData): FaceFit {
+  const { cmPerUnit: cm } = HUMANOID_FACE_SPACE;
+  const { layout, eyeStyle, mouthWidth } = resolveFace(character, { layout: HUMANOID_FACE_LAYOUT });
+  return {
+    cm: [cm, cm],
+    eye: { x: layout.eyeX, y: layout.eyeY, w: (eyeStyle.rx * 0.115) / cm, h: (eyeStyle.ry * 0.086) / cm },
+    mouth: { y: layout.mouthY, w: (1.75 * mouthWidth) / cm },
+    lips: true,
+  };
+}
+
 interface FaceNow {
   expression?: string | null;
   mouth?: string | null;
@@ -155,6 +170,7 @@ interface FaceNow {
 export class Figure {
   readonly mesh: THREE.SkinnedMesh;
   private readonly material = atlasMaterial();
+  private readonly skin: SkinLayer;
   private readonly paint: THREE.SkinnedMesh;
   private readonly bones: THREE.Bone[];
   private readonly softBodies: SoftBodies | null;
@@ -188,7 +204,14 @@ export class Figure {
     skeleton.calculateInverses();
     this.softBodies = this.soft.length ? new SoftBodies(this.soft.map((b) => b.body), skeleton) : null;
     this.body = new Body(reshape, soft);
+    const { cmPerUnit, centerY } = HUMANOID_FACE_SPACE;
+    this.skin = new SkinLayer(jointsOf(humanoidJoints(reshape)), {
+      face: { unit: [cmPerUnit / 100, cmPerUnit / 100], at: [centerY / 100, 128] },
+      drawFace: { fit: faceFit, from: 0.015 },
+    });
+    this.skin.patch(this.material);
     this.mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), this.material);
+    this.mesh.userData.skin = this.skin;
     this.mesh.frustumCulled = false; // bones move it past its bind-pose bounds
     this.mesh.add(root);
     this.mesh.position.y = -warp.floor / 100; // stands on the floor
@@ -199,7 +222,10 @@ export class Figure {
     this.paint.frustumCulled = false;
     this.paint.visible = false;
     this.mesh.add(this.paint);
-    this.material.addEventListener('dispose', () => this.hold([]));
+    this.material.addEventListener('dispose', () => {
+      this.hold([]);
+      this.skin.dispose();
+    });
   }
 
   /** The character under a renderer's root. */
@@ -240,6 +266,7 @@ export class Figure {
       this.color(character.tints);
     }
     this.paint.visible = !!character.face?.paint;
+    this.skin.update(character);
     const size = proportions(shape.proportions).head;
     const [wide, high] = raceOf(character).head;
     this.mesh.skeleton.bones.find((b) => b.name === 'head')?.scale.set(size * wide, size * high, size * wide);
@@ -279,6 +306,7 @@ export class Figure {
       array.set(attribute.array);
       geometry.setAttribute(name, new THREE.BufferAttribute(array, attribute.itemSize));
     }
+    this.skin.prepare(geometry, this.mesh.skeleton.bones.map((b) => b.name), { skin: (i) => i < s.corners && s.swatches[s.swatch[i]!]!.tint === 'skin' });
     this.mesh.geometry.dispose();
     this.mesh.geometry = geometry;
     this.canvas();

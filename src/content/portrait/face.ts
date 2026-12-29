@@ -3,8 +3,9 @@ import type { Viseme } from '../../core/animator';
 import type { CharacterData } from '../../core/types';
 import { raceOf, racePieces } from '../placeholder/races';
 import type { BodyLook } from './body';
-import { CX, INK, clothRamp, ellipse, fill, inside, lerp, luma, mix, pen, poly, rgba, skinRamp, spline, stroke, vertical, edges, type Ctx, type Pt, type Shape } from './kit';
+import { CX, INK, clothRamp, hairRamp, ellipse, fill, inside, lerp, luma, mix, pen, poly, rgba, skinRamp, spline, stroke, vertical, edges, type Ctx, type Pt, type Shape } from './kit';
 import { multiply } from '../../core/color';
+import { Seen, curve, onto, project, remember, type Surface, type Vec3, type View } from './space';
 
 export const EYE_Y = 350;
 const EYE_X = 69;
@@ -35,7 +36,7 @@ export interface FacePose {
 
 const REST: FacePose = {
   openL: 1, openR: 1, joy: 0, squint: 0, iris: 1, browIn: 0, browOut: 0,
-  mouthW: 21, mouthOpen: 0, curve: 0.35, skew: 0, teeth: 0, blush: 0.35,
+  mouthW: 19, mouthOpen: 0, curve: 0.35, skew: 0, teeth: 0, blush: 0.3,
 };
 
 const EXPRESSIONS: Record<string, Partial<FacePose>> = {
@@ -88,10 +89,10 @@ interface EyeLook {
 }
 
 const EYES: Record<string, EyeLook> = {
-  'eyes.round': { w: 36, up: 27, down: 17, tilt: 3, lash: 9 },
-  'eyes.sharp': { w: 39, up: 22, down: 13, tilt: 11, lash: 10 },
-  'eyes.sleepy': { w: 37, up: 18, down: 16, tilt: -3, lash: 9 },
-  'eyes.wide': { w: 37, up: 32, down: 19, tilt: 4, lash: 10 },
+  'eyes.round': { w: 36, up: 27, down: 17, tilt: 3, lash: 7 },
+  'eyes.sharp': { w: 39, up: 22, down: 13, tilt: 11, lash: 8 },
+  'eyes.sleepy': { w: 37, up: 18, down: 16, tilt: -3, lash: 7 },
+  'eyes.wide': { w: 37, up: 32, down: 19, tilt: 4, lash: 8 },
   'eyes.narrow': { w: 39, up: 16, down: 11, tilt: 7, lash: 8 },
 };
 
@@ -104,63 +105,92 @@ const BROWS: Record<string, { inner: number; outer: number; arch: number; width:
 
 const slider = (c: CharacterData, id: string) => c.shape?.[id] ?? 0;
 
-/** Chin and jaw of this character. `grow` widens the outline, e.g. for beards. */
-export function faceShape(c: CharacterData, body: BodyLook, grow = 0): Shape {
-  const w = 118 + 7 * slider(c, 'faceWidth') + 3 * body.masc + grow;
-  const jaw = 90 + 13 * body.masc + 11 * slider(c, 'jaw') + grow;
-  const chin = 501 + 7 * body.masc + 10 * slider(c, 'chinLength') + grow;
-  const tip = 13 + 15 * body.masc + 7 * slider(c, 'chinWidth');
-  return (ctx) => {
-    ctx.moveTo(CX - w, 290);
-    ctx.bezierCurveTo(CX - w - 1, 355, CX - w + 3, 405, CX - jaw, 440);
-    ctx.bezierCurveTo(CX - jaw + 24, 470, CX - tip - 24, chin - 3, CX - tip, chin);
-    ctx.quadraticCurveTo(CX, chin + 4, CX + tip, chin);
-    ctx.bezierCurveTo(CX + tip + 24, chin - 3, CX + jaw - 24, 470, CX + jaw, 440);
-    ctx.bezierCurveTo(CX + w - 3, 405, CX + w + 1, 355, CX + w, 290);
-    ctx.bezierCurveTo(CX + w + 6, 170, CX + 70, 122, CX, 122);
-    ctx.bezierCurveTo(CX - 70, 122, CX - w - 6, 170, CX - w, 290);
-    ctx.closePath();
+/** The head in the round, `grow` units off the skin, e.g. for beards. The drawn outline from ahead, and a profile from the side. */
+export const headSurface = (c: CharacterData, body: BodyLook, grow = 0): Surface & { chin: number } => {
+  const s = (id: string) => slider(c, id);
+  return surfaceOf(body.masc, grow, s('faceWidth'), s('jaw'), s('chinLength'), s('chinWidth'), s('noseDepth'), s('noseLength'));
+};
+
+const surfaceOf = remember((m, grow, faceWidth, jawWidth, chinLength, chinWidth, noseDepth, noseLength): Surface & { chin: number } => {
+  // Half the face's width at every height, from its outline as seen from ahead.
+  const w = 113 + 7 * faceWidth + 5 * m + grow;
+  const jaw = 82 + 17 * m + 11 * jawWidth + grow;
+  const chin = 499 + 8 * m + 10 * chinLength + grow;
+  const tip = Math.max(5, 9 + 16 * m + 7 * chinWidth);
+  const points: Pt[] = [];
+  for (let i = 0; i <= 14; i++) points.push(cubic([0, 118], [68, 118], [w + 6, 166], [w, 290], i / 14));
+  for (let i = 1; i <= 8; i++) points.push(cubic([w, 290], [w + 1, 355], [w - 3, 402], [jaw, 438], i / 8));
+  for (let i = 1; i <= 10; i++) points.push(cubic([jaw, 438], [jaw - 24, 468], [tip + 26, chin - 5], [tip, chin], i / 10));
+  points.push([0, chin + 3]);
+  // The top is round: a straight step from nothing would look pointed.
+  points.splice(1, 0, [w * 0.2, 119.5]);
+  const half = curve(points.map(([x, y]) => [y, x] as const).filter(([y], i, all) => !i || y > all[i - 1]![0] + 0.2));
+  const nose = (17 + 5 * m) * (1 + 0.3 * noseDepth);
+  const noseY = 407 + 6 * noseLength;
+  const front = curve([
+    [118, 4], [124, 34], [140, 66], [170, 94], [210, 111], [260, 118], [300, 117 + 3 * m], [334, 107], [352, 105], [385, 108], [425, 109], [446, 109], [456, 106], [470, 101 + 4 * m], [488, 103 + 6 * m], [chin - 2, 96 + 6 * m], [chin + 3, 84 + 6 * m],
+  ]);
+  const back = curve([
+    [118, -4], [124, -44], [140, -78], [170, -106], [220, -128], [290, -134], [340, -126], [385, -100], [418, -62], [440, -26], [458, 6], [478, 38], [chin - 6, 66], [chin + 3, 80],
+  ]);
+  const mid = curve([[390, 0], [430, 14], [455, 34], [478, 62], [chin, 88]]);
+  // Bridge, tip and the step back to the lip, then the lips and the dip under them.
+  const ridge = curve([[322, 0], [345, 3], [noseY - 8, nose * 0.86], [noseY, nose], [noseY + 6, nose * 0.62], [noseY + 14, 1], [436, 2], [444, 5], [449, 2.5], [455, 4.5], [464, 0]]);
+  return {
+    half,
+    front: (y) => front(y) + grow,
+    back: (y) => back(y) - grow,
+    mid,
+    chin,
+    bump: (x, y) => ridge(y) * Math.exp(-((x / (y > noseY + 14 ? 17 : 8 + 4 * m)) ** 2)),
   };
+});
+
+export const seeHead = (c: CharacterData, body: BodyLook, view: View, grow = 0): Seen => new Seen(headSurface(c, body, grow), view);
+
+/**
+ * Where the eyes and brows lie: flatter than the head, so from the side they
+ * stay on the front of the face.
+ */
+export function seeFace(c: CharacterData, body: BodyLook, view: View): Seen {
+  const head = headSurface(c, body);
+  return new Seen({ half: () => 146, front: head.front, back: () => -40 }, view);
 }
 
 /** Drawing units per centimeter on the head. */
 const CM = 15;
 
-export function drawEars(ctx: Ctx, c: CharacterData): void {
+/** Both ears, or only those nearer or further than the head. An ear is a flat shape beside the head. */
+export function drawEars(ctx: Ctx, c: CharacterData, view: View, near: boolean): void {
   const { ears } = raceOf(c);
   if (ears === null) return;
   const skin = skinRamp(c.tints.skin!);
-  const w = 118 + 7 * slider(c, 'faceWidth');
-  // A pointed ear's tip, from where a round one ends.
-  const [out, up] = ears ? [ears[0] * CM * 0.9, ears[1] * CM * 0.9] : [0, 0];
+  const w = 113 + 7 * slider(c, 'faceWidth');
+  // A pointed ear's tip: out, up and back from where a round one ends.
+  const [out, up, behind] = ears ? [ears[0] * CM * 0.9, ears[1] * CM * 0.9, ears[2] * CM * 0.9] : [0, 0, 0];
   for (const s of [-1, 1]) {
-    const ear: Shape = (p) => {
-      p.moveTo(CX + s * (w - 6), 334);
-      if (ears) {
-        p.quadraticCurveTo(CX + s * (w + 10 + out * 0.4), 322 - up * 0.35, CX + s * (w + 25 + out), 326 - up);
-        p.quadraticCurveTo(CX + s * (w + 22 + out * 0.6), 366 - up * 0.3, CX + s * (w - 6), 402);
-      } else {
-        p.bezierCurveTo(CX + s * (w + 12), 314, CX + s * (w + 27), 326, CX + s * (w + 23), 354);
-        p.bezierCurveTo(CX + s * (w + 20), 378, CX + s * (w + 10), 402, CX + s * (w - 6), 402);
-      }
+    // Pointed ears stick out through the hair, so they count as near sooner.
+    if (-s * view.sin > (ears ? -0.3 : 0.1) !== near) continue;
+    const at = (o: number, y: number, z: number): Pt => {
+      const [x, py] = project(view, [s * (w + o), y, z] as Vec3);
+      return [x, py];
     };
+    const rim: Pt[] = ears
+      ? [at(-5, 338, 10), at(6, 322, -4), at(out * 0.45 + 8, 326 - up * 0.45, behind * 0.4 - 12), at(out + 20, 330 - up, behind - 22), at(out * 0.4 + 18, 362 - up * 0.2, behind * 0.4 - 26), at(12, 386, -20), at(2, 402, -6), at(-5, 400, 6)]
+      : [at(-5, 340, 8), at(5, 322, 0), at(15, 318, -14), at(22, 328, -30), at(21, 352, -34), at(14, 376, -24), at(7, 396, -10), at(0, 402, 0), at(-5, 398, 7)];
+    const ear = poly(spline(rim, 40));
     fill(ctx, ear, skin.base);
-    fill(ctx, (p) => {
-      p.moveTo(CX + s * (w - 2), 344);
-      if (ears) {
-        p.quadraticCurveTo(CX + s * (w + 11 + out * 0.35), 336 - up * 0.3, CX + s * (w + 15 + out * 0.75), 338 - up * 0.72);
-        p.quadraticCurveTo(CX + s * (w + 11 + out * 0.4), 362 - up * 0.25, CX + s * (w - 2), 384);
-      } else {
-        p.bezierCurveTo(CX + s * (w + 13), 330, CX + s * (w + 17), 344, CX + s * (w + 13), 360);
-        p.bezierCurveTo(CX + s * (w + 6), 356, CX + s * (w + 6), 374, CX + s * (w - 2), 384);
-      }
-    }, skin.shade);
-    stroke(ctx, ear, skin.line, 2.4);
+    const inner: Pt[] = ears
+      ? [at(4, 344, 0), at(out * 0.5 + 12, 334 - up * 0.45, behind * 0.45 - 16), at(out * 0.85 + 18, 332 - up * 0.82, behind * 0.85 - 21), at(out * 0.3 + 14, 362 - up * 0.1, behind * 0.3 - 22), at(5, 384, -8)]
+      : [at(4, 342, -2), at(14, 330, -16), at(18, 340, -26), at(13, 358, -20), at(9, 366, -14), at(4, 384, -4)];
+    fill(ctx, poly(spline(inner, 24)), skin.shade);
+    pen(ctx, inner.slice(0, 4), 2, rgba(skin.line, 0.7));
+    stroke(ctx, ear, skin.line, 1.9);
   }
 }
 
-/** Horns and cat ears (`top`) or tusks: the head pieces the 3D looks use, seen from the front. */
-export function drawRacePieces(ctx: Ctx, c: CharacterData, top: boolean): void {
+/** Horns and cat ears (`top`) or tusks: the head pieces the 3D looks use. `near` picks those before or behind the head. */
+export function drawRacePieces(ctx: Ctx, c: CharacterData, view: View, top: boolean, near: boolean): void {
   for (const piece of racePieces(c)) {
     if (piece.on !== 'head' || !!piece.top !== top) continue;
     const tint = piece.color ?? c.tints[piece.tint!]!;
@@ -168,78 +198,86 @@ export function drawRacePieces(ctx: Ctx, c: CharacterData, top: boolean): void {
     // Squeezed above the skull, to stay in the picture. Tusks are measured from the lips, which sit higher here than on the 3D heads.
     const y = (at: number) => (top ? EYE_Y - Math.min(1, at) * 214 - Math.max(0, at - 1) * 100 : MOUTH_Y + 6 - (at + 0.67) * 120);
     for (const s of piece.both ? [-1, 1] : [1]) {
-      const line = spline(piece.path.map(([x, at]) => [CX + s * x * 118, y(at)] as Pt), 16);
+      const placed = piece.path.map(([x, at, z]) => project(view, [s * x * 113, y(at), z * 118]));
+      // Tusks stand on the front of the face; the top of the head hides nothing that is level with it.
+      if (placed[0]![2] > (top ? -12 : 20) !== near) continue;
+      const line = spline(placed.map(([x, py]) => [x, py] as Pt), 16);
       const last = piece.path.length - 1;
       const { left, right } = edges(line, (t) => {
         const i = Math.min(last - 1, Math.floor(t * last));
-        return Math.max(0.5, lerp(piece.path[i]![3], piece.path[i + 1]![3], t * last - i) * 2 * CM);
+        const width = (k: 3 | 4) => lerp(piece.path[i]![k], piece.path[i + 1]![k], t * last - i);
+        return Math.max(0.5, lerp(width(4), width(3), Math.abs(view.cos)) * 2 * CM);
       });
       const shape = poly([...left, ...[...right].reverse()]);
       fill(ctx, shape, r.base);
       fill(ctx, poly([...line, ...(s < 0 ? left : right).slice().reverse()]), r.shade);
-      stroke(ctx, shape, r.line, 2.6);
+      stroke(ctx, shape, r.line, 2);
     }
   }
 }
 
 /** Skin of the head with its soft shading. `cast` draws the hair's shadow, clipped to the face. */
-export function drawHead(ctx: Ctx, c: CharacterData, body: BodyLook, cast: (color: string) => void): void {
+export function drawHead(ctx: Ctx, seen: Seen, c: CharacterData, cast: (color: string) => void): void {
   const skin = skinRamp(c.tints.skin!);
-  const face = faceShape(c, body);
+  const { chin } = seen.surface as Surface & { chin: number };
+  const face = poly(seen.outline(118, chin + 3, 5));
   fill(ctx, face, skin.base);
   inside(ctx, face, () => {
     cast(skin.shade);
-    // Edge of the cheeks turns away from the light.
+    const front = onto(ctx, seen, 'front');
+    // Far side of the cheeks and the underside of the jaw.
     for (const s of [-1, 1]) {
-      const g = ctx.createLinearGradient(CX + s * 126, 0, CX + s * 92, 0);
-      g.addColorStop(0, rgba(skin.shade, 0.75));
-      g.addColorStop(1, rgba(skin.shade, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(CX + (s < 0 ? -130 : 0), 300, 130, 210);
+      fill(front, (p) => {
+        p.moveTo(CX + s * 160, 300);
+        p.lineTo(CX + s * 104, 330);
+        p.bezierCurveTo(CX + s * 102, 400, CX + s * 74, 446, CX + s * 22, 492);
+        p.lineTo(CX + s * 20, 520);
+        p.lineTo(CX + s * 160, 520);
+        p.closePath();
+      }, rgba(skin.shade, 0.7));
     }
   });
-  stroke(ctx, face, skin.line, 2.6);
+  stroke(ctx, face, skin.line, 2);
 }
 
-export function drawBeard(ctx: Ctx, c: CharacterData, body: BodyLook): void {
+export function drawBeard(ctx: Ctx, c: CharacterData, body: BodyLook, view: View): void {
   const id = c.parts.beard;
   if (!id) return;
-  const hair = clothRamp(c.tints.hair!);
+  const hair = hairRamp(c.tints.hair!);
   const long = id === 'beard.full' ? 1 : 0;
-  const outer = faceShape(c, body, 2 + long * 7);
-  const inner: Shape = (p) => {
-    p.moveTo(CX - 108, 340);
-    p.lineTo(CX - 104, 372);
-    p.bezierCurveTo(CX - 98, 420, CX - 72, 428, CX - 48, 428);
-    p.quadraticCurveTo(CX - 20, 418, CX, 425);
-    p.quadraticCurveTo(CX + 20, 418, CX + 48, 428);
-    p.bezierCurveTo(CX + 72, 428, CX + 98, 420, CX + 104, 372);
-    p.lineTo(CX + 108, 340);
+  const stubble = id === 'beard.stubble';
+  // It stands off the chin, and lies close by the cheeks and the nose.
+  const [skin, full] = [headSurface(c, body), headSurface(c, body, stubble ? 0 : 3 + long * 8)];
+  const thick = curve([[425, 0], [492, 1]]);
+  const over = (a: (y: number) => number, b: (y: number) => number) => (y: number) => lerp(a(y), b(y), thick(y));
+  const seen = new Seen({ ...full, half: over(skin.half, full.half), front: over(skin.front, full.front), back: over(skin.back, full.back) }, view);
+  const front = onto(ctx, seen, 'front');
+  const { chin } = seen.surface as Surface & { chin: number };
+  // From the sideburns down, around the cheeks and the lips.
+  const shape: Shape = (p) => {
+    p.moveTo(CX - 200, 322);
+    p.lineTo(CX - 106, 326);
+    p.bezierCurveTo(CX - 104, 420, CX - 76, 430, CX - 48, 429);
+    p.quadraticCurveTo(CX - 20, 419, CX, 426);
+    p.quadraticCurveTo(CX + 20, 419, CX + 48, 429);
+    p.bezierCurveTo(CX + 76, 430, CX + 104, 420, CX + 106, 326);
+    p.lineTo(CX + 200, 322);
+    p.lineTo(CX + 200, chin + 3);
+    p.lineTo(CX - 200, chin + 3);
     p.closePath();
   };
-  const lips: Shape = (p) => p.ellipse(CX, 452, 34, 13, 0, 0, Math.PI * 2);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(CX - 160, 340, 320, 240);
-  inner(ctx);
-  ctx.clip('evenodd');
-  if (id === 'beard.stubble') {
-    fill(ctx, (p) => { faceShape(c, body)(p); lips(p); }, rgba(hair.base, 0.3));
-    ctx.restore();
-    return;
-  }
-  ctx.beginPath();
-  outer(ctx);
-  lips(ctx);
-  ctx.fillStyle = vertical(ctx, 380, 515, [[0, hair.base], [1, hair.shade]]);
-  ctx.fill('evenodd');
-  stroke(ctx, outer, hair.line, 2.4);
+  const mouth: Shape = (p) => { shape(p); p.ellipse(CX, 453, 32, 12, 0, 0, Math.PI * 2); };
+  front.beginPath();
+  mouth(front);
+  front.fillStyle = stubble ? rgba(hair.base, 0.3) : vertical(ctx, 380, 515, [[0, hair.base], [1, hair.shade]]);
+  front.fill('evenodd');
+  if (stubble) return;
+  stroke(front, shape, hair.line, 1.9);
   for (let i = -5; i <= 5; i++) {
-    const x = CX + i * 15;
-    const y = 497 - Math.abs(i) * 6;
-    pen(ctx, [[x, y - 25], [x - i * 0.6, y - 10], [x - i * 1.5, y + 4 + long * 6]], 3, hair.shade);
+    const x = CX + i * 14;
+    const y = chin - 8 - Math.abs(i) * 7;
+    pen(front, [[x, y - 30], [x - i * 0.6, y - 14], [x - i * 1.5, y]], 2.6, hair.deep);
   }
-  ctx.restore();
 }
 
 /** Point on a cubic curve. */
@@ -294,27 +332,30 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
         const ry = r * 1.32;
         const ix = cx + state.lookX * 7 - s * 1.5;
         const iy = EYE_Y - 1 + state.lookY * 4 + (look.up < 20 ? 3 : 0);
-        const dark = mix(multiply(color, '#5a4468'), INK, 0.35);
+        const dark = mix(multiply(color, '#5b5a72'), INK, 0.25);
         const iris = ellipse(ix, iy, r, ry);
-        fill(ctx, iris, vertical(ctx, iy - ry, iy + ry, [[0, dark], [0.42, multiply(color, '#a998c0')], [0.72, color], [1, mix(color, '#ffffff', 0.5)]]));
+        fill(ctx, iris, vertical(ctx, iy - ry, iy + ry, [[0, dark], [0.36, multiply(color, '#a9a8bd')], [0.62, color], [1, mix(color, '#fffff2', 0.62)]]));
         inside(ctx, iris, () => {
-          fill(ctx, ellipse(ix, iy + ry * 0.92, r * 0.8, ry * 0.42), rgba(mix(color, '#ffffff', 0.62), 0.75));
-          fill(ctx, ellipse(ix, iy - 1, r * 0.42, ry * 0.46), mix(dark, INK, 0.5));
+          // A pale crescent below, a darker band across, then the pupil.
+          fill(ctx, ellipse(ix, iy + ry * 0.8, r * 0.78, ry * 0.42), rgba(mix(color, '#fffff0', 0.75), 0.7));
+          fill(ctx, ellipse(ix, iy + ry * 0.12, r * 0.74, ry * 0.3), rgba(multiply(color, '#8f93ab'), 0.55));
+          fill(ctx, ellipse(ix, iy - ry * 0.04, r * 0.34, ry * 0.36), mix(dark, INK, 0.45));
         });
-        stroke(ctx, iris, dark, 2.4);
+        stroke(ctx, iris, dark, 1.8);
         // Shadow of the upper lid.
         ctx.beginPath();
         ctx.moveTo(inner[0], inner[1] - 60);
         ctx.lineTo(inner[0], inner[1] + 5);
         ctx.bezierCurveTo(t1[0], t1[1] + 11, t2[0], t2[1] + 11, outer[0], outer[1] + 7);
         ctx.lineTo(outer[0], outer[1] - 60);
-        ctx.fillStyle = 'rgba(62,38,84,0.3)';
+        ctx.fillStyle = 'rgba(70,58,92,0.22)';
         ctx.fill();
-        fill(ctx, ellipse(ix - r * 0.38, iy - ry * 0.42, r * 0.3, ry * 0.27, 0.3), '#ffffff');
+        fill(ctx, ellipse(ix - r * 0.34, iy - ry * 0.4, r * 0.34, ry * 0.25, 0.25), '#ffffff');
         fill(ctx, ellipse(ix + r * 0.4, iy + ry * 0.42, r * 0.15, ry * 0.13), 'rgba(255,255,255,0.92)');
       });
       // Lower lashes, only toward the outer corner.
-      pen(ctx, [at(w * 0.94, -tilt * 0.5 + 1), at(w * 0.55, down * 0.86), at(0, down * 1.06)], 2.6, rgba(skin.line, 0.95));
+      pen(ctx, [at(w * 0.9, 1), at(w * 0.55, down * 0.9), at(-w * 0.1, down * 1.08)], 1.9, skin.line);
+      if (body.masc < 0.5 && open > 0.3) for (const k of [0.62, 0.8]) pen(ctx, [at(w * k, down * (1.2 - k * 0.55)), at(w * k + 6, down * (1.2 - k * 0.55) + 6)], 2.4, INK, 'end');
     }
     // Upper lash: thick at the outer end, with a small wing.
     const lash = look.lash * (1 - 0.38 * body.masc) * (0.62 + 0.38 * Math.min(1, open));
@@ -326,11 +367,13 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
       under.push([x, y + 1]);
       over.push([x, y - lash * (0.22 + 0.78 * t ** 0.8) * (t > 0.96 ? 0.8 : 1)]);
     }
-    const wing = 9 * (1 - 0.6 * body.masc);
+    const wing = 13 * (1 - 0.75 * body.masc);
     const drop = joy > 0.5 ? 5 : -3;
     fill(ctx, poly([...under, [outer[0] + s * wing, outer[1] + drop - 3], ...over.reverse()]), INK);
     if (body.masc < 0.5 && open > 0.3) {
-      pen(ctx, [[outer[0] - s * 3, outer[1] - 4], [outer[0] + s * 7, outer[1] - 9], [outer[0] + s * 13, outer[1] - 17]], 4, INK, 'end');
+      // Two loose lashes above the wing.
+      pen(ctx, [[outer[0] - s * 5, outer[1] - 5], [outer[0] + s * 5, outer[1] - 9], [outer[0] + s * 13, outer[1] - 15]], 3.4, INK, 'end');
+      pen(ctx, [[outer[0] - s * 13, outer[1] - 11], [outer[0] - s * 5, outer[1] - 17], [outer[0] + s * 1, outer[1] - 24]], 2.8, INK, 'end');
     }
     // Crease above the lid.
     if (open > 0.25) {
@@ -339,17 +382,17 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
         const [x, y] = cubic(inner, t1, t2, outer, t);
         return [x, y - lift] as Pt;
       });
-      pen(ctx, crease, 2.4, rgba(skin.line, 0.8 * Math.min(1, open)));
+      pen(ctx, crease, 1.8, rgba(skin.line, 0.8 * Math.min(1, open)));
     }
   }
 }
 
 export function drawBrows(ctx: Ctx, c: CharacterData, body: BodyLook, face: FacePose): void {
   const look = BROWS[c.parts.brows ?? ''] ?? BROWS['brows.soft']!;
-  const hair = clothRamp(c.tints.hair!);
+  const hair = hairRamp(c.tints.hair!);
   const color = luma(hair.base) > 0.6 ? multiply(hair.deep, '#c9a9a0') : hair.line;
   const y = 301 + 5 * body.masc - 9 * slider(c, 'browHeight');
-  const width = look.width * (1 + 0.6 * body.masc);
+  const width = look.width * (0.62 + 0.85 * body.masc);
   for (const s of [-1, 1]) {
     const x = (o: number) => CX + s * (o + 7 * slider(c, 'eyeSpacing'));
     const inner = y + look.inner - face.browIn;
@@ -362,24 +405,21 @@ export function drawBrows(ctx: Ctx, c: CharacterData, body: BodyLook, face: Face
 
 export function drawNose(ctx: Ctx, c: CharacterData, body: BodyLook): void {
   const skin = skinRamp(c.tints.skin!);
-  const y = 408 + 6 * slider(c, 'noseLength');
-  pen(ctx, [[CX + 3, y - 19 - 14 * body.masc], [CX + 1, y - 8], [CX + 4, y + 1], [CX - 2, y + 5]], 2.6 + body.masc, skin.line);
-  fill(ctx, poly([[CX + 4, y - 10], [CX + 13 + 4 * body.masc, y + 5], [CX - 1, y + 6]]), rgba(skin.shade, 0.8));
+  const y = 407 + 6 * slider(c, 'noseLength');
+  const m = Math.min(1, body.masc);
+  pen(ctx, [[CX + 1, y - 15 - 16 * m], [CX, y - 7], [CX + 1, y]], 2 + 0.8 * m, rgba(skin.line, 0.85));
+  fill(ctx, poly([[CX + 3, y - 8], [CX + 11 + 4 * m, y + 5], [CX, y + 7]]), rgba(skin.shade, 0.9));
+  if (m > 0.4) for (const s of [-1, 1]) pen(ctx, [[CX + s * 6, y + 7], [CX + s * 11, y + 6], [CX + s * 14, y + 1]], 2, rgba(skin.line, 0.55));
 }
 
 export function drawBlush(ctx: Ctx, c: CharacterData, amount: number): void {
   const color = multiply(c.tints.skin!, '#ff8d86');
   for (const s of [-1, 1]) {
-    const x = CX + s * 78;
-    const g = ctx.createRadialGradient(x, 398, 2, x, 398, 34);
-    g.addColorStop(0, rgba(color, 0.55 * amount));
-    g.addColorStop(1, rgba(color, 0));
-    ctx.save();
-    ctx.translate(0, 398 * 0.45);
-    ctx.scale(1, 0.55);
-    ctx.fillStyle = g;
-    ctx.fillRect(x - 36, 360, 72, 76);
-    ctx.restore();
+    const x = CX + s * 73;
+    for (const k of [1, 0.78, 0.56, 0.34]) fill(ctx, ellipse(x, 396, 30 * k, 15 * k), rgba(color, 0.13 * amount));
+    // Pencil ticks when the cheeks really glow.
+    const ticks = Math.max(0, amount - 0.5) * 2;
+    if (ticks > 0.05) for (let i = -1; i <= 1; i++) pen(ctx, [[x + i * 10 + 4, 390], [x + i * 10 - 4, 402]], 2, rgba(multiply(color, '#e89a94'), Math.min(1, ticks)));
   }
 }
 
@@ -392,7 +432,7 @@ export function drawMouth(ctx: Ctx, c: CharacterData, body: BodyLook, face: Face
   const mid = y + face.curve * 5;
   const line = mix(multiply(skin.base, '#8f3f45'), INK, 0.25);
   if (face.mouthOpen < 2) {
-    pen(ctx, [left, [CX - w * 0.4, mid], [CX + w * 0.4, mid - face.skew * 2], right], 3.4, line);
+    pen(ctx, [left, [CX - w * 0.4, mid], [CX + w * 0.4, mid - face.skew * 2], right], 2.7, line);
     // Tint and shadow of the lower lip.
     pen(ctx, [[CX - 9, y + 13], [CX, y + 15], [CX + 9, y + 13]], 3.2, rgba(multiply(skin.base, '#e8867f'), body.masc > 0.5 ? 0.4 : 0.75));
     return;
@@ -421,5 +461,5 @@ export function drawMouth(ctx: Ctx, c: CharacterData, body: BodyLook, face: Face
       ctx.fill();
     }
   });
-  stroke(ctx, shape, line, 2.5);
+  stroke(ctx, shape, line, 2);
 }

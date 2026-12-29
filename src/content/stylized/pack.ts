@@ -18,7 +18,7 @@ import { Warp, recent } from '../humanoid/physique';
 import { animationsFor, clipShouldersFor, propsFor } from '../humanoid/retarget';
 import { HUMANOID_BONES, type BindPose, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
 import { animeGlasses } from '../anime/glasses';
-import { AnimeHead, animeBody, headFrame, belowHead, shadeAnime, slimBody, type AnimeOptions } from '../anime/look';
+import { AnimeHead, animeBody, facePlace, headFrame, belowHead, shadeAnime, slimBody, type AnimeOptions } from '../anime/look';
 import { BUILDS, DEFAULT_BODY, bodyKey, buildOf, isFemale, physiqueOf, type Physique } from '../placeholder/bodies';
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { OPTION_SHOTS } from '../placeholder/icons';
@@ -43,7 +43,9 @@ import { curlCloud } from './curls';
 import { raceMeshes, shapeEars } from './race';
 import { decodeBase64, type FaceScan, type FaceScanStore } from './likeness';
 import { PINCH_FLEX, eyeTexture, fabricMaterial, outfitMaterial, setDetail, skinMaterial, swayingHair, swayingShadow, type Fabric, type HairPinch } from './materials';
-import { paintSkin } from './skin';
+import type { FaceFit } from '../skin/face';
+import { SkinLayer } from '../skin/layer';
+import { bareSkin, paintSkin } from './skin';
 import { FEMALE_SOFT_BODIES, SoftCage } from './soft';
 import { WORN_PARTS, WORN_SLOTS, dress, ramp, type BodySpot, type Outfit } from './wear';
 
@@ -270,6 +272,11 @@ class Figure {
   private readonly hairSway = { value: new THREE.Vector3() };
   /** Stands in for the painted head, with its hair, eyes and mouth. */
   private readonly animeHead: AnimeHead | null = null;
+  /** Tattoos and the like, makeup and face paint. The anime face has its own texture for what is on it. */
+  private readonly details: SkinLayer;
+  /** Face paint, decoded. The anime head has its own. */
+  private paint: HTMLImageElement | null = null;
+  private paintKey: string | null = null;
   private readonly hairPinch: HairPinch = { at: { value: new THREE.Vector3() }, by: { value: new THREE.Vector3() } };
   private hairOn = true;
   /** The latest pull on the hair, which has the uniforms. */
@@ -331,9 +338,12 @@ class Figure {
     this.bones.head!.add(this.hairSpring);
 
     this.skinIndex = human.raw(`skin.${this.sex}.idx`) as Uint16Array;
+    const bare = anime ? null : new THREE.CanvasTexture(bareSkin(assets.images[`skin.${this.sex}`]));
+    if (bare) bare.flipY = false;
+    this.details = new SkinLayer(this.info.joints, { ...(bare ? { bare: { value: bare }, drawFace: { fit: () => this.faceFit, from: this.info.eye[2] - 0.06 } } : {}), face: anime ? facePlace(headFrame(this.info)) : { unit: [this.paintUnit, this.paintUnit], at: [this.info.eye[1], 104] } });
     this.addSkin();
     if (anime) {
-      this.animeHead = new AnimeHead(this.info, (...mesh) => this.skinned(...mesh), this.hairSway, this.hairPinch, anime);
+      this.animeHead = new AnimeHead(this.info, (...mesh) => this.skinned(...mesh), this.hairSway, this.hairPinch, anime, this.details);
       return;
     }
     this.addSurface('teeth', new THREE.MeshStandardMaterial({ color: '#e6dfd0', roughness: 0.35, side: THREE.DoubleSide })).castShadow = false;
@@ -445,6 +455,11 @@ class Figure {
     geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3));
     Figure.setSkin(geometry, { index, weight });
     const mesh = this.skinned('skin', geometry, this.anime ? new THREE.MeshStandardMaterial({ map: this.skinMap, vertexColors: true }) : skinMaterial(this.skinMap, this.texture(`skin.${this.sex}.normal`)));
+    const spots = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) spots[i * 3 + k] = rest[src[i]! * 3 + k]!;
+    this.details.prepare(geometry, HUMANOID_BONES, { rest: spots });
+    this.details.patch(mesh.material as THREE.Material).addEventListener('dispose', () => this.details.dispose());
+    mesh.userData.skin = this.details;
     const update = () => {
       this.ride(points, rest, ref, bary, this.cage);
       this.shut(points, id);
@@ -1086,7 +1101,7 @@ class Figure {
     const hairTint = character.tints.hair ?? '#3b2a2a';
     const paint = character.face?.paint ?? null;
     const { images } = this.assets;
-    const skinKey = JSON.stringify([skinTint, hairTint, parts.beard, !!parts.hair, paint?.length ?? 0, paint?.slice(-48) ?? '']);
+    const skinKey = JSON.stringify([skinTint, hairTint, parts.beard, !!parts.hair]);
     if (this.anime) {
       if (skinTint !== this.skinKey) {
         this.skinKey = skinTint;
@@ -1105,8 +1120,14 @@ class Figure {
         mean: this.assets.human.meta.skinMean[this.sex],
       });
       this.skinMap.needsUpdate = true;
-      if (paint) await this.addPaint(paint, skinKey);
     }
+    if (!this.anime && paint !== this.paintKey) {
+      this.paintKey = paint;
+      const image = paint ? await loadImage(paint).catch(() => null) : null;
+      if (paint !== this.paintKey) return result; // painted over meanwhile
+      this.paint = image;
+    }
+    this.details.update(character, this.paint);
     for (const { mesh } of this.bound.values()) {
       const second = (mesh.material as THREE.Material).userData.second as { channel: string; color: { value: THREE.Color } } | undefined;
       if (second) second.color.value.set(character.tints[second.channel] ?? '#8a7a66');
@@ -1114,34 +1135,21 @@ class Figure {
     return result;
   }
 
-  /** Face paint: projected from the front onto the head's texture. */
-  private async addPaint(src: string, key: string): Promise<void> {
-    const image = await loadImage(src).catch(() => null);
-    if (!image || key !== this.skinKey) return;
-    const { human } = this.assets;
-    const g = this.skinCanvas.getContext('2d')!;
-    const size = this.skinCanvas.width;
-    const S = human.raw(`skin.${this.sex}.src`);
-    const uv = human.raw(`skin.${this.sex}.uv`);
-    const base = this.body.skin;
-    const eye = this.info.eye;
-    // Paint space matches the low-poly head's: eyes at (±21.6, 104), mouth line at 163, of 256.
-    const unit = this.info.eyeX / 21.6;
-    const px = image.naturalWidth / 256;
-    const at = (i: number): [number, number] => {
-      const v = S[i]! * 3;
-      return [((base[v]! / unit) + 128) * px, ((eye[1] - base[v + 1]!) / unit + 104) * px];
+  /** Meters per unit of the paint square: like on the low-poly head, the eyes are at (±21.6, 104) of 256. */
+  private get paintUnit(): number {
+    return this.info.eyeX / 21.6;
+  }
+
+  /** Where makeup goes on this head's texture. */
+  private get faceFit(): FaceFit {
+    const { eye, mouth } = this.info;
+    const unit = this.paintUnit;
+    return {
+      cm: [unit * 100, unit * 100],
+      eye: { x: 21.6, y: 104, w: 0.0148 / unit, h: 0.0058 / unit },
+      mouth: { y: 104 + (eye[1] - mouth[1] + 0.008) / unit, w: 0.0245 / unit },
+      lips: true,
     };
-    const to = (i: number): [number, number] => [(uv[i * 2]! / 65535) * size, (uv[i * 2 + 1]! / 65535) * size];
-    const chin = this.info.joints.neck![1] + 0.03;
-    for (let t = 0; t < this.skinIndex.length; t += 3) {
-      const [a, b, c] = [this.skinIndex[t]!, this.skinIndex[t + 1]!, this.skinIndex[t + 2]!];
-      if (base[S[a]! * 3 + 1]! < chin || base[S[a]! * 3 + 2]! < eye[2] - 0.06) continue;
-      const [s0, s1, s2, d0, d1, d2] = [at(a), at(b), at(c), to(a), to(b), to(c)];
-      if ((s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]) >= -1e-6) continue; // faces away
-      drawTriangle(g, image, [s0, s1, s2], [d0, d1, d2]);
-    }
-    this.skinMap.needsUpdate = true;
   }
 
   /** Drops skin triangles the outfit covers, so nothing pokes through. */
@@ -1195,31 +1203,6 @@ function pad4(a: Int8Array): Int8Array {
   const out = new Int8Array((a.length / 3) * 4);
   for (let i = 0, j = 0; i < a.length; i += 3, j += 4) out.set([a[i]!, a[i + 1]!, a[i + 2]!], j);
   return out;
-}
-
-function drawTriangle(g: CanvasRenderingContext2D, image: CanvasImageSource, s: [number, number][], d: [number, number][]): void {
-  const [s0, s1, s2] = s as [[number, number], [number, number], [number, number]];
-  const [d0, d1, d2] = d as [[number, number], [number, number], [number, number]];
-  const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
-  if (Math.abs(den) < 1e-9) return;
-  const m = (i: 0 | 1): [number, number] => [
-    ((d1[i] - d0[i]) * (s2[1] - s0[1]) - (d2[i] - d0[i]) * (s1[1] - s0[1])) / den,
-    ((d2[i] - d0[i]) * (s1[0] - s0[0]) - (d1[i] - d0[i]) * (s2[0] - s0[0])) / den,
-  ];
-  const [a, c] = m(0);
-  const [b, e] = m(1);
-  const cx = (d0[0] + d1[0] + d2[0]) / 3;
-  const cy = (d0[1] + d1[1] + d2[1]) / 3;
-  g.save();
-  g.beginPath();
-  for (const p of [d0, d1, d2]) {
-    const l = Math.hypot(p[0] - cx, p[1] - cy) || 1;
-    g.lineTo(p[0] + ((p[0] - cx) / l) * 0.8, p[1] + ((p[1] - cy) / l) * 0.8);
-  }
-  g.clip();
-  g.setTransform(a, b, c, e, d0[0] - a * s0[0] - c * s0[1], d0[1] - b * s0[0] - e * s0[1]);
-  g.drawImage(image, 0, 0);
-  g.restore();
 }
 
 /** Unit eyeball looking down +z, with a slight corneal bulge and a front-projected UV. */

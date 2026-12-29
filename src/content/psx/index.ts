@@ -17,6 +17,8 @@ import { OPTION_SHOTS } from '../placeholder/icons';
 import type { Reshape } from '../lowpoly/body';
 import { bodyKey, physiqueOf } from '../placeholder/bodies';
 import { drawFace } from '../placeholder/face';
+import { SkinLayer, jointsOf } from '../skin/layer';
+import { HUMANOID_FACE_SPACE } from '../humanoid';
 import { raceStature } from '../placeholder/races';
 import { placeholderRegistry } from '../placeholder/registry';
 import { shapingOf } from '../lowpoly/figure';
@@ -65,6 +67,38 @@ class HairPaint {
     if (!ctx || !this.texture) return;
     if (hair) paintHair(ctx, colors);
     else paintScalp(ctx, colors);
+    this.texture.needsUpdate = true;
+  }
+}
+
+/** Where a character shows bare skin on its texture: white there, black on clothes. */
+class BareSkin {
+  private readonly canvas = canvas(BODY_SIZE);
+  readonly texture = pixelated(new THREE.Texture(this.canvas ?? undefined));
+  private key = '';
+
+  constructor() {
+    this.texture.colorSpace = THREE.NoColorSpace;
+  }
+
+  update(character: CharacterData): void {
+    if (!character.skin?.details?.some((d) => d.area !== 'face')) return;
+    const outfit = outfitOf(character.parts);
+    const key = JSON.stringify(outfit);
+    const ctx = this.canvas?.getContext('2d', { willReadFrequently: true });
+    if (key === this.key || !ctx) return;
+    this.key = key;
+    // Skin is what changes with the skin color.
+    const painted = ['#000000', '#ffffff'].map((skin) => {
+      paintBody(ctx, { ...psxColors(character.tints), skin }, outfit);
+      return ctx.getImageData(0, 0, BODY_SIZE, BODY_SIZE);
+    }) as [ImageData, ImageData];
+    const [{ data: dark }, light] = painted;
+    for (let i = 0; i < dark.length; i += 4) {
+      const bare = Math.min(255, 2.2 * Math.abs(light.data[i]! - dark[i]!));
+      light.data.set([bare, bare, bare, 255], i);
+    }
+    ctx.putImageData(light, 0, 0);
     this.texture.needsUpdate = true;
   }
 }
@@ -133,6 +167,26 @@ function build(ctx: BuildContext, id: string): THREE.Object3D {
   locks.name = 'psxHair';
   body.add(root, locks);
   body.userData.hairPaint = hair;
+  // Tattoos and the like on the body, in the texture's coarse pixels. The face's are painted with the face.
+  const bare = new BareSkin();
+  const { cmPerUnit, centerY } = HUMANOID_FACE_SPACE;
+  const skin = new SkinLayer(jointsOf(Object.fromEntries(at)), {
+    size: 768,
+    pixelated: true,
+    bare: { value: bare.texture },
+    face: { unit: [cmPerUnit / 100, cmPerUnit / 100], at: [centerY / 100, 128] },
+  });
+  skin.prepare(body.geometry, names);
+  skin.patch(body.material).addEventListener('dispose', () => {
+    skin.dispose();
+    bare.texture.dispose();
+  });
+  body.userData.skin = skin;
+  body.userData.paintDetails = (character: CharacterData) => {
+    bare.update(character);
+    skin.update(character);
+  };
+  body.userData.paintDetails(ctx.character);
   for (const mesh of [body, locks]) {
     mesh.frustumCulled = false; // bones move it past its bind-pose bounds
     mesh.bind(skeleton, new THREE.Matrix4());
@@ -218,6 +272,9 @@ export const psxPack: ThreePack = {
   ],
   parts,
   update: (root, character) => {
-    root.traverse((o) => (o.userData.hairPaint as HairPaint | undefined)?.update(character));
+    root.traverse((o) => {
+      (o.userData.hairPaint as HairPaint | undefined)?.update(character);
+      (o.userData.paintDetails as ((character: CharacterData) => void) | undefined)?.(character);
+    });
   },
 };

@@ -242,8 +242,21 @@ describe('body tab', () => {
     expect(store.get().parts.body).toBe('body.female-heavy');
     expect(tiles()).toEqual(BODY_PARTS.filter((p) => p.group === 'female').map((p) => p.id));
     expect(sex('female').getAttribute('aria-checked')).toBe('true');
+    expect([...document.querySelectorAll<HTMLElement>('.cd-option')].filter((o) => !o.hidden && o.querySelector('[data-group]')).length).toBe(tiles().length); // no stars left behind
     sex('male').click();
     expect(store.get().parts.body).toBe('body.heavy');
+  });
+
+  it('finds bodies of both sexes, with a lock for the proportions', () => {
+    const { store } = open();
+    expect(document.querySelector('[data-locks="shape:body"]')).not.toBeNull();
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    search.value = 'broad';
+    search.dispatchEvent(new Event('input'));
+    expect(tiles()).toEqual(['body.broad', 'body.female-broad']);
+    expect([...document.querySelectorAll<HTMLElement>('.cd-tile[data-slot="body"]')].map((t) => t.title)).toEqual(['Male Broad', 'Female Broad']);
+    store.setPart('body', 'body.female');
+    expect(tiles()).toEqual(['body.broad', 'body.female-broad']);
   });
 
   it('has the proportion sliders, with a reset that leaves the face alone', () => {
@@ -257,6 +270,21 @@ describe('body tab', () => {
     store.resetShape();
     expect(store.get().shape).toEqual({ hips: 0.5 });
   });
+});
+
+it('randomize keeps the face and the proportions apart', () => {
+  const store = new CharacterStore(registry, undefined, { shape: PLACEHOLDER_SHAPE });
+  store.setShape('jaw', 0.5);
+  store.setShape('hips', 0.5);
+  store.randomize(1, { locks: new Set(['shape:body']) });
+  expect(store.get().shape!.jaw).not.toBe(0.5);
+  expect(Object.entries(store.get().shape!).filter(([id]) => SLIDERS.includes(id))).toEqual([['hips', 0.5]]);
+  store.resetShape();
+  store.setShape('jaw', 0.5);
+  store.randomize(1, { locks: new Set(['shape']) });
+  expect(store.get().shape).toMatchObject({ jaw: 0.5 });
+  expect(store.get().shape!.hips).not.toBe(0.5);
+  expect(Object.entries(store.get().shape!).filter(([id]) => !SLIDERS.includes(id))).toEqual([['jaw', 0.5]]);
 });
 
 it('randomize rolls both sexes', () => {

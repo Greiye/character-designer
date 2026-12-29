@@ -1,6 +1,7 @@
 import type { OptionIcons } from './icons';
 import type { ViewOptionKey, ViewOptions } from './options';
 import type { PartRegistry } from './registry';
+import type { SkinPlace } from './skin';
 import type { CharacterData, PartId } from './types';
 
 /** A scene or element people can pick. */
@@ -30,12 +31,16 @@ export interface CharacterRenderer {
   resize?(): void;
   /** Close-up of the head, or the whole figure, where the view has a camera. */
   focus?(on: 'head' | 'body'): void;
+  /** False when the view can't show `character.pose`, e.g. a bust. */
+  readonly poses?: boolean;
   /** The `ViewOptions` this renderer acts on. */
   readonly viewOptions?: readonly ViewOptionKey[];
   /** Changes how the character is shown: physics, wind, light, camera, quality... Merges into what was set before. */
   setOptions?(options: Partial<ViewOptions>): void;
   /** Draws option icons in this view's style. The caller disposes them. */
   icons?(): OptionIcons | null;
+  /** The place on the skin under a point of the page, for putting a tattoo there. Null when there is no bare skin. */
+  pickSkin?(clientX: number, clientY: number): SkinPlace | null;
   /** PNG of the current view, where the renderer supports it. */
   exportImage?(): Promise<Blob>;
   /** Release GPU/DOM resources. */
