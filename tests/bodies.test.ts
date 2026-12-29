@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CharacterStore, PartRegistry, createCharacter, importCharacter, serializeCharacter, type CharacterData } from '../src/core';
 import { PLACEHOLDER_SHAPE, placeholderRegistry } from '../src/content/placeholder';
-import { BODY_PARTS, BUILDS, bodyKey, isFemale, physiqueOf } from '../src/content/placeholder/bodies';
+import { BODY_PARTS, BUILDS, bodyKey, heightOf, isFemale, physiqueOf } from '../src/content/placeholder/bodies';
 import { placeholderPackThree } from '../src/content/placeholder/three';
 import { Warp } from '../src/content/humanoid/physique';
 import { HUMANOID_BIND, HUMANOID_BONES } from '../src/content/humanoid/rig';
@@ -34,10 +34,10 @@ const human = new HumanAsset(JSON.parse(file('body.json').toString()) as HumanMe
 });
 
 describe('body types', () => {
-  it('are male or female, with the same builds for both', () => {
+  it('are male or female, with the same five builds for both and two more female ones', () => {
     const labels = (sex: string) => registry.partsFor('body').filter((p) => p.group === sex).map((p) => p.label);
     expect(labels('male')).toEqual(['Slim', 'Average', 'Athletic', 'Broad', 'Heavy']);
-    expect(labels('female')).toEqual(labels('male'));
+    expect(labels('female')).toEqual([...labels('male'), 'Hourglass', 'Kori']);
     expect(registry.partsFor('body')).toHaveLength(BODY_PARTS.length);
     expect(isFemale({ body: 'body.female-heavy' })).toBe(true);
     expect(isFemale({ body: 'body.slim' })).toBe(false);
@@ -113,6 +113,42 @@ describe('body shape', () => {
       expect(broad!).toBeLessThan(heavy!);
     }
     expect(new Set(Object.keys(BUILDS).map((id) => waist(id).toFixed(3))).size).toBe(BODY_PARTS.length);
+  });
+});
+
+describe('measured builds', () => {
+  const joints = human.meta.bodies['body.female']!.joints;
+  /** Leg and arm length, and half the waist and hips: shares of the figure's height, crown to floor. */
+  const shares = (id: string) => {
+    const c = person(id);
+    const warp = new Warp(joints, physiqueOf(c));
+    const skin = warp.points(human.floats('pos.female'), human.raw('skinIndex'), human.raw('skinWeight'));
+    const tall = human.meta.bodies['body.female']!.top - warp.floor;
+    const long = (...bones: (keyof typeof warp.joints)[]) => bones.slice(1).reduce((sum, b, i) => sum + Math.hypot(...warp.joints[b].map((v, k) => v - warp.joints[bones[i]!][k]!)), 0) / tall;
+    const half = (from: number, to: number, pick: (...v: number[]) => number) => {
+      const rows = Array.from({ length: Math.round((to - from) / 0.02) }, (_, r) => {
+        let x = 0;
+        for (let i = 0; i < skin.length; i += 3) if (Math.abs(skin[i + 1]! - from - r * 0.02) < 0.012 && skin[i]! < 0.3) x = Math.max(x, skin[i]!);
+        return x;
+      });
+      return pick(...rows) / tall;
+    };
+    return { tall: tall * heightOf(c), leg: long('leftUpperLeg', 'leftLowerLeg', 'leftFoot'), arm: long('leftUpperArm', 'leftLowerArm', 'leftHand'), waist: half(1.1, 1.3, Math.min), hips: half(0.8, 0.95, Math.max) };
+  };
+
+  it('keep the proportions they were measured from', () => {
+    const [hourglass, kori] = [shares('body.female-hourglass'), shares('body.female-kori')];
+    // Half widths of the reference figure over its height.
+    expect(hourglass.waist).toBeCloseTo(0.058, 2);
+    expect(hourglass.hips).toBeCloseTo(0.095, 2);
+    // Joint to joint on Kori's rig, over the height of its skull.
+    expect(Math.abs(kori.leg - 1.348 / 2.8)).toBeLessThan(0.02);
+    expect(Math.abs(kori.arm - 0.734 / 2.8)).toBeLessThan(0.02);
+    // Long legs, but not a taller character.
+    const average = shares('body.female');
+    expect(hourglass.leg).toBeGreaterThan(average.leg + 0.02);
+    expect(Math.abs(hourglass.tall - average.tall)).toBeLessThan(0.02);
+    expect(Math.abs(kori.tall - average.tall)).toBeLessThan(0.02);
   });
 });
 
