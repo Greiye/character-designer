@@ -14,13 +14,11 @@ const both = (def: Omit<SoftBodyDef, 'name'>, name: string): SoftBodyDef[] => [1
   center: [side * def.center[0], def.center[1], def.center[2]],
 }));
 
-/** Measured on `body.female`, in metres. */
-export const SOFT_BODIES: Record<string, SoftBodyDef[]> = {
-  'body.female': [
-    ...both({ bone: 'chest', center: [0.078, 1.325, 0.06], radii: [0.085, 0.095, 0.085], depth: 0.086, facing: 1, ...FEMALE_SOFTNESS.chest }, 'Bust'),
-    ...both({ bone: 'hips', center: [0.085, 0.94, -0.06], radii: [0.105, 0.11, 0.12], depth: 0.108, facing: -1, ...FEMALE_SOFTNESS.hips }, 'Glute'),
-  ],
-};
+/** Of the modeled female body, in metres. */
+export const FEMALE_SOFT_BODIES: SoftBodyDef[] = [
+  ...both({ bone: 'chest', center: [0.078, 1.325, 0.06], radii: [0.085, 0.095, 0.085], depth: 0.086, facing: 1, ...FEMALE_SOFTNESS.chest }, 'Bust'),
+  ...both({ bone: 'hips', center: [0.085, 0.94, -0.06], radii: [0.105, 0.11, 0.12], depth: 0.108, facing: -1, ...FEMALE_SOFTNESS.hips }, 'Glute'),
+];
 
 interface Follower {
   vertex: number;

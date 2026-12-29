@@ -144,11 +144,17 @@ export function mainBone(mesh: THREE.SkinnedMesh, face: THREE.Face): { bone: THR
   return { bone, inverse: mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)]! };
 }
 
+/** The shares of a triangle's three corners at a hit, as posed now. */
+export function cornerShares(mesh: THREE.Mesh, hit: THREE.Intersection): THREE.Vector3 {
+  const { a, b, c } = hit.face!;
+  const posed = [a, b, c].map((i) => mesh.localToWorld(mesh.getVertexPosition(i, new THREE.Vector3())));
+  return THREE.Triangle.getBarycoord(hit.point, posed[0]!, posed[1]!, posed[2]!, new THREE.Vector3()) ?? new THREE.Vector3(1, 0, 0);
+}
+
 /** Where a hit is in the bind pose, from its place on the triangle. */
 export function bindPoint(mesh: THREE.Mesh, hit: THREE.Intersection): THREE.Vector3 {
   const { a, b, c } = hit.face!;
-  const posed = [a, b, c].map((i) => mesh.localToWorld(mesh.getVertexPosition(i, new THREE.Vector3())));
-  const bary = THREE.Triangle.getBarycoord(hit.point, posed[0]!, posed[1]!, posed[2]!, new THREE.Vector3()) ?? new THREE.Vector3(1, 0, 0);
+  const bary = cornerShares(mesh, hit);
   const position = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
   const out = new THREE.Vector3();
   const corner = new THREE.Vector3();

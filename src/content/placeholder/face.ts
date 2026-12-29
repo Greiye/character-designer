@@ -13,6 +13,7 @@
  * head center and its edges are the head's silhouette (see `FACE_LAYOUT`).
  */
 import type { CharacterData, ExpressionDef, PartId } from '../../core';
+import { drawFaceSkin, lipColor } from '../skin/face';
 import { drawAnimeFace } from './face-anime';
 import { drawRealisticFace } from './face-realistic';
 
@@ -160,6 +161,8 @@ export interface DrawFaceOptions {
   mouth?: string | null;
   /** Blink amount, 0 (open) to 1 (shut). */
   blink?: number;
+  /** Freckles, scars and the like on the face, and makeup (default true). */
+  skin?: boolean;
 }
 
 /** Mouth shape for each viseme the face animator sends. */
@@ -236,6 +239,17 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
   }
 
   const { eyeStyle, browStyle, mouthWidth, mouth } = resolved;
+  if (options.skin !== false) {
+    const k = 256 / layout.units;
+    const s = k * (layout.featureScale ?? 1);
+    const realistic = style === 'realistic';
+    drawFaceSkin(ctx, character, {
+      cm: [0.125, 0.125],
+      eye: { x: layout.eyeX * k, y: layout.eyeY * k, w: (realistic ? 25 : eyeStyle.rx * 1.25) * s, h: (realistic ? 10 : eyeStyle.ry) * s },
+      mouth: { y: layout.mouthY * k, w: 30 * s * mouthWidth },
+      lips: !realistic,
+    }, size);
+  }
   const eyeColor = mix(tints.eyes ?? '#5a7fb0', INK, 0.55);
   const browColor = mix(tints.hair ?? '#3b2a2a', INK, 0.5);
 
@@ -259,6 +273,7 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
       skin: tints.skin ?? '#f2d0b5',
       iris: tints.eyes ?? '#5a7fb0',
       hair: mix(tints.hair ?? '#3b2a2a', INK, 0.25),
+      lips: options.skin === false ? undefined : (own) => lipColor(own, character),
       features,
     });
     if (options.paint) ctx.drawImage(options.paint, 0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -589,7 +604,7 @@ export function faceThumbnails(fallback: FaceThumbnailSource | null, layout: Fac
       if (!sctx || !tctx) return;
       sctx.clearRect(0, 0, 512, 512);
       const preview = { ...character, parts: { ...character.parts, [slot]: part } };
-      drawFace(sctx, preview, { background: true, features: [focus.feature], expression: 'neutral', layout });
+      drawFace(sctx, preview, { background: true, skin: false, features: [focus.feature], expression: 'neutral', layout });
       const k = 512 / layout.units;
       tctx.clearRect(0, 0, target.width, target.height);
       tctx.drawImage(scratch, focus.x * k, focus.y * k, focus.w * k, focus.w * k, 0, 0, target.width, target.height);

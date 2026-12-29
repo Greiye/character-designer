@@ -171,6 +171,10 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
   "stats": { "str": 4, "dex": 7, "con": 5, "int": 8, "wis": 6, "cha": 5, "luck": 5 },
   "face": { "expression": "smug" },
   "shape": { "jaw": 0.4, "eyeSpacing": -0.2 },
+  "skin": {
+    "details": [{ "design": "tattoo.rose", "area": "rightArm", "x": 0.14, "y": 0.57, "size": 11 }],
+    "makeup": { "lipstick": { "color": "#b3202e", "strength": 0.7 } }
+  },
   "created": "2026-12-02T09:00:00.000Z",
   "updated": "2026-12-02T09:05:00.000Z",
   "check": "1a2b3c4d5e6f70"
@@ -184,7 +188,8 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
 - `personality` is optional. Each trait keeps the die result, the entry id and the text, so a game can show or use the text without the roll tables.
 - `stats` (v2) holds point-buy stats, e.g. `{ "str": 7, "int": 6, "luck": 4 }`. They are **cosmetic**: games show them as flavor (titles, dialogue, idle animations) and never use them for gameplay numbers.
 - `face` (v2) holds the default expression and an optional painted layer: `{ "expression": "smug", "paint": "data:image/png;base64,…" }`.
-- `shape` (v3) holds the face sliders, `-1` to `1`; sliders at 0 are left out.
+- `shape` (v3) holds the face and [body](#body-types-and-proportions) sliders, `-1` to `1`; sliders at 0 are left out.
+- `skin` is optional: tattoos, scars, freckles, moles and makeup, see [Skin details and makeup](#skin-details-and-makeup). Files without it load as before.
 - `likeness` (v3) names the face scan the stylized look wears: `{ "id": "me", "name": "Me" }`. The scan itself is never in the file.
 - `check` (v2) is a checksum of everything else, written on export. `importCharacter` returns `integrity: 'ok' | 'modified' | 'unsealed'`. A `modified` file was hand-edited after export: it **still loads**, and the designer shows an "Edited outside the designer" tag. Anyone can recompute the checksum, so treat it as a tamper hint between friends, not security.
 - v1 and v2 files load and upgrade. The old single `accessory` slot moves to its new area slot (a part saved under a slot the registry no longer has follows the part to its new slot).
@@ -214,6 +219,27 @@ const view = new ThreeRenderer(registry, placeholderPackThree);
 await view.render(character);
 await view.setExpression('laugh'); // null goes back to the default
 ```
+
+## Skin details and makeup
+
+The Skin tab puts tattoos, scars, freckles and moles on the body, and eye shadow, eyeliner, blush and lipstick on the face. They are drawn into the skin's color, so they add no triangles, and they show in the 3D looks and the sprites. "Place on the body" lets you tap or drag on bare skin in the preview.
+
+```ts
+import { PLACEHOLDER_SKIN, drawSkinDesign } from '@greiye/character-designer/content/placeholder';
+
+const store = new CharacterStore(registry, undefined, { skin: PLACEHOLDER_SKIN });
+const i = store.addSkinDetail('tattoo.rose');            // at the design's usual place
+store.setSkinDetail(i, { area: 'leftLeg', x: 0, y: 0.7, size: 9, angle: 15, color: '#8a2331' });
+store.setMakeup('lipstick', { color: '#b3202e', strength: 0.7 }); // null takes it off
+
+new Designer(element, { registry, renderers, skin: { ...PLACEHOLDER_SKIN, draw: drawSkinDesign } }); // turns the tab on
+```
+
+- A place is saved on the body, not on a model, so it stays on the same spot in every look and body type. `area` is `face`, `neck`, `torso`, `leftArm`, `rightArm`, `leftLeg` or `rightLeg`. `x` is turns around it from the front (`0.5` is the back), `y` runs from its top (0) to its end (1), and `size` is in centimeters. On the face, `x` and `y` are the same square as the face paint. Up to 40 details, later ones on top.
+- Order on the face: skin, makeup and details, then face paint. Clothes, armor and hair cover them.
+- Import with `importCharacter(json, registry, { skin: PLACEHOLDER_SKIN })` drops designs that don't exist, with a warning. Without `skin` everything readable is kept.
+- To add a design: draw it in `src/content/skin/designs.ts` and list it in `DESIGNS` with its usual places. All art there is original canvas drawing.
+- For a new 3D look: give `SkinLayer` (`src/content/skin/layer.ts`) the bind pose joints, `prepare` the skin geometry, `patch` its material and call `update` on each render.
 
 ## Accessories and attach points
 
@@ -254,7 +280,7 @@ An entry covers `min` to `max` (inclusive), so weighting is just a wider range: 
 3. **3D asset** (later): add an entry to the 3D pack under the same id.
 4. `checkCoverage(registry, pack)` lists parts a pack is missing and entries the registry doesn't know. `tests/packs.test.ts` runs it on the placeholder packs; copy that test for your own packs.
 
-For clothes that need a different drawing per body type, use `variantsBy: 'body'` with `variants: { 'body.slim': [...], 'body.broad': [...] }`. The 3D binding takes the same option.
+For clothes that need a different drawing per body type, use `variantsBy: 'body'` with `variants: { 'body.slim': [...], 'body.broad': [...] }`. The 3D binding takes the same option. A pack that builds a new object when something else changes gives a `variantKey(character)`.
 
 A 2D part that is out of frame on the character (shoes on a bust) has empty `layers` and an `icon`: layers that picture it alone, for its thumbnail.
 
@@ -262,7 +288,7 @@ A 2D part that is out of frame on the character (shoes on a bust) has empty `lay
 
 - **Outfits:** a character can hold up to 24 saved looks. `outfits` lists them, `outfit` names the one that is on, and `parts`, `piecesOff` and `tints` always say what the character wears now, so tools that ignore outfits still draw it right. An outfit holds the slots of the categories marked `wardrobe` (clothes, armor, accessories) and the colors only those slots use. Changing clothes changes the outfit that is on; Randomize and Reset step out of it first. In a game: `wearOutfit(registry, character, 'beach')` returns the character in that outfit, ready to render.
 - **Poses:** `pose` is the clip the character rests in, e.g. `sit`. 3D looks play it in place of the idle clip and bring its props along; other clips still play over it and come back to it. The 2D view shows it as its animation; sprite sheets draw whatever clips are asked for. Portraits ignore it. The designer offers `PLACEHOLDER_POSES`. To add a held pose, put it in `src/content/humanoid/poses.ts` and list it there.
-- **Locks:** `store.randomize(seed, { locks: new Set(['slot:hair', 'tint:hair', 'shape']) })` leaves those alone. In the designer they are the padlocks next to each option and color.
+- **Locks:** `store.randomize(seed, { locks: new Set(['slot:hair', 'tint:hair', 'shape']) })` leaves those alone. `shape` is the face; sliders on another tab have their own, such as `shape:body`, and `skin` keeps tattoos, scars and makeup. In the designer they are the padlocks next to each option and color.
 - **Sidebar:** locks, favorites and whether the sidebar is closed belong to the person, so they are kept in the browser (`<storageKey>:sidebar`), not in the character. `designer.setSidebar(false)` closes it.
 - Files stay on format v3: all three fields are optional.
 
@@ -277,6 +303,16 @@ The Race tab has two slots. `race` (required, default `race.human`): human, elf,
 - **Size:** `ThreePack.stature` scales the figure inside `renderer.object`, which stays at scale 1 for games to move. Weapons, seats and mounts scale along.
 - **Files** stay on format v3. Older files open as human with no heritage.
 - **New race:** add the part to the registry, a `RaceLook` in `RACES`, and its 2D layers.
+
+## Body types and proportions
+
+The Body Type tab starts with male or female. Each has five builds: slim, average, athletic, broad and heavy. Switching keeps the build. Below are eight sliders: height, shoulders, waist, hips, and the length and size of arms and legs. They work with every build, race and outfit, in both 3D looks, anime, PSX and the 2D sprites.
+
+- **In the file** there is still one part, `parts.body`. The ids from before keep their shape: `body.slim`, `body.average` and `body.broad` are male, `body.female` is the average female. The female builds are `body.female-slim`, `-athletic`, `-broad` and `-heavy`. Sliders are in `shape` (`height`, `shoulders`, `waist`, `hips`, `armLength`, `legLength`, `armSize`, `legSize`).
+- **Male or female?** Use `isFemale(character.parts)`, not the id.
+- **Builds** are rows in `BUILDS` (`src/content/placeholder/bodies.ts`): a modeled body, sometimes mixed with a second one, and multipliers. A new row is a new build in every 3D look; layered 2D also needs its outline in `BODY_SHAPES` (`kit2d.ts`).
+- **How it works:** `Warp` (`src/content/humanoid/physique.ts`) moves every point by its bone weights. Limbs stretch along the bone and thicken across it, the torso widens by height. Clothes, armor, joints and the soft bodies go through the same numbers, and clips are fitted to the new joints. Longer legs lift the body so that it stands on the floor.
+- **Groups for your own slots:** `groups` on a slot and `group` on its parts give any slot the same switch. A slider with a `category` shows on that tab instead of Face shape.
 
 ## Clothes and armor
 
@@ -401,7 +437,7 @@ const view = new ThreeRenderer(registry, stylizedPack(assets, { anime: {} }));
 
 ## Soft chest and hips
 
-The female body carries soft weight on the chest and hips in both 3D looks. It lags behind jumps and turns, bulges when squashed, and settles in about a second.
+The female bodies carry soft weight on the chest and hips in both 3D looks. It lags behind jumps and turns, bulges when squashed, and settles in about a second.
 
 - **Solver** (`src/renderers/three/softbody.ts`): each part is a cage of 26 point masses, a dome whose base is pinned to a bone. The rest is solved with XPBD in 1/480 s substeps: a pull back to its place, springs between neighbors, and constant volume. Drag works against the body, not the world, so running at a steady speed leaves no lag. All four parts take about 0.2 ms a frame.
 - **Stylized:** the cage's movement goes to the control mesh (`src/content/stylized/soft.ts`), so skin and clothes move together, and loose cloth hangs on the moved body.
@@ -454,10 +490,10 @@ Chunky, flat-shaded people in the spirit of Quaternius' modular characters, gene
 - **Your own part:** draw it into the `Sculpt` in `Figure.sculpt` (`figure.ts`) and bind its id as `{ kind: 'merged' }`; or bind it as `gltf` or `procedural`, which keeps it a separate mesh.
 - **Your own skinned armor:** put `userData.wornBones` (bone names in the order of the mesh's `skinIndex`) on a skinned mesh made in the body's bind pose, and the renderer hangs it on the body's skeleton.
 - **Budgets** are in `tests/lowpoly.test.ts` and `tests/armor.test.ts`: under 2,500 triangles for a bare body, 3,600 for the full soldier set, 8,000 for any random outfit.
-- **Female body** (`body.female`, `src/content/humanoid/female.ts`): the same surfaces reshaped. `WIDTH`, `DEPTH`, `CHEST` and `GLUTE` set the shape.
+- **Female body** (`src/content/humanoid/female.ts`): the same surfaces reshaped; the female builds start from it. `WIDTH`, `DEPTH`, `CHEST` and `GLUTE` set the shape.
 - **Face animation:** `FaceAnimator` (core) drives any renderer with `setFaceState`/`setExpression`: `talk(text)` flaps the lips through visemes made from the text, it blinks on its own, and `react('angry', ms)` shows an expression for a moment (hit, attack...). The low-poly look rewrites a few dozen triangles for it, so this is cheap. The maker's 3D view has a test panel that plays every clip by group, with its weapon or seat and some face reactions.
 - **Spring physics:** hair locks hang on chains of one or two spring joints, extra bones in the character's skeleton (`Sculpt.joint`, `SpringBones`), and hoop earrings, the pendant and the scarf tail on one each, so they sway and settle. Head and shoulder spheres (`pack.springColliders`) keep them out of the body. In the maker, orbiting the camera swings them as if the character turned (`springs: 'camera'`, the default). Games that put `renderer.object` in their own scene call `renderer.updateSprings(dt)` each frame. A glTF part can bring its own hair armature: `springs: { match: '^Hair' }` turns the matching bones into spring chains.
-- **Soft bones:** the female body adds four bones after the 17 rig bones, `left/rightBust` under `chest` and `left/rightGlute` under `hips`. Each takes its matrix (shift, tilt, stretch and squash) from a [soft body](#soft-chest-and-hips). Clips never animate them.
+- **Soft bones:** female bodies add four bones after the 17 rig bones, `left/rightBust` under `chest` and `left/rightGlute` under `hips`. Each takes its matrix (shift, tilt, stretch and squash) from a [soft body](#soft-chest-and-hips). Clips never animate them.
 
 - **Rig:** the body is a skinned mesh with a 17-bone skeleton (VRM names: `hips`, `spine`, `chest`, `neck`, `head`, `left/rightUpperArm`, `LowerArm`, `Hand`, `UpperLeg`, `LowerLeg`, `Foot`; `src/content/humanoid/rig.ts`). Skin weights come from vertex positions, so the flat-shaded mesh never cracks. Anchors (hats, glasses, earrings, hair, neckwear) and spring colliders follow the head and neck bones. Poses are written as limb directions and turned into clips: `idle` loops (relaxed arms, breathing), `renderer.play('jump' | 'attack' | 'hit' | 'cheer' | 'talk')` plays one and blends back. Games that render `object` themselves call `renderer.update(dt)` each frame.
 
@@ -511,6 +547,7 @@ src/
   content/lowpoly/      low-poly characters: body, clothes, hair, faces, atlases, merged mesh
   content/anime/        anime characters: head, face atlas, hair, shading
   content/stylized/     stylized characters: pack, cage math, materials, skin painting, face scans
+  content/skin/         tattoos, scars, freckles, moles and makeup: designs, body chart, shader layer
   content/portrait/     portrait art: faces, hair, clothes, accessories
   content/placeholder/  placeholder registry, SVG art, low-poly 3D pack, face decals, stats, personality tables
   content/stage/        backgrounds, props and scenery

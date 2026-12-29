@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CharacterStore, PartRegistry, checkCoverage, createCharacter, importCharacter, serializeCharacter } from '../src/core';
 import { PLACEHOLDER_EXPRESSIONS, PLACEHOLDER_SHAPE, placeholderPack2D, placeholderRegistry } from '../src/content/placeholder';
+import { BUILDS } from '../src/content/placeholder/bodies';
 import { planLayers } from '../src/renderers/layered2d';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
 import { EXPRESSION_UNITS, HumanAsset, addMorph, faceUnits, type GearMeta, type HumanMeta } from '../src/content/stylized/human';
@@ -10,7 +11,7 @@ import { shapeEars } from '../src/content/stylized/race';
 import { ClothSheet } from '../src/content/stylized/cloth';
 import { memoryFaceScans, readFaceScan, type FaceScan } from '../src/content/stylized/likeness';
 import { stylizedPack, type StylizedAssets } from '../src/content/stylized/pack';
-import { SOFT_BODIES, SoftCage } from '../src/content/stylized/soft';
+import { FEMALE_SOFT_BODIES, SoftCage } from '../src/content/stylized/soft';
 import { WORN_PARTS, WORN_SLOTS, dress } from '../src/content/stylized/wear';
 
 const file = (name: string) => readFileSync(new URL(`../public/stylized/${name}`, import.meta.url));
@@ -36,7 +37,8 @@ describe('stylized asset', () => {
   });
 
   it('has a body for every body type, standing on the floor', () => {
-    for (const { id } of registry.partsFor('body')) {
+    // Every build starts from one of the modeled bodies (tests/bodies.test.ts has the builds themselves).
+    for (const id of new Set(Object.values(BUILDS).flatMap((b) => [b.base, ...(b.blend ? [b.blend[0]] : [])]))) {
       const p = human.floats(`pos.${id.slice(5)}`);
       let low = Infinity, high = -Infinity;
       for (let i = 1; i < p.length; i += 3) {
@@ -57,7 +59,8 @@ describe('stylized asset', () => {
   });
 
   it('has both ends of every slider, and every slider in the UI list', () => {
-    const own = PLACEHOLDER_SHAPE.filter((s) => !s.looks || s.looks.includes('stylized'));
+    // Body proportions move the skeleton instead (src/content/humanoid/physique.ts).
+    const own = PLACEHOLDER_SHAPE.filter((s) => s.category !== 'body').filter((s) => !s.looks || s.looks.includes('stylized'));
     expect(meta.sliders.map((s) => s.id).sort()).toEqual(own.map((s) => s.id).sort());
     for (const def of own) {
       expect(human.morph(`${def.id}+`), def.id).not.toBeNull();
@@ -361,7 +364,7 @@ describe('soft weight', () => {
     bone.position.set(...meta.bodies['body.female']!.joints[bone.name]!);
     bone.updateMatrixWorld(true);
   }
-  const soft = new SoftCage(SOFT_BODIES['body.female']!, new THREE.Skeleton(bones), cage, () => 0);
+  const soft = new SoftCage(FEMALE_SOFT_BODIES, new THREE.Skeleton(bones), cage, () => 0);
 
   it('follows only the chest and the hips, front and back', () => {
     let count = 0;

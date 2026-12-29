@@ -4,6 +4,7 @@ import { readFace, type ExpressionDef } from './face';
 import { characterChecksum, checkIntegrity, type Integrity } from './integrity';
 import { readPersonality, type PersonalityDef } from './personality';
 import { readLikeness, readShape, type ShapeSliderDef } from './shape';
+import { readSkin, type SkinDef } from './skin';
 import { readStats, type StatsDef } from './stats';
 import { MAX_OUTFITS, MAX_OUTFIT_NAME, currentClothes, syncOutfit } from './outfits';
 import { readPose, type PoseDef } from './pose';
@@ -36,7 +37,7 @@ export interface ImportResult {
 const migrations: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {
   // v2 adds optional `stats`, `face` and `check`. Nothing to convert.
   1: (raw) => ({ ...raw }),
-  // v3 adds optional `shape` and `likeness`. Nothing to convert.
+  // v3 adds optional `shape` and `likeness` (later also `piecesOff` and `skin`). Nothing to convert.
   2: (raw) => ({ ...raw }),
 };
 
@@ -85,6 +86,8 @@ export interface ImportOptions {
   shape?: ShapeSliderDef[];
   /** Poses the art packs have. Without them any pose loads. */
   poses?: PoseDef[];
+  /** Skin designs and makeup the art pack draws. Without them any id loads. */
+  skin?: SkinDef;
 }
 
 export function importCharacter(
@@ -140,6 +143,8 @@ export function importCharacter(
   if (likeness) base.likeness = likeness;
   const pose = readPose(data.pose, options.poses, warnings);
   if (pose) base.pose = pose;
+  const skin = readSkin(data.skin, options.skin, warnings);
+  if (skin) base.skin = skin;
 
   if (typeof data.created === 'string') base.created = data.created;
   if (typeof data.updated === 'string') base.updated = data.updated;

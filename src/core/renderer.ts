@@ -1,6 +1,7 @@
 import type { OptionIcons } from './icons';
 import type { ViewOptionKey, ViewOptions } from './options';
 import type { PartRegistry } from './registry';
+import type { SkinPlace } from './skin';
 import type { CharacterData, PartId } from './types';
 
 /** A scene or element people can pick. */
@@ -38,6 +39,8 @@ export interface CharacterRenderer {
   setOptions?(options: Partial<ViewOptions>): void;
   /** Draws option icons in this view's style. The caller disposes them. */
   icons?(): OptionIcons | null;
+  /** The place on the skin under a point of the page, for putting a tattoo there. Null when there is no bare skin. */
+  pickSkin?(clientX: number, clientY: number): SkinPlace | null;
   /** PNG of the current view, where the renderer supports it. */
   exportImage?(): Promise<Blob>;
   /** Release GPU/DOM resources. */

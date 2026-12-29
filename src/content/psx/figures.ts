@@ -1,4 +1,5 @@
 /** The two bodies everything is worn on: centimeters, on the joints of the Humanoid's female and average bodies. */
+import { isFemale } from '../placeholder/bodies';
 import type { Vec3 } from './mesh';
 import { Limb, type ArmTable, type HeadTable, type LegTable, type TorsoTable } from './shapes';
 
@@ -94,5 +95,5 @@ const man: Figure = {
 
 export const FIGURES = { heroine, man };
 export type PsxFigure = keyof typeof FIGURES;
-/** The female body is the heroine's; the others are the man's, slimmer or broader. */
-export const figureOf = (body: string | null | undefined): PsxFigure => (body === 'body.female' ? 'heroine' : 'man');
+/** Female bodies are the heroine's; the male ones are the man's, slimmer or broader. */
+export const figureOf = (body: string | null | undefined): PsxFigure => (isFemale({ body: body ?? null }) ? 'heroine' : 'man');

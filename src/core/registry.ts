@@ -65,6 +65,10 @@ export function validateRegistry(def: RegistryDef): string[] {
     if (slot.defaultPart !== undefined && !options.some((p) => p.id === slot.defaultPart)) {
       problems.push(`slot "${slot.id}" default part "${slot.defaultPart}" is not one of its parts`);
     }
+    dupes(`group of slot "${slot.id}"`, (slot.groups ?? []).map((g) => g.id));
+    for (const part of options) {
+      if (slot.groups ? !slot.groups.some((g) => g.id === part.group) : part.group !== undefined) problems.push(`part "${part.id}" uses unknown group "${part.group ?? ''}" of slot "${slot.id}"`);
+    }
     if (!slot.optional && options.length === 0) problems.push(`required slot "${slot.id}" has no parts`);
   }
 

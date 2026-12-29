@@ -9,15 +9,16 @@ import { importCharacter, serializeCharacter } from '../core/schema';
 import { canSetStat, defaultStats, remainingPoints, type StatsDef } from '../core/stats';
 import { CharacterStore } from '../core/store';
 import type { ShapeSliderDef } from '../core/shape';
-import type { CharacterData, PartId, PartSetDef, SlotDef, SlotId, TintChannelId } from '../core/types';
+import type { CharacterData, PartGroupDef, PartId, PartSetDef, SlotDef, SlotId, TintChannelId } from '../core/types';
 import { DEFAULT_VIEW_OPTIONS, hideableSlots, mergeViewOptions, type ViewOptions } from '../core/options';
-import { slotLock, tintLock, type LockId } from '../core/locks';
+import { shapeLock, slotLock, tintLock, type LockId } from '../core/locks';
 import { wardrobeSlots } from '../core/outfits';
 import type { PoseDef, PoseId } from '../core/pose';
 import { button, el } from './dom';
 import { icon } from './icons';
 import { OutfitRow, OutfitsSection, outfitPicture } from './OutfitsPanel';
 import { matches, readPrefs, savePrefs, type SidebarPrefs } from './prefs';
+import { SkinPanel, type SkinOptions } from './SkinPanel';
 import { OptionsPanel } from './OptionsPanel';
 import css from './styles.css?inline';
 
@@ -84,6 +85,8 @@ export interface DesignerOptions {
   shape?: ShapeSliderDef[];
   /** Poses to rest in. Adds a Poses tab. Ignored for the store when `store` is given. */
   poses?: PoseDef[];
+  /** Tattoos, scars, freckles, moles and makeup. Adds a Skin tab. Ignored for the store when `store` is given. */
+  skin?: SkinOptions;
   /** Lets people put a personal face scan on a character (on the Face shape tab). */
   scans?: ScanOptions;
   /** localStorage key for autosave, or null to turn it off. */
@@ -106,6 +109,7 @@ const STATS_TAB = '__stats';
 const SHAPE_TAB = '__shape';
 const OUTFITS_TAB = '__outfits';
 const POSES_TAB = '__poses';
+const SKIN_TAB = '__skin';
 /** How many steps Undo goes back, and how close together changes count as one (dragging a slider). */
 const UNDO_STEPS = 50;
 const UNDO_MERGE_MS = 500;
@@ -153,6 +157,7 @@ export class Designer {
   private readonly scanInput: HTMLInputElement;
   private scanList: ScanInfo[] = [];
   private close = false;
+  private skinPanel: SkinPanel | null = null;
   private paintCanvas: HTMLCanvasElement | null = null;
   private paintBg: HTMLCanvasElement | null = null;
   private paintCommitted: string | undefined;
@@ -183,6 +188,7 @@ export class Designer {
         expressions: options.face?.expressions,
         shape: options.shape,
         poses: options.poses,
+        skin: options.skin,
       });
     this.prefs = readPrefs(this.storageKey(), this.registry);
     this.personality = this.store.personality;
@@ -312,7 +318,7 @@ export class Designer {
       tab.dataset.category = category.id;
       this.tabs.appendChild(tab);
     }
-    if (options.shape?.length || options.scans) {
+    if (options.shape?.some((d) => !d.category) || options.scans) {
       const tab = button('Face shape', () => this.showCategory(SHAPE_TAB), 'cd-tab');
       tab.setAttribute('role', 'tab');
       tab.dataset.category = SHAPE_TAB;
@@ -321,6 +327,14 @@ export class Designer {
       else this.tabs.appendChild(tab);
     }
     if (this.options.poses?.length) addTab('Poses', POSES_TAB);
+    if (options.skin && this.store.skin) {
+      const tab = button('Skin', () => this.showCategory(SKIN_TAB), 'cd-tab');
+      tab.setAttribute('role', 'tab');
+      tab.dataset.category = SKIN_TAB;
+      const before = this.tabs.querySelector(`[data-category="${SHAPE_TAB}"]`) ?? this.tabs.querySelector(`[data-category="${options.face?.category ?? 'face'}"]`);
+      if (before) before.after(tab);
+      else this.tabs.appendChild(tab);
+    }
     if (this.stats) {
       const tab = button('Stats', () => this.showCategory(STATS_TAB), 'cd-tab');
       tab.setAttribute('role', 'tab');
@@ -375,6 +389,7 @@ export class Designer {
       this.optionsButton.hidden = !renderer.viewOptions?.length;
       if (this.optionsButton.hidden) this.showOptions(false);
       if (this.close) renderer.focus?.('head');
+      this.skinPanel?.sync();
       this.markSliders();
       this.markPoses();
       this.setStatus('');
@@ -448,10 +463,11 @@ export class Designer {
 
   /** Whether a change is only a slider or a color, as while dragging one. */
   private sameKind(next: CharacterData): boolean {
-    const { parts, name, face, personality, stats, likeness, pose, outfit, outfits } = this.lastCharacter;
+    const { parts, name, face, personality, stats, likeness, skin, pose, outfit, outfits } = this.lastCharacter;
     const names = (list: CharacterData['outfits']) => JSON.stringify(list?.map((o) => [o.id, o.name]));
     return next.parts === parts && next.name === name && next.face === face
       && next.personality === personality && next.stats === stats && next.likeness === likeness
+      && next.skin?.details?.length === skin?.details?.length
       && next.pose === pose && next.outfit === outfit && names(next.outfits) === names(outfits);
   }
 
@@ -477,6 +493,7 @@ export class Designer {
     this.destroyed = true;
     window.removeEventListener('resize', this.fadeTabs);
     this.unsubscribe();
+    this.skinPanel?.destroy();
     cancelAnimationFrame(this.frame);
     clearTimeout(this.thumbTimer);
     clearTimeout(this.saveTimer);
@@ -528,6 +545,11 @@ export class Designer {
       this.drawThumbnails();
       return;
     }
+    if (id === SKIN_TAB && this.options.skin) {
+      this.skinPanel = new SkinPanel(this.store, this.options.skin, this.stage, () => this.renderer, this.lockButton(['skin'], 'the skin details'));
+      this.body.appendChild(this.skinPanel.element);
+      return;
+    }
     if (id === SHAPE_TAB) {
       this.showShape();
       return;
@@ -553,16 +575,20 @@ export class Designer {
     const slots = this.registry.slotsIn(id);
     if (slots.some((s) => this.registry.partsFor(s.id).some((p) => p.pieces))) this.body.appendChild(this.piecesSection(slots));
     for (const slot of slots) this.body.appendChild(this.slotSection(slot));
+    this.addSliders((this.options.shape ?? []).filter((d) => d.category === id), id);
     const channels = [...new Set(slots.flatMap((s) => s.tintChannels ?? []))];
     if (channels.length) this.body.appendChild(this.tintSection(channels));
     if (faceTab) this.body.appendChild(this.paintSection());
     this.syncSelection();
+    this.markSliders();
     this.drawThumbnails();
   }
 
   private clearBody(): void {
     this.body.replaceChildren();
     this.outfits = null;
+    this.skinPanel?.destroy();
+    this.skinPanel = null;
     this.paintCanvas = null;
     this.paintBg = null;
   }
@@ -590,7 +616,7 @@ export class Designer {
       const sets = this.onlyFavorites ? [] : this.registry.sets.filter((s) => s.category === category.id && matches(query, s.label, 'set'));
       if (sets.length) this.body.appendChild(this.setSection(sets));
       for (const slot of this.registry.slotsIn(category.id)) {
-        const found = this.registry.partsFor(slot.id).filter((p) => liked(p.id) && matches(query, p.label, slot.label, category.label, ...(p.tags ?? [])));
+        const found = this.registry.partsFor(slot.id).filter((p) => liked(p.id) && matches(query, p.label, slot.groups?.find((g) => g.id === p.group)?.label ?? '', slot.label, category.label, ...(p.tags ?? [])));
         if (found.length) this.body.appendChild(this.slotSection(slot, found.map((p) => p.id)));
       }
     }
@@ -601,6 +627,14 @@ export class Designer {
       if (channels.length) this.body.appendChild(this.tintSection(channels.map((c) => c.id)));
       const sliders = (this.options.shape ?? []).filter((d) => matches(query, d.label, d.group));
       if (sliders.length) this.body.appendChild(el('section', { class: 'cd-section cd-shape' }, [el('h3', {}, ['Sliders']), ...sliders.map((d) => this.sliderRow(d))]));
+    }
+    const skin = this.onlyFavorites || !this.store.skin ? [] : [
+      ...this.store.skin.designs.map((d) => ({ label: d.label, found: matches(query, d.label, d.kind, 'skin') })),
+      ...this.store.skin.makeup.map((m) => ({ label: m.label, found: matches(query, m.label, 'makeup', 'skin') })),
+    ].filter((s) => s.found);
+    if (skin.length && this.options.skin) {
+      const chips = skin.map(({ label }) => button(label, () => this.showCategory(SKIN_TAB), 'cd-chip'));
+      this.body.appendChild(el('section', { class: 'cd-section' }, [el('h3', {}, ['On the Skin tab']), el('div', { class: 'cd-chips' }, chips)]));
     }
     if (!this.body.childElementCount) {
       this.body.appendChild(el('p', { class: 'cd-dialog-hint cd-nothing' }, [
@@ -644,7 +678,8 @@ export class Designer {
   private categoryLocks(id: string): LockId[] {
     const slots = this.registry.slotsIn(id);
     const channels = [...new Set(slots.flatMap((s) => s.tintChannels ?? []))];
-    return [...slots.map((s) => slotLock(s.id)), ...channels.map(tintLock)];
+    const sliders = this.options.shape?.some((d) => d.category === id) ? [shapeLock(id)] : [];
+    return [...slots.map((s) => slotLock(s.id)), ...sliders, ...channels.map(tintLock)];
   }
 
   private toggleLocks(ids: readonly LockId[]): void {
@@ -790,16 +825,21 @@ export class Designer {
   private slotSection(slot: SlotDef, only?: readonly PartId[]): HTMLElement {
     const grid = el('div', { class: 'cd-grid', role: 'radiogroup', 'aria-label': slot.label });
     grid.addEventListener('keydown', (event) => moveFocus(grid, event));
+    // A search shows the parts of every group side by side.
+    const switcher = !only && slot.groups ? this.groupSwitch(slot, slot.groups) : null;
     const options: (PartId | null)[] = only ? [...only] : [
       ...(slot.optional ? [null] : []),
       ...this.registry.partsFor(slot.id).map((p) => p.id),
     ];
     for (const partId of options) {
-      const label = partId ? (this.registry.part(partId)?.label ?? partId) : 'None';
+      const def = partId ? this.registry.part(partId) : undefined;
+      const group = def && slot.groups?.find((g) => g.id === def.group);
+      const label = partId ? [only && group?.label, def?.label ?? partId].filter(Boolean).join(' ') : 'None';
       const tile = button('', () => this.store.setPart(slot.id, partId), 'cd-tile');
       tile.setAttribute('role', 'radio');
       tile.dataset.slot = slot.id;
       tile.dataset.part = partId ?? '';
+      if (group && !only) tile.dataset.group = group.id;
       tile.title = label;
       if (partId) {
         const canvas = el('canvas', { class: 'cd-thumb', width: String(THUMB_SIZE), height: String(THUMB_SIZE) });
@@ -810,7 +850,27 @@ export class Designer {
       tile.appendChild(el('span', { class: 'cd-tile-label' }, [label]));
       grid.appendChild(this.option(tile, partId, label));
     }
-    return el('section', { class: 'cd-section' }, [this.heading(slot.label, [slotLock(slot.id)]), grid]);
+    return el('section', { class: 'cd-section' }, [this.heading(slot.label, [slotLock(slot.id)]), ...(switcher ? [switcher] : []), grid]);
+  }
+
+  /** Buttons for the groups of a slot. Another group puts on its part with the same label: a broad man becomes a broad woman. */
+  private groupSwitch(slot: SlotDef, groups: PartGroupDef[]): HTMLElement {
+    const row = el('div', { class: 'cd-chips cd-groups', role: 'radiogroup', 'aria-label': `${slot.label} group` });
+    row.addEventListener('keydown', (event) => moveFocus(row, event));
+    for (const group of groups) {
+      const chip = button(group.label, () => {
+        const worn = this.registry.part(this.store.get().parts[slot.id] ?? '');
+        if (worn?.group === group.id) return;
+        const parts = this.registry.partsFor(slot.id).filter((p) => p.group === group.id);
+        const next = parts.find((p) => p.label === worn?.label) ?? parts[0];
+        if (next) this.store.setPart(slot.id, next.id);
+      }, 'cd-chip');
+      chip.setAttribute('role', 'radio');
+      chip.dataset.groupSlot = slot.id;
+      chip.dataset.group = group.id;
+      row.appendChild(chip);
+    }
+    return row;
   }
 
   private tintSection(channels: TintChannelId[]): HTMLElement {
@@ -865,7 +925,7 @@ export class Designer {
       this.body.appendChild(section);
       void this.refreshScans();
     }
-    const defs = this.options.shape ?? [];
+    const defs = (this.options.shape ?? []).filter((d) => !d.category);
     if (defs.length) {
       this.body.appendChild(
         el('div', { class: 'cd-roll-head cd-shape-head' }, [
@@ -875,13 +935,23 @@ export class Designer {
         ]),
       );
     }
+    this.addSliders(defs);
+    this.syncSelection();
+    this.markSliders();
+  }
+
+  /** `category`: the tab they are on, which gives them a lock and a reset of their own. */
+  private addSliders(defs: ShapeSliderDef[], category?: string): void {
     for (const group of [...new Set(defs.map((d) => d.group))]) {
-      const section = el('section', { class: 'cd-section cd-shape' }, [el('h3', {}, [group])]);
+      const title = el('h3', {}, [group]);
+      const name = group.toLowerCase();
+      const head = category
+        ? el('div', { class: 'cd-roll-head' }, [title, this.lockButton([shapeLock(category)], `the ${name}`), button(`Reset ${name}`, () => this.store.resetShape(category), 'cd-btn cd-btn-small')])
+        : title;
+      const section = el('section', { class: 'cd-section cd-shape' }, [head]);
       for (const def of defs.filter((d) => d.group === group)) section.appendChild(this.sliderRow(def));
       this.body.appendChild(section);
     }
-    this.syncSelection();
-    this.markSliders();
   }
 
   private sliderRow(def: ShapeSliderDef): HTMLElement {
@@ -984,7 +1054,7 @@ export class Designer {
       ...now,
       parts: { ...now.parts, ...Object.fromEntries(parts) },
       tints: { ...now.tints, ...Object.fromEntries(tints) },
-      shape: {},
+      shape: Object.fromEntries(Object.entries(now.shape ?? {}).filter(([id]) => this.options.shape?.find((d) => d.id === id)?.category)), // the scan replaces the face, not the body
       likeness: { id: scan.id, name: scan.name },
       updated: new Date().toISOString(),
     });
@@ -1275,6 +1345,7 @@ export class Designer {
     this.syncPieces();
     this.outfitRow.sync();
     this.outfits?.sync();
+    this.skinPanel?.sync();
     const character = this.store.get();
     for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile[data-pose]')) {
       const selected = tile.dataset.pose === (character.pose ?? '');
@@ -1285,21 +1356,34 @@ export class Designer {
       const slot = tile.dataset.slot!;
       const selected = (character.parts[slot] ?? '') === tile.dataset.part;
       tile.classList.toggle('is-selected', selected);
+      const { group } = tile.dataset;
+      if (group) tile.hidden = tile.parentElement!.hidden = group !== this.groupOf(slot); // with its star
       tile.setAttribute('aria-checked', String(selected));
       tile.tabIndex = selected ? 0 : -1;
+    }
+    for (const chip of this.body.querySelectorAll<HTMLElement>('.cd-chip[data-group-slot]')) {
+      const on = this.groupOf(chip.dataset.groupSlot!) === chip.dataset.group;
+      chip.classList.toggle('is-selected', on);
+      chip.setAttribute('aria-checked', String(on));
+      chip.tabIndex = on ? 0 : -1;
     }
     for (const chip of this.body.querySelectorAll<HTMLElement>('.cd-chip[data-set]')) {
       const worn = wearsSet(this.registry, character, chip.dataset.set!);
       chip.classList.toggle('is-selected', worn);
       chip.setAttribute('aria-pressed', String(worn));
     }
-    for (const swatch of this.body.querySelectorAll<HTMLElement>('.cd-swatch')) {
+    for (const swatch of this.body.querySelectorAll<HTMLElement>('.cd-swatch[data-channel]')) {
       swatch.classList.toggle('is-selected', character.tints[swatch.dataset.channel!] === swatch.dataset.color);
     }
     for (const picker of this.body.querySelectorAll<HTMLInputElement>('.cd-picker')) {
       const value = character.tints[picker.dataset.channel!];
       if (value && picker.value !== value) picker.value = value;
     }
+  }
+
+  /** The group a slot shows: that of the part in it, or the first. */
+  private groupOf(slot: SlotId): string | undefined {
+    return this.registry.part(this.store.get().parts[slot] ?? '')?.group ?? this.registry.slot(slot)?.groups?.[0]?.id;
   }
 
   private syncName(): void {
@@ -1327,7 +1411,9 @@ export class Designer {
     const { icons } = this;
     const { thumbnails } = this.options;
     for (const canvas of this.body.querySelectorAll<HTMLCanvasElement>('canvas.cd-thumb')) {
-      const { slot, part } = (canvas.parentElement as HTMLElement).dataset as { slot: string; part: string };
+      const tile = canvas.parentElement as HTMLElement;
+      if (tile.hidden) continue; // the other body type's, drawn once it shows
+      const { slot, part } = tile.dataset as { slot: string; part: string };
       const draw = async () => {
         if (await icons?.draw(canvas, character, slot, part, signal)) return;
         if (!signal.aborted) await thumbnails?.drawThumbnail(canvas, character, slot, part);
@@ -1476,7 +1562,7 @@ export class Designer {
   }
 
   private importOptions() {
-    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions, shape: this.store.shape, poses: this.store.poses };
+    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions, shape: this.store.shape, poses: this.store.poses, skin: this.store.skin };
   }
 
   private save(): void {
@@ -1535,7 +1621,7 @@ function injectStyles(): void {
 
 /** Arrow keys move between tiles, so a keyboard or gamepad mapping can drive the grid. */
 function moveFocus(grid: HTMLElement, event: KeyboardEvent): void {
-  const tiles = [...grid.querySelectorAll<HTMLElement>('.cd-tile')];
+  const tiles = [...grid.querySelectorAll<HTMLElement>('.cd-tile, .cd-chip')].filter((t) => !t.hidden);
   const index = tiles.indexOf(document.activeElement as HTMLElement);
   if (index < 0) return;
   const row = (tile: HTMLElement) => tile.parentElement!.offsetTop;

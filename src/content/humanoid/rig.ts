@@ -210,6 +210,8 @@ export interface BindPose {
   joints: Record<HumanoidBone, THREE.Vector3>;
   /** Ends of the bones without a child joint. */
   tips: Partial<Record<HumanoidBone, THREE.Vector3>>;
+  /** Height of the floor (default 0). A body with longer legs reaches below it, and is lifted when drawn. */
+  floor?: number;
 }
 export const HUMANOID_BIND: BindPose = {
   joints: BIND,

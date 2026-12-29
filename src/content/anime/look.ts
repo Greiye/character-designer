@@ -4,11 +4,13 @@ import type { CharacterData } from '../../core';
 import type { LiveState } from '../../renderers/three/types';
 import { HUMANOID_BONES } from '../humanoid/rig';
 import { raceOf } from '../placeholder/races';
+import type { FaceFrame } from '../skin/chart';
+import type { SkinLayer } from '../skin/layer';
 import type { BodyInfo } from '../stylized/human';
 import type { HairPinch } from '../stylized/materials';
 import { atlasKey, baseKey, drawFaceAtlas, drawFaceBase, faceCells } from './face';
 import { hairGeometry } from './hair';
-import { EYE_Y, headGeometry, paintArea, type HeadFrame } from './head';
+import { EYE_X, EYE_Y, MOUTH_Y, headGeometry, paintArea, type HeadFrame } from './head';
 import { animeShading, faceMaterial, hairMaterial, strandTexture, type FaceUniforms, type Tone } from './shading';
 
 const HEAD = HUMANOID_BONES.indexOf('head');
@@ -22,6 +24,9 @@ export function headFrame(info: BodyInfo): HeadFrame {
   const z = info.eye[2] - 0.072;
   return { chin: info.eye[1] - CHIN_BELOW_EYES, z, neck: { z: (info.joints.neck![2] + NECK_FORWARD - z) * 100, r: info.sex === 'm' ? 5.1 : 4.4 } };
 }
+
+/** Where the face-paint square is on the head. */
+export const facePlace = ({ chin }: HeadFrame): FaceFrame => ({ unit: [EYE_X / 2160, (EYE_Y - MOUTH_Y) / 5900], at: [chin + EYE_Y / 100, 104] });
 
 /** Measures of a body wearing the anime head, for hats, glasses and earrings. */
 export function animeBody(info: BodyInfo): BodyInfo {
@@ -120,6 +125,8 @@ export class AnimeHead {
     sway: { value: THREE.Vector3 },
     pinch: HairPinch,
     private readonly options: AnimeOptions,
+    /** Tattoos and the like, for the neck. */
+    private readonly details: SkinLayer,
   ) {
     this.frame = headFrame(info);
     this.base.width = this.base.height = 1024;
@@ -133,7 +140,8 @@ export class AnimeHead {
     };
     this.uniforms.facePaint.value!.needsUpdate = true;
     this.hairMaterial = hairMaterial(this.strands, sway, pinch);
-    this.face = this.add('face', this.skin(new THREE.BufferGeometry()), faceMaterial(this.baseMap, this.uniforms));
+    this.face = this.add('face', this.skin(new THREE.BufferGeometry()), details.patch(faceMaterial(this.baseMap, this.uniforms)));
+    this.face.userData.skin = details;
   }
 
   /** Everything rides on the head; long hair goes partly with the chest, and the neck with its own bone. */
@@ -171,6 +179,7 @@ export class AnimeHead {
     if (this.changed('shape', JSON.stringify([character.shape ?? {}, ears === undefined ? 'round' : ears]))) {
       this.face.geometry.dispose();
       this.face.geometry = this.skin(headGeometry(this.frame, character.shape ?? {}, ears));
+      this.details.prepare(this.face.geometry, HUMANOID_BONES, { measure: false });
     }
     for (const slot of ['hair', 'beard']) {
       const part = character.parts[slot] ?? '';

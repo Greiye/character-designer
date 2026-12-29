@@ -3,6 +3,7 @@
  * shape, and extra pieces (horns, tusks, cat ears, tails). The looks draw
  * these in their own style; the registry has the names and skin tones.
  */
+import { heightOf } from './bodies';
 import type { CharacterData, ShapeData } from '../../core';
 
 type Vec3 = [number, number, number];
@@ -129,10 +130,11 @@ export const HERITAGE: Record<string, ShapeData> = {
 
 export const raceOf = (character: CharacterData): RaceLook => RACES[character.parts.race ?? ''] ?? HUMAN;
 
-/** Scale of the whole figure, for `ThreePack.stature`. */
+/** Scale of the whole figure by race and height, for `ThreePack.stature`. */
 export const raceStature = (character: CharacterData): Vec3 => {
   const [w, h] = raceOf(character).size;
-  return [w, h, w];
+  const tall = heightOf(character);
+  return [w * tall, h * tall, w * tall];
 };
 
 /** The character with the face shape of its race and heritage mixed into its sliders. */

@@ -1,3 +1,4 @@
+import { BODY_GROUPS, BODY_PARTS, DEFAULT_BODY } from './bodies';
 import type { PieceDef, RegistryDef } from '../../core/types';
 
 const clothes = (top: string, bottom = 'bottom.pants') => ({ top, bottom, shoes: 'shoes.basic', gloves: null });
@@ -69,7 +70,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'belt', label: 'Belt', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['straps', 'armor'] },
     { id: 'legs', label: 'Legs', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['armor', 'straps'] },
     { id: 'back', label: 'Back', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['straps'] },
-    { id: 'body', label: 'Body type', category: 'body', defaultPart: 'body.average', tintChannels: ['skin'] },
+    { id: 'body', label: 'Body type', category: 'body', groups: BODY_GROUPS, defaultPart: DEFAULT_BODY, tintChannels: ['skin'] },
     // One accessory per area. Each slot hangs off an attach point in the 3D pack.
     { id: 'hat', label: 'Hat or helmet', category: 'extras', optional: true, tintChannels: ['accent', 'armor'] },
     { id: 'glasses', label: 'Glasses', category: 'extras', optional: true, tintChannels: ['accent'] },
@@ -160,10 +161,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'legs.soldier', slot: 'legs', label: 'Soldier knees', pieces: leftRight('knees', 'Knees') },
     { id: 'back.pack', slot: 'back', label: 'Backpack', pieces: [{ id: 'back.pack', label: 'Backpack', base: true }] },
 
-    { id: 'body.slim', slot: 'body', label: 'Slim' },
-    { id: 'body.average', slot: 'body', label: 'Average' },
-    { id: 'body.broad', slot: 'body', label: 'Broad' },
-    { id: 'body.female', slot: 'body', label: 'Female' },
+    ...BODY_PARTS,
 
     // Ids from v1's single accessory slot are kept so old files still load.
     { id: 'acc.headband', slot: 'hat', label: 'Headband' },
