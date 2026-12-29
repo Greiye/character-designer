@@ -20,12 +20,21 @@ function svg(body: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
 }
 
+/** `body`, drawn on the left of the picture, moved to the right. */
+export const flipped = (body: string): string => `<g transform="translate(${CANVAS.width} 0) scale(-1 1)">${body}</g>`;
+
 /** Draws `body` on the left and mirrored on the right. */
 export function mirrored(body: string): string {
-  return `<g>${body}</g><g transform="translate(${CANVAS.width} 0) scale(-1 1)">${body}</g>`;
+  return `<g>${body}</g>${flipped(body)}`;
 }
 
-export const layer = (body: string, z: number, tint: string | null = null): LayerDef => ({ src: svg(body), z, tint });
+export const layer = (body: string, z: number, tint: string | null = null, piece?: string): LayerDef => ({ src: svg(body), z, tint, ...(piece ? { piece } : {}) });
+
+/** A layer for each side. The character faces us, so its right is on the left of the picture, where `body` is drawn. */
+export const pair = (body: string, z: number, tint: string, pieces: string): LayerDef[] => [
+  layer(body, z, tint, `${pieces}.right`),
+  layer(flipped(body), z, tint, `${pieces}.left`),
+];
 
 export interface BodyShape {
   /** Half the shoulder width. */

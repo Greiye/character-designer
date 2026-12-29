@@ -56,6 +56,7 @@ export const placeholderPackThree: ThreePack = {
   props: HUMANOID_PROPS,
   clipShoulders: HUMANOID_CLIP_SHOULDERS,
   idleAnimation: 'idle',
+  tPoseAnimation: 'tPose',
   // The face is geometry; the texture only carries what people paint on it.
   face: {
     size: 512,
@@ -76,6 +77,7 @@ export const placeholderPackThree: ThreePack = {
   viewOptions: ['textureStyle', 'bodyPhysics', 'bodySoftness'],
   parts,
   update: (root, character, state) => (Figure.of(root)?.update(character, state) ? 'springs' : undefined),
+  grab: (root, hit) => Figure.of(root)?.grab(hit) ?? null,
   simulate: (root, dt, frame) => Figure.of(root)?.simulate(dt, frame) ?? false,
   setOptions: (root, options) => {
     const figure = Figure.of(root);

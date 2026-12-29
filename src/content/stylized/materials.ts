@@ -30,24 +30,41 @@ export function setDetail(material: THREE.Material, options: { fabric: boolean; 
   if (relief) m.normalScale.setScalar(options[relief] ? 1 : 0);
 }
 
+/** A lock of hair being pulled: where, in the bind pose, and by how much. */
+export interface HairPinch {
+  at: { value: THREE.Vector3 };
+  by: { value: THREE.Vector3 };
+}
+/** Metres of hair that come along around a pulled spot. */
+const PINCH_RADIUS = 0.11;
+/** Hair with this much `flex` follows a pull fully; the roots stay. */
+export const PINCH_FLEX = 0.05;
+
 /**
  * Lets strands sway: every vertex moves by `sway` times its `flex` attribute
  * (metres of strand between it and the skin), but not into the head or neck.
  */
-export function swayingHair<T extends THREE.Material>(material: T, sway: { value: THREE.Vector3 }): T {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.hairSway = sway;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float flex;\nuniform vec3 hairSway;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vec3 swayBy = hairSway * flex;
-        transformed += swayBy - normal * min(0.0, dot(swayBy, normal)) * 0.8;`,
-      );
-  };
+export function swayingHair<T extends THREE.Material>(material: T, sway: { value: THREE.Vector3 }, pinch: HairPinch): T {
+  material.onBeforeCompile = (shader) => swayShader(shader, sway, pinch, true);
   material.customProgramCacheKey = () => 'swaying-hair';
   return material;
+}
+
+/** The vertex shader of swaying, pullable strands. `solid` keeps them out of the head by their normals. */
+export function swayShader(shader: THREE.WebGLProgramParametersWithUniforms, sway: { value: THREE.Vector3 }, pinch: HairPinch, solid: boolean): void {
+  shader.uniforms.hairSway = sway;
+  shader.uniforms.pinchAt = pinch.at;
+  shader.uniforms.pinchBy = pinch.by;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float flex;\nuniform vec3 hairSway, pinchAt, pinchBy;')
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+        vec3 pinchFrom = position - pinchAt;
+        float pinched = max(0.0, 1.0 - dot(pinchFrom, pinchFrom) / ${(PINCH_RADIUS ** 2).toFixed(6)});
+        vec3 swayBy = hairSway * flex + pinchBy * pinched * pinched * min(1.0, flex / ${PINCH_FLEX.toFixed(3)});
+        transformed += swayBy${solid ? ' - normal * min(0.0, dot(swayBy, normal)) * 0.8' : ''};`,
+    );
 }
 
 /** Makes the shadow of a `swayingHair` mesh sway along. Its depth material is its own, since it cuts out strands. */

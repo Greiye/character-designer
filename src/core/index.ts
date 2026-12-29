@@ -3,6 +3,7 @@ export * from './color';
 export * from './rng';
 export * from './registry';
 export * from './character';
+export * from './pieces';
 export * from './personality';
 export * from './stats';
 export * from './face';

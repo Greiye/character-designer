@@ -1,6 +1,7 @@
 import { MAX_PAINT_LENGTH, type ExpressionDef } from '../core/face';
 import { rangeLabel, type PersonalityDef, type RollTable } from '../core/personality';
 import { wearsSet } from '../core/character';
+import { wearsPiece } from '../core/pieces';
 import type { PartRegistry } from '../core/registry';
 import type { OptionIcons } from '../core/icons';
 import type { CharacterRenderer } from '../core/renderer';
@@ -310,7 +311,7 @@ export class Designer {
       this.icons?.setOptions?.(this.panel.options);
       this.drawThumbnails();
       this.closeUp.hidden = !renderer.focus;
-      this.panel.show(renderer.viewOptions ?? []);
+      this.panel.show(renderer.viewOptions ?? [], renderer);
       this.optionsButton.hidden = !renderer.viewOptions?.length;
       if (this.optionsButton.hidden) this.showOptions(false);
       if (this.close) renderer.focus?.('head');
@@ -455,6 +456,7 @@ export class Designer {
     const sets = this.registry.sets.filter((s) => s.category === id);
     if (sets.length) this.body.appendChild(this.setSection(sets));
     const slots = this.registry.slotsIn(id);
+    if (slots.some((s) => this.registry.partsFor(s.id).some((p) => p.pieces))) this.body.appendChild(this.piecesSection(slots));
     for (const slot of slots) this.body.appendChild(this.slotSection(slot));
     const channels = [...new Set(slots.flatMap((s) => s.tintChannels ?? []))];
     if (channels.length) this.body.appendChild(this.tintSection(channels));
@@ -472,6 +474,50 @@ export class Designer {
       row.appendChild(chip);
     }
     return el('section', { class: 'cd-section' }, [el('h3', {}, ['Sets']), row]);
+  }
+
+  /** A switch for every piece of the parts in these slots, a row per kind: left and right elbow, left and right knee... */
+  private piecesSection(slots: SlotDef[]): HTMLElement {
+    const section = el('section', { class: 'cd-section cd-pieces' }, [
+      el('h3', {}, ['Pieces']),
+      el('p', { class: 'cd-dialog-hint' }, ['Tap to put on or take off. Left and right are the character’s own.']),
+    ]);
+    for (const slot of slots) {
+      for (const part of this.registry.partsFor(slot.id)) {
+        const rows = new Map<string, HTMLElement>();
+        for (const piece of part.pieces ?? []) {
+          const group = piece.group ?? slot.label;
+          let chips = rows.get(group);
+          if (!chips) {
+            rows.set(group, (chips = el('div', { class: 'cd-chips', role: 'group', 'aria-label': group })));
+            const row = el('div', { class: 'cd-piece-row' }, [el('span', { class: 'cd-tint-label' }, [group]), chips]);
+            row.dataset.slot = slot.id;
+            row.dataset.part = part.id;
+            section.appendChild(row);
+          }
+          const chip = button(piece.label, () => this.store.setPiece(piece.id, !wearsPiece(this.registry, this.store.get(), piece.id)), 'cd-chip');
+          chip.dataset.piece = piece.id;
+          chip.setAttribute('aria-label', piece.label.includes(group) ? piece.label : `${group}: ${piece.label}`);
+          chips.appendChild(chip);
+        }
+      }
+    }
+    return section;
+  }
+
+  private syncPieces(): void {
+    const character = this.store.get();
+    for (const row of this.body.querySelectorAll<HTMLElement>('.cd-piece-row')) {
+      // The part that is on, or the first one the slot could have.
+      const slot = row.dataset.slot!;
+      const shown = character.parts[slot] ?? this.registry.partsFor(slot).find((p) => p.pieces)?.id;
+      row.hidden = row.dataset.part !== shown;
+    }
+    for (const chip of this.body.querySelectorAll<HTMLElement>('.cd-chip[data-piece]')) {
+      const on = wearsPiece(this.registry, character, chip.dataset.piece!);
+      chip.classList.toggle('is-selected', on);
+      chip.setAttribute('aria-pressed', String(on));
+    }
   }
 
   private slotSection(slot: SlotDef): HTMLElement {
@@ -956,6 +1002,7 @@ export class Designer {
     this.syncShape();
     this.syncFace();
     this.syncSwatches();
+    this.syncPieces();
     const character = this.store.get();
     for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile')) {
       const slot = tile.dataset.slot!;

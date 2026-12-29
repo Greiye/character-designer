@@ -1,7 +1,8 @@
-import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptions } from '../../core/options';
+import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey, type ViewOptions } from '../../core/options';
 import { setPart } from '../../core/character';
+import { keepPiecesOff } from '../../core/pieces';
 import type { PartRegistry } from '../../core/registry';
-import type { CharacterRenderer } from '../../core/renderer';
+import type { CharacterRenderer, StageChoice } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
 import { planIcon, planLayers, type PlannedLayer } from './plan';
 import type { LayerMove, Layered2DPack, Rect } from './types';
@@ -33,6 +34,8 @@ export interface Layered2DOptions {
   /** Background behind the character; omit for transparent. */
   background?: string;
   cache?: ImageCache;
+  /** Backgrounds people can pick (the `scene` view option); their `image` fills the canvas. */
+  scenes?: readonly StageChoice[];
 }
 
 /**
@@ -41,7 +44,8 @@ export interface Layered2DOptions {
  */
 export class Layered2DRenderer implements CharacterRenderer {
   readonly kind = '2d';
-  readonly viewOptions = ['hidden', 'background'] as const;
+  readonly viewOptions: readonly ViewOptionKey[];
+  readonly scenes: readonly StageChoice[];
   private view: ViewOptions = { ...DEFAULT_VIEW_OPTIONS };
   private last: CharacterData | null = null;
   readonly canvas: HTMLCanvasElement;
@@ -58,6 +62,8 @@ export class Layered2DRenderer implements CharacterRenderer {
     readonly pack: Layered2DPack,
     private readonly options: Layered2DOptions = {},
   ) {
+    this.scenes = (options.scenes ?? []).filter((s) => s.image);
+    this.viewOptions = ['hidden', ...(this.scenes.length ? (['scene'] as const) : []), 'background'];
     this.cache = options.cache ?? new ImageCache();
     this.canvas = makeCanvas(pack.canvas.width, pack.canvas.height);
     this.canvas.className = 'cd-canvas-2d';
@@ -83,12 +89,15 @@ export class Layered2DRenderer implements CharacterRenderer {
     const ctx = this.buffer.getContext('2d');
     if (!ctx) return;
     const layers = planLayers(this.registry, this.pack, character);
-    const images = await this.loadAll(layers);
+    const backdrop = this.scenes.find((s) => s.id === this.view.scene)?.image;
+    // Without its picture (offline, say) the character still shows.
+    const [images, behind] = await Promise.all([this.loadAll(layers), backdrop ? this.cache.load(backdrop).catch(() => null) : null]);
     if (token !== this.token) return; // a newer render started while images loaded
-    this.compose(ctx, layers, images, { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height }, this.view.background);
+    this.compose(ctx, layers, images, { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height }, behind ? 'transparent' : this.view.background);
     const out = this.canvas.getContext('2d');
     if (!out) return;
     out.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    if (behind) out.drawImage(behind, 0, 0, this.canvas.width, this.canvas.height);
     out.drawImage(this.buffer, 0, 0);
   }
 
@@ -107,7 +116,7 @@ export class Layered2DRenderer implements CharacterRenderer {
     const { tints, parts: worn } = setPart(this.registry, character, slot, part);
     const parts = { ...worn };
     for (const covering of this.pack.thumbnailWithout?.[slot] ?? []) parts[covering] = null;
-    const variant: CharacterData = { ...character, parts, tints };
+    const variant = keepPiecesOff(this.registry, { ...character, parts, tints }, [slot]); // the option is the whole part
     const focus = this.pack.focus?.[slot] ?? { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height };
     const layers = (part && planIcon(this.registry, this.pack, variant, part)) || planLayers(this.registry, this.pack, variant);
     const images = await this.loadAll(layers);

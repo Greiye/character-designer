@@ -111,6 +111,24 @@ describe('Designer', () => {
     expect(designer.store.get().parts).toMatchObject({ hat: null, chest: null, top: 'top.field' });
   });
 
+  it('toggles single armor pieces', () => {
+    const { designer } = setup();
+    document.querySelector<HTMLElement>('[data-category="armor"]')!.click();
+    const chip = (id: string) => document.querySelector<HTMLElement>(`.cd-chip[data-piece="${id}"]`)!;
+    expect(chip('shoulders.left').getAttribute('aria-label')).toBe('Shoulders: Left');
+    chip('shoulders.left').click();
+    expect(chip('shoulders.left').getAttribute('aria-pressed')).toBe('true');
+    expect(chip('shoulders.right').getAttribute('aria-pressed')).toBe('false');
+    expect(designer.store.get()).toMatchObject({ parts: { shoulders: 'shoulders.soldier' }, piecesOff: ['shoulders.right'] });
+    chip('shoulders.left').click();
+    expect(designer.store.get().parts.shoulders).toBeNull();
+    document.querySelector<HTMLElement>('.cd-chip[data-set="soldier"]')!.click();
+    chip('knees.right').click();
+    expect(document.querySelector('.cd-chip[data-set="soldier"]')!.getAttribute('aria-pressed')).toBe('false');
+    document.querySelector<HTMLElement>('.cd-tile[data-part="legs.soldier"]')!.click();
+    expect(chip('knees.right').getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('sets tints from swatches', () => {
     const { designer } = setup();
     openTab('hair');

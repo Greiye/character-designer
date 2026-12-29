@@ -1,11 +1,16 @@
 # Character Designer
 
-A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **low-poly 3D** and **2D**. It has tabs for race, hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
+A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **anime 3D**, **low-poly 3D**, a **PSX** heroine, a moving anime **portrait** and **2D sprites facing eight directions**. It has tabs for race, hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
-- **2D renderer** (`src/renderers/layered2d`): stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
+- **Sprites** (`src/renderers/sprites`, `src/sprites`): draws the character as eight-direction sprite sheets, and plays them in a game. See [2D sprites](#2d-sprites).
+- **Layered 2D renderer** (`src/renderers/layered2d`): option thumbnails and flat portraits. Stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
 - **3D renderer** (`src/renderers/three`): one Object3D per equipped slot, keyed by the same part ids; tint channels live on materials. Draws the face texture, hangs accessories off attach points, and can switch expressions at runtime. Ships with low-poly placeholder parts and a glTF binding for real models.
 - **Stylized look** (`src/content/stylized`, assets in `public/stylized`): hand-painted characters on Quaternius' base bodies, with face sliders, expressions, cloth, swaying hair and private face scans.
+- **Anime look** (`src/content/anime`): the stylized bodies and clothes with an anime head, layered hair and soft two-tone shading. No asset files of its own.
+- **Portrait look** (`src/renderers/portrait`, `src/content/portrait`): a visual-novel style bust drawn live on a canvas. It breathes, blinks, talks, and its hair sways. See [Portraits](#portraits).
+- **PSX look** (`src/content/psx`): one original heroine in the style of late-1990s games. 1,356 triangles, a 512 px texture for body and face and a 256 px one for the hair, both painted in code. She takes the character's colors, eyes, brows, mouth, expression and face paint and plays all of the Humanoid clips. Her outfit, body and ponytail are her own, so clothes, armor, hairstyles, body types and accessories don't show in this view. The **Wayfarer** set under Clothes puts on her colors.
+- **Backgrounds and props** (`src/content/stage`, assets in `public/stage`): nine places to stand in and things to put around the character, for every view.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes, low-poly three.js characters, canvas-drawn face decals and stats, so everything runs before real art exists.
 
@@ -21,7 +26,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in the stylized look; **Low poly** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
+The demo opens in the stylized look; **Anime**, **Low poly**, **PSX**, **Portrait** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -38,11 +43,18 @@ Entry points:
 | `@greiye/character-designer` | core: types, `PartRegistry`, `CharacterStore`, `importCharacter`, `serializeCharacter`, `CharacterRenderer` |
 | `@greiye/character-designer/renderer-2d` | `Layered2DRenderer`, `planLayers`, `Z` layer constants |
 | `@greiye/character-designer/renderer-three` | `ThreeRenderer` and pack types (needs `three` installed) |
+| `@greiye/character-designer/sprites` | `SpritePlayer`, directions and sheet types for games (no three.js) |
+| `@greiye/character-designer/renderer-sprites` | `SpriteBaker`, `SpriteRenderer`: draw the sheets (needs `three`) |
+| `@greiye/character-designer/renderer-portrait` | `PortraitRenderer`, `PortraitMotion` |
 | `@greiye/character-designer/ui` | `Designer` (injects its own CSS) |
 | `@greiye/character-designer/content/placeholder` | placeholder registry + 2D pack |
 | `@greiye/character-designer/content/placeholder/three` | placeholder 3D pack |
+| `@greiye/character-designer/content/portrait` | portrait art (`portraitArt`, `drawPortrait`) |
+| `@greiye/character-designer/content/psx` | PSX 3D pack |
 | `@greiye/character-designer/content/stylized` | stylized 3D pack, face scan reader and store |
 | `@greiye/character-designer/stylized/*` | its asset files (about 19 MB), to serve from your own site |
+| `@greiye/character-designer/content/stage` | backgrounds, props and scenery |
+| `@greiye/character-designer/stage/*` | their models and pictures (about 5 MB), to serve from your own site |
 
 Embed the full editor:
 
@@ -71,7 +83,7 @@ const { character, warnings } = importCharacter(jsonText, registry);
 
 ## View options
 
-**Options** over the preview has switches and sliders for idle movement, blinking, animation speed, hair and accessory physics, cloth physics, soft chest and hips, wind, which extras show, detail, light, camera, background and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
+**Options** over the preview has backgrounds, props and scenery, a filter, and switches and sliders for idle movement, T-pose, blinking, animation speed, hair and accessory physics, cloth physics, soft chest and hips, pulling with the mouse, wind, which extras show, detail, light, camera and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
 
 Games set the same things on the renderer, or give the designer other starting values:
 
@@ -81,7 +93,42 @@ new Designer(container, { registry, renderers, viewOptions: { quality: 'medium' 
 designer.setViewOptions({ hidden: ['hat'] });
 ```
 
+**Filters** redraw either 3D look: `flat` (plain colors, no light), `cel` (stepped shade and ink lines), `comic` (halftone dots, heavy lines), `sketch` (pencil hatching) and `pixel` (big pixels). `outline` sets the line thickness, 0 for none:
+
+```ts
+renderer.setOptions({ filter: 'cel', outline: 1.5 });
+```
+
+They work on whatever materials a pack uses (`src/renderers/three/filters.ts`), so new looks and parts get them for free; unlit materials keep their color. A game that draws `renderer.object` in its own scene can use the shading without the lines and pixels: `const f = new CharacterFilters(); f.set('cel', 1, 1);` then `f.prepare(renderer.object)` after each `render(character)`.
+
 `ViewOptions` in `src/core/options.ts` documents every field, with defaults and ranges. Only optional slots and those marked `hideable` can be hidden, so a character is always dressed. A pack adds its own options with `viewOptions` and `setOptions`. `designer.stageFooter` is a bar under the preview for a page's own controls.
+
+## Backgrounds, props and T-pose
+
+```ts
+import { createStage } from '@greiye/character-designer/content/stage';
+
+const stage = createStage('/stage/'); // folder with the asset files
+const renderer = new ThreeRenderer(registry, pack, { stage });
+new Layered2DRenderer(registry, pack2D, { scenes: stage.scenes }); // the same places as pictures
+renderer.setOptions({ scene: 'white', elements: ['chest', 'tree'], tPose: true });
+```
+
+- **Scenes:** `white` (plain white floor, unending sky), `studio`, `sunset`, `night`, `meadow`, `woods`, `village`, `tavern`, `station`. Each has a sky, a floor that fades into the horizon, its own light and, except for the first two, scenery all around. In a scene the camera stays above the floor and, indoors, inside the walls.
+- **Elements:** chest, barrel, anvil, training dummy, market stall, tree, rock, sci-fi computer and more; they line up around the character without overlapping. The Portrait and 2D views have scenes only, as pictures (`scenes: stage.scenes` in their options).
+- **T-pose** (`tPose`) replaces the idle clip: other clips still play and come back to it. `renderer.play('tPose')` and `play('aPose')` hold the pose once. A pack offers the option by naming a `tPoseAnimation`.
+- **Adding one:** list its models in `scripts/stage/kits.json`, build the kits with `scripts/stage/build.mjs`, describe it in `src/content/stage/index.ts`, then take its picture with `scripts/stage/pictures.mjs`. Models load only when a scene or element needs them.
+- **Source:** Quaternius' Fantasy Props, Medieval Village, Modular Sci-Fi and Stylized Nature MegaKits (Standard, CC0 1.0), see `public/stage/LICENSE.txt`.
+
+## Pulling hair and clothes
+
+In the 3D looks, people can drag hair, scarves, pendants, hoop earrings and clothes with the mouse or a finger. They follow the pointer and swing back when let go; dragging anything else still turns the camera. **Pull hair and clothes** in the options (`setOptions({ drag: false })`) switches it off, and so does `drag: false` in the renderer's constructor.
+
+- **Spring joints** (`SpringBones.grab`): the held joint goes to the pointer and the joints above it in the chain give way. `userData.grab = false` on a bone or object keeps the pointer off it; the female body's soft bones have that.
+- **Stylized cloth** (`ClothSheet.grab`): the held patch of the net gets extra slack until it is let go. Cloth held down by armor stays put.
+- **Low-poly clothes and stylized hair** have no joints or net there, so a `Pinch` (`src/renderers/three/grab.ts`) bends the mesh around the held spot. Armor, shoes, gloves and hats don't give.
+
+A game with its own pointer handling calls `renderer.grab(raycaster)`, moves the grip with `grip.pull(worldPoint)` and ends with `grip.release()`. A pack makes its own parts pullable with `grab(root, hit)`.
 
 ## Character JSON
 
@@ -99,6 +146,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
              "chest": "chest.soldier", "shoulders": null, "arms": null, "belt": "belt.soldier", "legs": null, "back": null,
              "body": "body.slim",
              "hat": null, "glasses": "acc.glasses", "earrings": "earrings.studs", "neck": null },
+  "piecesOff": ["chest.back"],
   "tints": { "skin": "#e0b08f", "hair": "#c0392b", "eyes": "#3f8f6b",
              "outfitPrimary": "#1e272e", "outfitSecondary": "#c9a227", "accent": "#c0392b" },
   "meta": { "lore": { "file": "lore/wren.md" } },
@@ -119,6 +167,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
 ```
 
 - `parts` maps slot id to part id (`null` = empty optional slot). `tints` maps tint channel to `#rrggbb`.
+- `piecesOff` is optional: pieces of the worn parts that are left off, see [Clothes and armor](#clothes-and-armor). Builds from before it ignore it and show the whole part.
 - `meta` belongs to other tools. The designer never touches it, so lore links or stats survive a round trip.
 - Import is forgiving: a part or color the current registry doesn't know falls back to the default and comes back as a warning, so a character made with a bigger art pack still opens in a smaller one. Parts the registry has `retired` turn into what replaced them, so files with the old single `outfit` keep their clothes.
 - `personality` is optional. Each trait keeps the die result, the entry id and the text, so a game can show or use the text without the roll tables.
@@ -145,7 +194,7 @@ Import clamps out-of-range values, drops unknown stats and reports an over-budge
 
 ## Face: expressions and paint
 
-The eye, brow and mouth parts set the shapes; the expression picks the pose (`resolveFace` in `src/content/placeholder/face.ts`). 2D draws them as decals, the low-poly look as small shapes. Every expression (neutral, happy, laugh, angry, sad, surprised, smug, wink, shout, sleepy) has its own eyes, brows and mouth. The saved `face.expression` is the character's default; the Face tab also has a paint editor whose layer is drawn over the face.
+The eye, brow and mouth parts set the shapes; the expression picks the pose (`resolveFace` in `src/content/placeholder/face.ts`). Layered 2D draws them as decals, the low-poly look and the sprites as small shapes. Every expression (neutral, happy, laugh, angry, sad, surprised, smug, wink, shout, sleepy) has its own eyes, brows and mouth. The saved `face.expression` is the character's default; the Face tab also has a paint editor whose layer is drawn over the face.
 
 In a game, show a reaction without touching the profile:
 
@@ -220,13 +269,50 @@ The Race tab has two slots. `race` (required, default `race.human`): human, elf,
 Any piece goes with any other. Armor is looks only, like stats.
 
 - **Sets** (`sets` in the registry) put on several parts, and their colors, in one tap: `store.applySet('soldier')`. A character only stores its parts, so a set can change later without touching saves. A set can also empty slots, like `no-armor`.
+- **Single pieces:** the Armor tab has a switch for every piece: left and right shoulder, elbow, forearm and knee, front, back and belly plates, left and right pouches. A part lists them as `pieces`, and the character stores only the ones left off, as `piecesOff`, so older files keep everything on. In code: `store.setPiece('shoulders.left', false)`. Left and right are the character's own. The vest and the belt are a `base`: taking them off takes off what sits on them. Picking a part, a set or Randomize puts all pieces on.
+- **Adding pieces to a part:** list them in the registry, then leave them out where each look draws the part: `on('…')` in `src/content/humanoid/armor.ts` (low poly), `SIDED` and `dress()` in `src/content/stylized/wear.ts`, and `piece` on a 2D layer.
 - **Renaming or splitting parts:** list the old part id under `retired` with what replaces it. Old files then load without warnings. Slots the file already names win.
 - **Colors:** armor plates use the `armor` channel, straps, pouches and packs use `straps`.
 - **Low-poly 3D:** clothes and armor are shapes in the body's mesh, see [Low-poly 3D](#low-poly-3d).
-- **2D:** the canvas ends at the hips, so pants, shoes, gloves, arm and leg armor only show as thumbnails.
+- **2D sprites** show everything the low-poly look does. In layered 2D the canvas ends at the hips, so pants, shoes, gloves, arm and leg armor only show as thumbnails.
 - **Stylized 3D:** cloth garments, plates shaped to the body and stiff bags, see [Stylized look](#stylized-look). Layers make room for each other: folds lie flat under armor and belts, cargo pants tuck into boots, tops tuck into the robe skirt.
 
+## 2D sprites
+
+The **2D** view draws the low-poly character as sprites facing eight ways, so every part, color, expression, face paint, weapon, mount and clip works in 2D without drawing anything by hand. Drag, or press the arrow keys, to turn it. **Save sprite sheet** downloads a .zip with a PNG and a JSON file.
+
+- **Styles:** `pixel` (hard pixels, one-pixel outline) and `smooth` (soft edges, ink lines). `size` is the height of an average character in pixels. The camera looks from the side, three-quarter or top-down.
+- **Sheet:** each clip is a block with a row per direction, `S SW W NW N NE E SE` (`S` faces the viewer, `W` the left of the screen), and a column per frame. Clips have their own frame size; `origin` is where the feet are.
+- **JSON:** the TexturePacker "hash" layout that Phaser and PixiJS load. Frames are named `walk/SW/3`, animations `walk/SW`. Frame time, loops and what follows are in `meta.sprites.clips`.
+
+Play a sheet on any canvas:
+
+```ts
+import { SpritePlayer } from '@greiye/character-designer/sprites';
+
+const hero = new SpritePlayer(image, await (await fetch('wren.json')).json());
+// each frame, dx and dy being the movement on the screen:
+hero.play(dx || dy ? 'walk' : 'idle');
+hero.face(dx, dy);
+hero.update(dt); // seconds
+hero.draw(ctx, x, y, 2); // feet at x, y, twice the size
+```
+
+Or draw the sheet in the game, straight from a character file:
+
+```ts
+import { SpriteBaker } from '@greiye/character-designer/renderer-sprites';
+
+const baker = new SpriteBaker(registry, placeholderPackThree); // any 3D pack
+const { canvas, data } = await baker.bake(character, ['idle', 'walk', 'death'], { style: 'pixel', size: 64, angle: 'top' });
+const hero = new SpritePlayer(canvas, data);
+```
+
+How it works: `SpriteBaker` poses the 3D character, `ink.ts` turns each picture into flat colors with one shadow tone and draws the lines. Heads, eyes and hands are a little bigger than in 3D (`proportions`) so they read at sprite size.
+
 ## Art spec (your own 2D parts)
+
+This is for the layered 2D renderer: option thumbnails and flat portraits.
 
 Every layer is a full-canvas image, already in position. The renderer draws layers where they are, which is what keeps parts aligned. The only exception is face sliders: a pack's `adjust` can shift or scale the eyes, brows and mouth.
 
@@ -278,6 +364,22 @@ const view = new ThreeRenderer(registry, pack);
 - **Face scans** (`*.face.json`) put a real person's face shape on a character. This look uses the shape only, not the photo skin or scanned hair. They are personal data: they load from a file, stay in the browser's IndexedDB, and exported characters only carry the name. `*.face.json` is git-ignored. The one exception is `public/faces/my-face.face.json`, the owner's own face, which ships with the demo. Without the file, the character shows the slider face.
 - **Assets** are generated by `scripts/stylized` (see its README) from CC0 sources; licenses are in `public/stylized/LICENSE.txt`.
 
+## Anime look
+
+```ts
+import { loadStylizedAssets, stylizedPack } from '@greiye/character-designer/content/stylized';
+
+const assets = await loadStylizedAssets('/stylized/'); // same files as the stylized look
+const view = new ThreeRenderer(registry, stylizedPack(assets, { anime: {} }));
+```
+
+- **Same bodies, clothes, armor, clips and bones** as the stylized look, with a slimmer build. `src/content/anime` adds the rest, all made in code: `head.ts` (head, ears, neck), `face.ts` (features), `hair.ts` (every hairstyle as layered, tapering locks) and `shading.ts` (flat ambient light and one soft step to shadow).
+- **Expressions come from a texture atlas.** `FACE_ATLAS` is a 4 x 9 sheet of 512 x 256 cells: six lid positions per eye, ten mouths, and a brow for each expression. An expression, a blink or a viseme only changes which cells the shader reads (`faceCells`), so nothing is redrawn while a character talks.
+- **Your own sheet:** `stylizedPack(assets, { anime: { faceAtlas: 'my-face.png' } })` takes a transparent PNG in the same layout. `FACE_ATLAS.names` lists the cells row by row; `drawFaceAtlas(canvas, character)` draws the built-in sheet to start from. A sheet of your own keeps its own colors.
+- **New expression:** add it to `EXPRESSIONS` in `src/content/placeholder/face.ts` and its brow to `BROWS` in `face.ts`; without a brow it uses the neutral one.
+- **Races:** pointed ears are part of the head (`EarTip`); horns, cat ears and tusks are the stylized look's pieces, placed on this head.
+- **Face sliders:** the broad ones work (width, length, jaw, chin, ears, eyes, brows, nose length and projection, mouth). Face scans don't: they are shapes for a lifelike head.
+
 ## Soft chest and hips
 
 The female body carries soft weight on the chest and hips in both 3D looks. It lags behind jumps and turns, bulges when squashed, and settles in about a second.
@@ -287,6 +389,32 @@ The female body carries soft weight on the chest and hips in both 3D looks. It l
 - **Low poly:** it drives the four soft bones.
 - **Armor:** plates hold what is under them, and backpack straps hold half (`give` in `wear.ts`).
 - **Tuning:** `FEMALE_SOFTNESS` in `src/content/humanoid/female.ts` has the frequency, damping and limit. `setOptions({ bodyPhysics: false })` turns it off, `bodySoftness` (0.25 to 1.5) scales it. It runs with the spring bones: `renderer.update(dt)` or `updateSprings(dt)` in a game.
+
+## Portraits
+
+A moving bust for dialogue boxes and profile cards, from the same character file:
+
+```ts
+import { FaceAnimator } from '@greiye/character-designer';
+import { PortraitRenderer } from '@greiye/character-designer/renderer-portrait';
+import { portraitArt } from '@greiye/character-designer/content/portrait';
+
+const portrait = new PortraitRenderer(registry, portraitArt);
+portrait.mount(dialogueBox);
+await portrait.render(character);
+
+const face = new FaceAnimator(portrait);
+face.start();                       // blinks on its own
+await face.talk('We made it!');     // moves the lips
+void face.react('laugh', 1500);     // shows an expression, then goes back
+```
+
+- **No image files.** Everything is canvas paths in 900 × 960 units, so it is sharp at any size and takes any color. The art is original.
+- **Faces are numbers** (`FacePose` in `face.ts`): lids, brows, mouth width, opening and curve. Expressions and mouth shapes are lists of those numbers, so any face eases into any other. Unknown expressions show the neutral face.
+- **Hair is a list of tapered locks** (`STYLES` in `hair.ts`): points from root to tip and a width. `free` says how far a lock swings. Hair trails the head on two springs and follows the hair and wind options.
+- **Same parts and colors** as the other looks: race (ears, horns, tusks and face shape, not height), hair, eyes, brows, mouth, beard, tops, hats, glasses, earrings, neckwear, chest and shoulder armor, backpack. Parts below the chest are out of frame. Face paint and face scans don't show here.
+- **In a game loop:** pass `{ animate: false, canvas }` and call `portrait.update(dt)`. For a texture or a single still, call `drawPortrait(ctx, character, frame)` yourself.
+- **New art style:** implement `PortraitArt` (`facePose`, `mixPose`, `draw`) and give it to the renderer.
 
 ## Low-poly 3D
 
@@ -313,7 +441,7 @@ Chunky, flat-shaded people in the spirit of Quaternius' modular characters, gene
 
 ### Animations
 
-The rig ships about 100 clips: moving, pistol, rifle, bow, sword and shield, fighting, sitting and riding, work, and social gestures. `pack.animationInfo` (`src/content/humanoid/animations.ts`) lists them all with a label, a group, whether they loop, what follows, and the props they are made for.
+The rig ships about 130 clips, for the low-poly and the stylized look: moving, pistol, rifle, bow, sword and shield, dagger, staff and spells, fighting, sitting and riding, work, and social gestures. `pack.animationInfo` (`src/content/humanoid/animations.ts`) lists them all with a label, a group, whether they loop, what follows, and the props they are made for.
 
 ```ts
 renderer.setProps(['rifle']);        // a weapon in the hand, a seat, a mount; [] clears
@@ -323,15 +451,16 @@ renderer.stop();                     // back to idle
 renderer.update(dt);                 // each frame, when you render `object` yourself
 ```
 
-- **Props:** `pistol`, `rifle`, `bow`, `sword`, `shield`, `axe`, `torch`, `lantern`, `chair`, `carSeat`, `horse`, `motorbike` (`pack.props`). `play` never changes props. To use your own weapon model, parent it to the `rightHand` bone with the position and rotation in `src/content/humanoid/grips.ts`.
+- **Props:** `pistol`, `rifle`, `bow`, `sword`, `shield`, `axe`, `dagger`, `staff`, `torch`, `lantern`, `chair`, `carSeat`, `horse`, `motorbike` (`pack.props`). `play` never changes props. To use your own weapon model, parent it to the `rightHand` bone with the position and rotation in `src/content/humanoid/grips.ts`.
 - **In place:** clips don't move the character; move `object` yourself. Riding clips put the hips at 1.2 m (horse) and 0.9 m (motorbike) above the ground (`SEAT`), swimming clips about a meter up.
 - **Your own mixes:** `layerClips(name, legs, upperBody)` takes the legs from one clip and the rest from another, e.g. crouch walking with a rifle.
 - **Body types:** clips are made on the average body. For two-handed weapons, reins and steering, the renderer moves the hands back to where the clip put them on wider or narrower shoulders.
 
-Where they come from: 70 clips are retargeted from Quaternius' [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) and [Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html) (Standard, CC0 1.0). Rifle, bow, riding, gestures and all props are made in code (`actions.ts`, `props.ts`). To change the retargeted set, download both packs, edit the list in `scripts/ual-to-clips.mjs` and run:
+Where they come from: 94 clips are retargeted from Quaternius' [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), [Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html) (Standard), Ultimate Animated Character Pack and RPG Characters (all CC0 1.0, also on [his OpenGameArt page](https://opengameart.org/users/quaternius)). Rifle, bow, riding, gestures and all props are made in code (`actions.ts`, `props.ts`). To change the retargeted set, download both packs, edit the list in `scripts/ual-to-clips.mjs` and run:
 
 ```
 node scripts/ual-to-clips.mjs UAL1_Standard.glb UAL2_Standard.glb
+node scripts/ual-to-clips.mjs --more UAL1_Standard.glb UAL2_Standard.glb <RPG Characters FBX folder> <Animated Characters FBX folder>
 ```
 
 The 3D path reuses everything except the asset pack:
@@ -351,12 +480,18 @@ The glTF loading path is written but untested until there's a real model to load
 src/
   core/                 registry, character model, stats, face, checksum, personality tables, store, schema, renderer interface
   renderers/layered2d/  2D canvas renderer + pure layer planner
+  renderers/portrait/   moving portrait renderer: springs, breathing, glances
   renderers/three/      Three.js renderer + pack types
+  renderers/sprites/    draws eight-direction sprite sheets from a 3D pack, and the maker's 2D view
+  sprites/              directions, sheet format and player for games
   ui/                   Designer panel + CSS
   content/humanoid/     the 17-bone rig, clips, props, armor and female body shape
   content/lowpoly/      low-poly characters: body, clothes, hair, faces, atlases, merged mesh
+  content/anime/        anime characters: head, face atlas, hair, shading
   content/stylized/     stylized characters: pack, cage math, materials, skin painting, face scans
+  content/portrait/     portrait art: faces, hair, clothes, accessories
   content/placeholder/  placeholder registry, SVG art, low-poly 3D pack, face decals, stats, personality tables
+  content/stage/        backgrounds, props and scenery
   demo/                 demo app wiring
 tests/                  Vitest (core, packs, UI in jsdom)
 schema/                 JSON Schema for the character format
@@ -365,4 +500,6 @@ assets-src/humanoid/    the first low-poly body's sources (.blend, .fbx, UV layo
 scripts/check-art.mjs   art-spec checker
 scripts/stylized/       builds public/stylized (Python)
 public/stylized/        stylized look assets
+scripts/stage/          packs public/stage: model kits and pictures of the backgrounds
+public/stage/           models and pictures of the backgrounds and props
 ```

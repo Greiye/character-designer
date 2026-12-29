@@ -79,6 +79,8 @@ interface JointState {
   /** Tail, in frame space. */
   cur: THREE.Vector3;
   prev: THREE.Vector3;
+  /** Where a held chain wants this tail, in frame space. */
+  goal: THREE.Vector3 | null;
 }
 
 const AXIS = new THREE.Vector3(0, -1, 0);
@@ -96,6 +98,8 @@ export class SpringBones {
   private colliderStates: ColliderState[] = [];
   private needsReset = true;
   private accumulator = 0;
+  /** The chain being dragged, tip first. Points are in world space, `offset` (held spot to tail) in frame space. */
+  private held: { chain: JointState[]; from: THREE.Vector3; to: THREE.Vector3; offset: THREE.Vector3 | null } | null = null;
   private readonly tmp = {
     head: new THREE.Vector3(),
     restTail: new THREE.Vector3(),
@@ -116,6 +120,7 @@ export class SpringBones {
 
   /** Collects the joints under `root` again (after parts change). New joints start at rest. */
   rebuild(): void {
+    this.release();
     const old = new Map(this.joints.map((s) => [s.joint, s]));
     this.joints = [];
     this.root.traverse((object) => {
@@ -129,6 +134,7 @@ export class SpringBones {
           rest: object.quaternion.clone(),
           cur: new THREE.Vector3(),
           prev: new THREE.Vector3(),
+          goal: null,
         },
       );
     });
@@ -145,6 +151,46 @@ export class SpringBones {
       return { def, node, local, center: new THREE.Vector3(), radius: def.radius };
     });
     this.needsReset = true;
+  }
+
+  /** Takes hold of a joint at a point on it, in world space. The joints above it in its chain give way. `userData.grab = false` keeps a joint out of reach. */
+  grab(joint: THREE.Object3D, at: THREE.Vector3): boolean {
+    this.release();
+    const chain: JointState[] = [];
+    for (let o: THREE.Object3D | null = joint; o; o = o.parent) {
+      const state = this.joints.find((s) => s.joint === o);
+      if (!state || o.userData.grab === false) break;
+      chain.push(state);
+    }
+    if (!chain.length) return false;
+    this.held = { chain, from: at.clone(), to: at.clone(), offset: null };
+    return true;
+  }
+
+  /** Moves the held spot toward a point in world space. */
+  pull(to: THREE.Vector3): void {
+    this.held?.to.copy(to);
+  }
+
+  /** Lets go. The chain keeps its speed and swings back. */
+  release(): void {
+    for (const s of this.held?.chain ?? []) s.goal = null;
+    this.held = null;
+  }
+
+  /** Works out, from the tip up, where each held tail should be. */
+  private aim(toFrame: THREE.Matrix4): void {
+    if (!this.held) return;
+    const { chain, from, to } = this.held;
+    this.held.offset ??= from.clone().applyMatrix4(toFrame).sub(chain[0]!.cur).negate();
+    const goal = to.clone().applyMatrix4(toFrame).add(this.held.offset);
+    chain.forEach((s, i) => {
+      (s.goal ??= new THREE.Vector3()).copy(goal);
+      const above = chain[i + 1];
+      if (!above) return;
+      const length = s.cur.distanceTo(above.cur);
+      goal.add(this.tmp.d.subVectors(above.cur, goal).setLength(length));
+    });
   }
 
   get count(): number {
@@ -205,6 +251,7 @@ export class SpringBones {
       col.center.copy(col.local).applyMatrix4(col.node.matrixWorld).applyMatrix4(toFrame);
       col.radius = col.def.radius * rootScale;
     }
+    this.aim(toFrame);
     let moving = false;
     for (const s of this.joints) {
       const { joint, data } = s;
@@ -222,6 +269,7 @@ export class SpringBones {
       next.addScaledVector(c.subVectors(restTail, s.cur), Math.min(1, data.stiffness * firm * STEP));
       next.addScaledVector(gravity, data.gravity * Math.min(1, firm) * 9.8 * STEP * STEP); // looser locks don't hang lower
       next.add(wind);
+      if (s.goal) next.lerp(s.goal, 0.5);
       // Keep the bone length, then push out of colliders.
       next.sub(head).setLength(length).add(head);
       const hit = data.hitRadius * scale;

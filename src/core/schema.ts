@@ -5,6 +5,7 @@ import { characterChecksum, checkIntegrity, type Integrity } from './integrity';
 import { readPersonality, type PersonalityDef } from './personality';
 import { readLikeness, readShape, type ShapeSliderDef } from './shape';
 import { readStats, type StatsDef } from './stats';
+import { wearOnly, wearsPiece } from './pieces';
 import type { PartRegistry } from './registry';
 import { CHARACTER_FORMAT, CHARACTER_VERSION, type CharacterData } from './types';
 
@@ -107,7 +108,7 @@ export function importCharacter(
   const warnings: string[] = [];
   if (integrity === 'modified') warnings.push('File was edited after export (checksum mismatch)');
 
-  const base = createCharacter(registry, {
+  let base = createCharacter(registry, {
     id: typeof data.id === 'string' && data.id ? data.id : undefined,
     name: typeof data.name === 'string' ? data.name : undefined,
     meta: isPlainObject(data.meta) ? (data.meta as Record<string, unknown>) : {},
@@ -148,6 +149,16 @@ export function importCharacter(
     if (home in parts) continue; // the file already says what goes there
     base.parts[home] = partId;
     warnings.push(`Moved "${partId}" to slot "${home}"`);
+  }
+
+  if (Array.isArray(data.piecesOff)) {
+    for (const id of data.piecesOff as unknown[]) {
+      const owner = typeof id === 'string' ? registry.pieceOwner(id) : undefined;
+      if (!owner) warnings.push(`Dropped unknown piece "${String(id)}"`);
+      else if (wearsPiece(registry, base, id as string)) {
+        base = wearOnly(registry, base, owner.id, owner.pieces!.map((p) => p.id).filter((p) => p !== id && wearsPiece(registry, base, p)));
+      }
+    }
   }
 
   const tints = isPlainObject(data.tints) ? (data.tints as Record<string, unknown>) : {};

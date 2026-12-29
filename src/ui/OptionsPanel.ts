@@ -1,6 +1,7 @@
 import {
   DEFAULT_VIEW_OPTIONS, VIEW_OPTION_RANGES, mergeViewOptions, type ViewOptionKey, type ViewOptions,
 } from '../core/options';
+import type { StageChoice } from '../core/renderer';
 import type { SlotDef } from '../core/types';
 import { button, el } from './dom';
 
@@ -9,11 +10,13 @@ type ToggleKey = { [K in ViewOptionKey]: ViewOptions[K] extends boolean ? K : ne
 
 type Row =
   | { type: 'toggle'; key: ToggleKey; label: string }
-  /** `needs`: the toggle that has to be on for the slider to do anything. */
-  | { type: 'slider'; key: NumberKey; label: string; needs?: ToggleKey; show(value: number): string }
+  /** `needs`: the toggle that has to be on, or the test that has to pass, for the slider to do anything. */
+  | { type: 'slider'; key: NumberKey; label: string; needs?: ToggleKey | ((values: ViewOptions) => boolean); show(value: number): string }
   | { type: 'slots'; key: 'hidden' }
+  | { type: 'scenes'; key: 'scene' }
+  | { type: 'elements'; key: 'elements' }
   | { type: 'color'; key: 'background'; label: string }
-  | { type: 'choice'; key: 'quality' | 'textureStyle'; label: string; choices: [string, string][] };
+  | { type: 'choice'; key: 'quality' | 'textureStyle' | 'filter'; label: string; choices: [string, string][] };
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const degrees = (v: number) => `${Math.round(v)}°`;
@@ -21,8 +24,15 @@ const SIDES = ['Front', 'Front right', 'Right', 'Back right', 'Back', 'Back left
 const side = (v: number) => SIDES[((Math.round(v / 45) % 8) + 8) % 8]!;
 
 const GROUPS: { label: string; rows: Row[] }[] = [
+  { label: 'Background', rows: [{ type: 'scenes', key: 'scene' }, { type: 'color', key: 'background', label: 'Custom color' }] },
+  { label: 'Props and scenery', rows: [{ type: 'elements', key: 'elements' }] },
+  { label: 'Filter', rows: [
+    { type: 'choice', key: 'filter', label: 'Filter', choices: [['none', 'None'], ['flat', 'Flat'], ['cel', 'Cel shaded'], ['comic', 'Comic'], ['sketch', 'Sketch'], ['pixel', 'Pixel']] },
+    { type: 'slider', key: 'outline', label: 'Outline', needs: (v) => v.filter !== 'none' && v.filter !== 'flat', show: percent },
+  ] },
   { label: 'Motion', rows: [
     { type: 'toggle', key: 'idle', label: 'Idle movement' },
+    { type: 'toggle', key: 'tPose', label: 'T-pose' },
     { type: 'toggle', key: 'blink', label: 'Blinking' },
     { type: 'slider', key: 'speed', label: 'Animation speed', show: percent },
   ] },
@@ -34,6 +44,7 @@ const GROUPS: { label: string; rows: Row[] }[] = [
     { type: 'toggle', key: 'clothPhysics', label: 'Physics' },
     { type: 'slider', key: 'clothLooseness', label: 'Looseness', needs: 'clothPhysics', show: percent },
   ] },
+  { label: 'Mouse and touch', rows: [{ type: 'toggle', key: 'drag', label: 'Pull hair and clothes' }] },
   { label: 'Body', rows: [
     { type: 'toggle', key: 'bodyPhysics', label: 'Soft chest and hips' },
     { type: 'slider', key: 'bodySoftness', label: 'Softness', needs: 'bodyPhysics', show: percent },
@@ -61,11 +72,15 @@ const GROUPS: { label: string; rows: Row[] }[] = [
     { type: 'slider', key: 'rotateSpeed', label: 'Rotation speed', needs: 'rotate', show: percent },
     { type: 'slider', key: 'zoom', label: 'Zoom', show: percent },
   ] },
-  { label: 'Background', rows: [{ type: 'color', key: 'background', label: 'Custom color' }] },
   { label: 'Quality', rows: [
     { type: 'choice', key: 'quality', label: 'Quality', choices: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
   ] },
 ];
+
+function press(control: HTMLElement, on: boolean): void {
+  control.classList.toggle('is-selected', on);
+  control.setAttribute('aria-pressed', String(on));
+}
 
 /** Settings of the preview. Shows only what the open view supports. */
 export class OptionsPanel {
@@ -74,6 +89,7 @@ export class OptionsPanel {
   private readonly syncs: (() => void)[] = [];
   private values: ViewOptions;
   private color = '#2b3a4d';
+  private stage: { scenes?: readonly StageChoice[]; elements?: readonly StageChoice[] } = {};
 
   constructor(
     initial: ViewOptions,
@@ -106,8 +122,9 @@ export class OptionsPanel {
     this.onChange(this.values, changes);
   }
 
-  /** Rebuilds the list for a view. */
-  show(supported: readonly ViewOptionKey[]): void {
+  /** Rebuilds the list for a view. `stage`: the scenes and elements it has. */
+  show(supported: readonly ViewOptionKey[], stage: { scenes?: readonly StageChoice[]; elements?: readonly StageChoice[] } = {}): void {
+    this.stage = stage;
     this.body.replaceChildren();
     this.syncs.length = 0;
     for (const group of GROUPS) {
@@ -150,6 +167,31 @@ export class OptionsPanel {
         }),
       );
     }
+    if (row.type === 'scenes') {
+      const grid = el('div', { class: 'cd-scenes', role: 'group', 'aria-label': 'Background' });
+      for (const { id, label, image } of [{ id: null, label: 'None', image: undefined }, ...(this.stage.scenes ?? [])]) {
+        // A color of one's own would hide behind the scene, so picking one drops the other.
+        const tile = button('', () => this.set(id ? { scene: id, background: null } : { scene: null }), 'cd-scene');
+        const picture = el('span', { class: 'cd-scene-picture' });
+        if (image) picture.style.backgroundImage = `url("${image}")`;
+        tile.append(picture, el('span', {}, [label]));
+        this.syncs.push(() => press(tile, this.values.scene === id));
+        grid.appendChild(tile);
+      }
+      return [grid];
+    }
+    if (row.type === 'elements') {
+      const chips = el('div', { class: 'cd-chips', role: 'group', 'aria-label': 'Props and scenery' });
+      for (const { id, label } of this.stage.elements ?? []) {
+        const chip = button(label, () => {
+          const others = this.values.elements.filter((e) => e !== id);
+          this.set({ elements: others.length < this.values.elements.length ? others : [...others, id] });
+        }, 'cd-chip');
+        this.syncs.push(() => press(chip, this.values.elements.includes(id)));
+        chips.appendChild(chip);
+      }
+      return [chips];
+    }
     if (row.type === 'slider') {
       const [min, max] = VIEW_OPTION_RANGES[row.key];
       const input = el('input', {
@@ -163,7 +205,7 @@ export class OptionsPanel {
         if (Number(input.value) !== now) input.value = String(now);
         value.textContent = row.show(now);
         input.setAttribute('aria-valuetext', row.show(now));
-        input.disabled = !!row.needs && !this.values[row.needs];
+        input.disabled = typeof row.needs === 'function' ? !row.needs(this.values) : !!row.needs && !this.values[row.needs];
         line.classList.toggle('is-off', input.disabled);
       });
       return [line];
@@ -172,23 +214,19 @@ export class OptionsPanel {
       const picker = el('input', { type: 'color', class: 'cd-picker', 'aria-label': 'Background color' });
       picker.addEventListener('input', () => {
         this.color = picker.value;
-        this.set({ background: picker.value });
+        this.set({ background: picker.value, scene: null });
       });
       this.syncs.push(() => {
         this.color = this.values.background ?? this.color;
         picker.value = this.color;
       });
-      const line = this.toggle(row.label, () => this.values.background !== null, (on) => this.set({ background: on ? this.color : null }));
+      const line = this.toggle(row.label, () => this.values.background !== null, (on) => this.set(on ? { background: this.color, scene: null } : { background: null }));
       return [line, el('div', { class: 'cd-option-row' }, [el('span', {}, ['Color']), picker])];
     }
     const chips = el('div', { class: 'cd-chips', role: 'group', 'aria-label': row.label });
     for (const [id, label] of row.choices) {
       const chip = button(label, () => this.set({ [row.key]: id }), 'cd-chip');
-      this.syncs.push(() => {
-        const on = this.values[row.key] === id;
-        chip.classList.toggle('is-selected', on);
-        chip.setAttribute('aria-pressed', String(on));
-      });
+      this.syncs.push(() => press(chip, this.values[row.key] === id));
       chips.appendChild(chip);
     }
     return [chips];

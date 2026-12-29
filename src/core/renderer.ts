@@ -3,12 +3,23 @@ import type { ViewOptionKey, ViewOptions } from './options';
 import type { PartRegistry } from './registry';
 import type { CharacterData, PartId } from './types';
 
+/** A scene or element people can pick. */
+export interface StageChoice {
+  id: string;
+  label: string;
+  /** Picture of it, for the picker. */
+  image?: string;
+}
+
 /**
  * What every renderer (2D layers today, Three.js meshes later) implements.
  * The designer UI only talks to this interface, so swapping renderers never
  * touches the UI or the saved character format.
  */
 export interface CharacterRenderer {
+  /** Surroundings and things to put around the character, for the `scene` and `elements` view options. */
+  readonly scenes?: readonly StageChoice[];
+  readonly elements?: readonly StageChoice[];
   /** Short id, e.g. `2d` or `three`. */
   readonly kind: string;
   /** Attach to a container element. Called once before the first render. */
