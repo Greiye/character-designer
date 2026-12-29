@@ -86,6 +86,14 @@ function curtain(s: Sculpt, body: Body, count: number, from: number, stops: (aro
   }
 }
 
+/** A stiff point standing off the head. */
+function spike(s: Sculpt, dir: Vec3, length: number, width: number, shade: number): void {
+  const d = unit(dir);
+  const from: Vec3 = [d[0] * 6.4, HEAD_CENTER[1] + 1 + d[1] * 8.4, HEAD_CENTER[2] - 1 + d[2] * 7.6];
+  const at = (k: number, droop: number): Vec3 => [from[0] + d[0] * length * k, from[1] + d[1] * length * k - droop, from[2] + d[2] * length * k];
+  strand(s, [at(0, 0), at(0.45, 0), at(1, 1.2)], [[width, width], [width * 0.72, width * 0.72], [0, 0]], Math.abs(d[2]) > 0.8 ? [0, 1, 0] : [0, 0, 1], { shade, bend: [0], spring: { stiffness: 40, gravity: 0.05, maxAngle: 0.25, collide: false } });
+}
+
 type Barber = (s: Sculpt, body: Body, hat: boolean) => void;
 const STYLES: Record<string, Barber> = {
   'hair.buzz': (s, b) => cap(s, b, { front: 175, side: 170.5, back: 161.5, grow: 0.55, shade: 0.9 }),
@@ -121,14 +129,8 @@ const STYLES: Record<string, Barber> = {
     cap(s, b, { back: 161, grow: hat ? 0.7 : 1.4 });
     bangs(s, b, [[-0.12, -0.17, 169.6, 2.7], [-0.03, -0.075, 170.6, 2.6], [0.05, 0.03, 169.8, 2.8], [0.13, 0.17, 169.4, 2.6]], hat);
     if (hat) return; // the hat flattens the spikes
-    const spike = (dir: Vec3, length: number, width: number, shade: number) => {
-      const d = unit(dir);
-      const from: Vec3 = [d[0] * 6.4, HEAD_CENTER[1] + 1 + d[1] * 8.4, HEAD_CENTER[2] - 1 + d[2] * 7.6];
-      const at = (k: number, droop: number): Vec3 => [from[0] + d[0] * length * k, from[1] + d[1] * length * k - droop, from[2] + d[2] * length * k];
-      strand(s, [at(0, 0), at(0.45, 0), at(1, 1.2)], [[width, width], [width * 0.72, width * 0.72], [0, 0]], Math.abs(d[2]) > 0.8 ? [0, 1, 0] : [0, 0, 1], { shade, bend: [0], spring: { stiffness: 40, gravity: 0.05, maxAngle: 0.25, collide: false } });
-    };
     for (const [x, y, z, l] of [[0.3, 1, 0.5, 10], [-0.35, 1, 0.45, 9.5], [0, 1, 0, 12], [0.85, 0.75, 0.1, 10], [-0.85, 0.75, 0.1, 10], [0.45, 0.8, -0.65, 11], [-0.45, 0.8, -0.65, 11], [0.8, 0.2, -0.65, 9], [-0.8, 0.2, -0.65, 9], [0, 0.45, -1, 11], [0, -0.1, -1, 8]] as const) {
-      spike([x, y, z], l, 3.7, 0.9 + 0.1 * Math.max(0, y));
+      spike(s, [x, y, z], l, 3.7, 0.9 + 0.1 * Math.max(0, y));
     }
   },
   'hair.bob': (s, b, hat) => {
@@ -147,6 +149,20 @@ const STYLES: Record<string, Barber> = {
     // One lock before each ear.
     for (const side of [1, -1]) lock(s, b, [[side * 0.17, 176, 1.2, 2, 1.1], [side * 0.18, 168, 1.7, 2.3, 1.3], [side * 0.18, 160, 1.7, 2, 1.2], [side * 0.17, 152.5, 1.4, 0, 0]], { shade: 0.98, bend: [1], spring: { stiffness: 13, maxAngle: 0.5 } });
     bangs(s, b, FRINGE, hat);
+  },
+  // Uncombed: spikes on the crown, ragged locks down the back and two in front of the shoulders.
+  'hair.mane': (s, b, hat) => {
+    cap(s, b, { back: 162, grow: hat ? 0.8 : 1.8 });
+    curtain(s, b, 9, 0.24, (a, under) => {
+      const out = under ? 0.4 : 1.8;
+      const back = 1 - Math.min(1, Math.abs(a - 0.5) / 0.26) * 0.45;
+      const tip = (under ? 116 : 121) + 17 * (1 - back);
+      return [[a, 177, hat ? 0.5 : 1.4, 2.6, 1.4], [a, 168, 1.8 + out, 3.6, 2], [lerp(a, 0.5, 0.1), 157, 3.2 + out, 3.7, 2.1], [lerp(a, 0.5, 0.3), 145, 7.6 + out, 3.4, 2], [lerp(a, 0.5, 0.36), lerp(145, tip, 0.5), 8.6 + out, 2.5, 1.6], [lerp(a, 0.5, 0.36), tip, 8 + out, 0, 0]];
+    }, { bend: [1, 3], spring: { stiffness: 14, drag: 0.25, gravity: 0.4 } });
+    for (const side of [1, -1]) lock(s, b, [[side * 0.17, 176, 1.4, 2.1, 1.2], [side * 0.18, 166, 2.6, 2.6, 1.6], [side * 0.16, 155, 3.4, 2.2, 1.5], [side * 0.12, 144, 6.4, 1.7, 1.2], [side * 0.12, 133, 6.6, 0, 0]], { shade: 0.98, bend: [1, 3], spring: { stiffness: 16, maxAngle: 0.4 } });
+    bangs(s, b, [[-0.13, -0.17, 167.4, 2.6], [-0.05, -0.085, 166.6, 2.7], [0.02, -0.02, 168.4, 2.4], [0.12, 0.15, 168.6, 2.6]], hat);
+    if (hat) return;
+    for (const [x, y, z, l] of [[0.4, 1, 0.3, 9], [-0.5, 1, 0.2, 9.5], [0.1, 1, -0.4, 9], [1, 0.5, 0, 10.5], [-1, 0.5, 0, 10.5], [1, -0.1, -0.3, 11.5], [-1, -0.1, -0.3, 11.5], [0.6, 0.5, -0.8, 10], [-0.6, 0.5, -0.8, 10], [0.9, -0.7, -0.6, 11], [-0.9, -0.7, -0.6, 11]] as const) spike(s, [x, y, z], l, 3.3, 0.92 + 0.08 * y);
   },
   'hair.twintails': (s, b, hat) => {
     cap(s, b, { back: 162, grow: hat ? 0.7 : 1.5 });

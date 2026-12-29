@@ -239,6 +239,46 @@ const SMITHS: Record<string, Smith> = {
       f.shell({ where: [above(lo), below(hi), within(half), frontOf(0)], grow: 1.9, ...metal });
     }
   },
+  // Thick slabs with cracks, front and back, joined by straps.
+  'chest.plates': (f, _parts, on) => {
+    const [front, rear] = [on('plates.front'), on('plates.back')];
+    const metal = { look: PLATE, wall: PLATE_WALL };
+    const slab: Plane[] = [above(116), below(141.5), within(13), [-0.8, 1, 0, 107.5], [-0.8, -1, 0, -150]];
+    if (front || rear) f.shell({ where: [above(118.5), below(121)], grow: 0.8, ...WEBBING });
+    if (front) {
+      f.shell({ where: [outside(6.4), within(9.4), above(140), frontOf(-2)], grow: 1, ...WEBBING });
+      f.shell({ where: [...slab, frontOf(2)], grow: 2.6, ...metal });
+      // Cracks, a little prouder than the plate: which side, and from where to where on it.
+      for (const [side, ax, ay, bx, by] of [[-1, 11, 119, 5, 123.5], [-1, 5, 123.5, 0, 125], [1, 0, 125, 6, 130.5], [-1, 5, 123.5, 6.5, 129], [1, 7, 139, 10, 134]] as const) {
+        const l = Math.hypot(bx - ax, by - ay);
+        const [u, v] = [(bx - ax) / l, (by - ay) / l];
+        const [along, across] = [ax * u + ay * v, ay * u - ax * v];
+        f.shell({ where: [[u, v, 0, along - 0.15], [-u, -v, 0, -along - l - 0.15], [-v, u, 0, across - 0.25], [v, -u, 0, -across - 0.25], frontOf(2)], grow: 2.75, sides: [side], look: PLATE_WALL, wall: PLATE_WALL });
+      }
+      f.shell({ where: [outside(6), within(9.8), above(139.4), below(142.6), frontOf(2)], grow: 3.1, look: STRAP_LIGHT, wall: STRAP_WALL });
+    }
+    if (rear) f.shell({ where: [...slab, outside(0.35), behind(-2)], grow: 2.6, ...metal });
+    f.plate({ sides: sidesOf(on, 'plates.collar'), up: [0, 1, 0], bones: [['chest', 1]], wall: 1, bevel: 0.5, inset: 0.9, look: PLATE, edge: EDGE, wallLook: PLATE_WALL, at: [12, 153.6, -1], out: [0.97, 0.14, 0.2], outline: [[-6.4, -2], [-4.6, -5], [4.6, -5], [6.4, -2], [6.4, 4.6], [-6.4, 4.6]], wrap: 12 });
+  },
+  'shoulders.tiered': (f, _parts, on) => {
+    const sides = sidesOf(on, 'tiers');
+    const outer: Plane = [0.5, 0.866, 0, 131.2];
+    const metal = { over: 'arms' as const, sides, wall: PLATE_WALL };
+    f.shell({ where: [ARM.past(17), ARM.upTo(26.5), outer], grow: 1.3, look: PLATE, ...metal });
+    f.shell({ where: [ARM.past(8.5), ARM.upTo(18.5), outer], grow: 2.1, look: PLATE, ...metal });
+    f.shell({ where: [ARM.upTo(11.5), outside(12.5), above(142), [0.5, 0.866, 0, 133]], grow: 3, look: EDGE, ...metal });
+  },
+  'arms.bracers': (f, _parts, on) => {
+    const metal = { over: 'arms' as const, sides: sidesOf(on, 'bracers'), wall: PLATE_WALL };
+    f.shell({ where: [ARM.past(36), ARM.upTo(53.5), above(100)], grow: 1.2, look: PLATE_DARK, ...metal });
+    f.shell({ where: [ARM.past(33), ARM.upTo(53), above(100), [0.5, 0.866, 0, 130.6]], grow: 2.4, look: PLATE, ...metal });
+  },
+  'legs.tassets': (f, _parts, on) => {
+    const metal = { over: 'legs' as const, sides: sidesOf(on, 'tassets'), wall: PLATE_WALL };
+    const side: Plane[] = [outside(12.5), frontOf(-6.4), behind(6.8)];
+    f.shell({ where: [above(71), below(81), ...side], grow: 2, look: PLATE, ...metal });
+    f.shell({ where: [above(80), below(90.5), ...side], grow: 2.8, look: EDGE, ...metal });
+  },
   'shoulders.soldier': (f, _parts, on) => {
     const outward: Vec3 = [0.5, 0.87, 0];
     const bones: Stiff = [['leftUpperArm', 1]];

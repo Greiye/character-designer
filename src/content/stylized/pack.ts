@@ -52,6 +52,8 @@ import { WORN_PARTS, WORN_SLOTS, dress, ramp, showsSkin, type BodySpot, type Out
 
 /** Hair and beard parts, and the models they wear. */
 const HAIR: Record<string, string> = {
+  // The asset has no ragged long hair; the anime look draws its own.
+  'hair.mane': 'long',
   'hair.crop': 'parted', 'hair.long': 'long', 'hair.spiky': 'spiky', 'hair.bob': 'bob', 'hair.twintails': 'twintails', 'hair.swept': 'swept', 'hair.buzz': 'buzz', 'hair.afro': 'buzz',
 };
 /** Styles made of loose locks, worn over the close-cut one. */

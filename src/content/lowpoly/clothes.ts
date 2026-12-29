@@ -204,7 +204,7 @@ const BOTTOMS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['part
   },
 };
 
-const SHOES: Record<string, (s: Sculpt, body: Body) => void> = {
+const SHOES: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts']) => void> = {
   'shoes.barefoot': (s, b) => feet(s, b, SKIN, { grow: 0 }),
   'shoes.flipflops': (s, b) => feet(s, b, SKIN, { grow: 0, open: { paint: { tint: 'shoes', tile: 'leather' }, thong: true } }),
   'shoes.sandals': (s, b) => {
@@ -215,12 +215,14 @@ const SHOES: Record<string, (s: Sculpt, body: Body) => void> = {
     feet(s, b, { tint: 'shoes', tile: 'leather' }, { grow: 0.5, laces: true });
     s.both(() => wrap(s, b, 'leg', { from: 7, to: 10.6, grow: 1.1, hem: 'to', paint: { tint: 'shoes', shade: 0.8, tile: 'stitch' } }));
   },
-  'shoes.boots': (s, b) => {
-    feet(s, b, { tint: 'shoes', tile: 'leather' }, { grow: 0.8, heel: true, toe: { tint: 'armor', shade: 0.9, tile: 'metal' } });
+  'shoes.boots': (s, b, parts) => {
+    // Steel in the armor's color, but plain leather with the cracked plates.
+    const trim: Paint = parts.chest === 'chest.plates' ? { tint: 'shoes', shade: 0.8, tile: 'leather' } : { tint: 'armor', tile: 'metal' };
+    feet(s, b, { tint: 'shoes', tile: 'leather' }, { grow: 0.8, heel: true, toe: { ...trim, shade: (trim.shade ?? 1) * 0.9 } });
     s.both(() => {
       wrap(s, b, 'leg', { from: 7, to: 27, grow: (y) => (y > 23 ? 2.4 : 1.7), hem: 'to', rows: [7, 12, 18, 23.4, 24, 27], paint: (y) => ({ tint: 'shoes', shade: y > 23.5 ? 0.75 : 1, tile: y > 23.5 ? 'stitch' : 'leather' }) });
       wrap(s, b, 'leg', { from: 12.5, to: 15.6, grow: 2.3, hem: 'both', paint: { tint: 'straps', tile: 'belt' } });
-      strip(s, b.leg, [[[0.15, 12.3], [0.27, 12.3]], [[0.15, 15.8], [0.27, 15.8]]], 2.4, 0.6, { tint: 'armor', tile: 'metal' });
+      strip(s, b.leg, [[[0.15, 12.3], [0.27, 12.3]], [[0.15, 15.8], [0.27, 15.8]]], 2.4, 0.6, trim);
       strip(s, b.leg, [[[-0.05, 16.5], [0.05, 16.5]], [[-0.05, 23], [0.05, 23]]], 1.8, 0.3, { tint: 'shoes', shade: 0.85, tile: 'laces' });
     });
   },
@@ -244,7 +246,7 @@ export function dress(s: Sculpt, body: Body, parts: CharacterData['parts']): voi
   s.both(() => wrap(s, body, 'leg', { from: 7, to: bare ? 95 : 12, grow: 0, paint: SKIN }));
   bottom?.(s, body, parts);
   top?.(s, body, parts);
-  if (shoes) shoes(s, body);
+  if (shoes) shoes(s, body, parts);
   else feet(s, body, SKIN, { grow: 0 });
   const glove: Paint = { tint: 'gloves', tile: 'leather' };
   hands(s, body, parts.gloves ? { paint: glove, tips: parts.gloves === 'gloves.full' } : null);

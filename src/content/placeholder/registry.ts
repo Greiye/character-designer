@@ -13,6 +13,12 @@ const SOLDIER = {
   legs: 'legs.soldier',
   back: 'back.pack',
 };
+/** Angular plates with cracks over a hoodie, from Mike's concept sheet. */
+export const CRACKED = {
+  top: 'top.hoodie', bottom: 'bottom.cargo', shoes: 'shoes.boots', gloves: null, hat: null,
+  chest: 'chest.plates', shoulders: 'shoulders.tiered', arms: 'arms.bracers', belt: null, legs: 'legs.tassets', back: null,
+};
+export const CRACKED_TINTS = { armor: '#8c3135', outfitPrimary: '#4d4c4f', outfitSecondary: '#3a393c', pants: '#574d47', shoes: '#393433', straps: '#2f2c2d' };
 /** The PSX heroine's clothes and colors. */
 const WAYFARER = { top: 'top.robe', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' };
 const WAYFARER_TINTS = { outfitPrimary: '#2f6b5e', outfitSecondary: '#d8b25a', pants: '#4a3f52', shoes: '#6e4528', gloves: '#7d5535', straps: '#4d3122', accent: '#c8452f' };
@@ -121,6 +127,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'hair.twintails', slot: 'hair', label: 'Twin tails' },
     { id: 'hair.swept', slot: 'hair', label: 'Swept' },
     { id: 'hair.halfup', slot: 'hair', label: 'Half up, graying', standIn: 'hair.swept' },
+    { id: 'hair.mane', slot: 'hair', label: 'Wild mane', standIn: 'hair.long' },
     { id: 'hair.afro', slot: 'hair', label: 'Afro' },
     { id: 'hair.buzz', slot: 'hair', label: 'Close-cut' },
 
@@ -197,16 +204,24 @@ export const placeholderRegistry: RegistryDef = {
       { id: 'chest.belly', label: 'Belly plates' },
       { id: 'chest.back', label: 'Back plate' },
     ] },
+    { id: 'chest.plates', slot: 'chest', label: 'Cracked plates', standIn: 'chest.soldier', pieces: [
+      { id: 'plates.front', label: 'Front plate' },
+      { id: 'plates.back', label: 'Back plate' },
+      ...leftRight('plates.collar', 'Collar guards'),
+    ] },
     // Only the PSX look draws it.
     { id: 'chest.apron', slot: 'chest', label: 'Work apron (PSX)', standIn: null, random: false },
     { id: 'shoulders.soldier', slot: 'shoulders', label: 'Soldier caps', pieces: leftRight('shoulders') },
+    { id: 'shoulders.tiered', slot: 'shoulders', label: 'Tiered shoulders', standIn: 'shoulders.soldier', pieces: leftRight('tiers') },
     { id: 'arms.soldier', slot: 'arms', label: 'Soldier guards', pieces: [...leftRight('elbows', 'Elbows'), ...leftRight('forearms', 'Forearms')] },
+    { id: 'arms.bracers', slot: 'arms', label: 'Bracers', standIn: 'arms.soldier', pieces: leftRight('bracers', 'Bracers') },
     { id: 'belt.soldier', slot: 'belt', label: 'Pouch belt', pieces: [
       { id: 'belt.belt', label: 'Belt', base: true },
       { id: 'belt.pouches.left', label: 'Left pouches' },
       { id: 'belt.pouches.right', label: 'Right pouches' },
     ] },
     { id: 'legs.soldier', slot: 'legs', label: 'Soldier knees', pieces: leftRight('knees', 'Knees') },
+    { id: 'legs.tassets', slot: 'legs', label: 'Hip guards', standIn: null, pieces: leftRight('tassets', 'Hip guards') },
     { id: 'back.pack', slot: 'back', label: 'Backpack', pieces: [{ id: 'back.pack', label: 'Backpack', base: true }] },
 
     ...BODY_PARTS,
@@ -327,6 +342,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'soldier', label: 'Soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#8a9097', '#686b63', '#3f403d') },
     { id: 'soldier-desert', label: 'Desert soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#cdb88f', '#8f7f5c', '#4f4130') },
     { id: 'soldier-arctic', label: 'Arctic soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#e8eaec', '#aeb6be', '#5d646c') },
+    { id: 'cracked', label: 'Cracked plate', category: 'armor', parts: CRACKED, tints: CRACKED_TINTS },
     { id: 'no-armor', label: 'No armor', category: 'armor', parts: NO_ARMOR },
   ],
   // Up to version 4 one `outfit` slot dressed the whole body.

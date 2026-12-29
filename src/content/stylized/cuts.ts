@@ -34,8 +34,8 @@ interface Cloth {
 interface CutDef extends Cloth {
   /** `drape` is the skin-tight clothing base, `skirt` one skirt around both legs; else a garment of the asset. */
   from: string;
-  /** Metres to the nearest edge, negative outside. */
-  keep(s: BodySpot): number;
+  /** Metres to the nearest edge, negative outside. Garments that hide skin are measured by the first alone. */
+  keep(s: BodySpot, at: Modeled): number;
   /** Metres off the base; on top of the garment it is cut from. */
   lift: number | ((s: BodySpot) => number);
   /** Metres to move, for shapes the base doesn't have. */
@@ -44,6 +44,12 @@ interface CutDef extends Cloth {
   fine?: number;
   /** The skin under it is left out, up to this far inside the edge (meters; true: 7 mm). */
   hides?: boolean | number;
+  /** Metres its edge folds in, for thick plates. */
+  thick?: number;
+  /** Lays it on one smooth curve in front (1) or behind (-1), over whatever is under it. `bend` is how much it curves around the sides. */
+  flat?: { side: 1 | -1; bend: number };
+  /** Lays the weave on it in metres, as seen from this side, or wrapped around the arm. */
+  weave?: 'front' | 'side' | 'arm';
 }
 /** Soles, under the whole foot. */
 interface SoleDef extends Cloth {
@@ -57,6 +63,21 @@ interface KnotDef extends Cloth {
   lift: number;
   /** Tubes: points in metres from the place, with their half-widths across and through. */
   tubes: readonly (readonly (readonly [x: number, y: number, z: number, wide: number, thick: number])[])[];
+  /** One on the other side too. */
+  both?: boolean;
+}
+/** Stiff upright plates bent around the neck, one on each side. */
+interface GuardDef extends Cloth {
+  at: { x: number; y: number; z: number };
+  /** Turns around the neck where it starts and ends, 0 is the front. */
+  from: number;
+  to: number;
+  radius: number;
+  /** Bottom and top, in metres from the place, and how far the top leans out. */
+  low: number;
+  high: number;
+  lean: number;
+  thick: number;
 }
 
 const min = Math.min;
@@ -111,7 +132,31 @@ const smooth = ({ x, y }: BodySpot) => 0.0045 + 0.008 * (1 - linear(Math.abs(x),
 /** Skirts are wide at the waist; these ones hold on by themselves. */
 const close = ({ x, y }: BodySpot) => 0.02 * linear(y, 0.9, 0.98) * linear(Math.abs(x), 0.03, 0.12);
 
+// Plate armor. Its edges run straight over the arms as the body is modeled: held out sideways.
+/** Share of the arm, below 0 on the way to the neck. */
+const reach = ({ x, along }: BodySpot) => (along >= 0 ? along : Math.min(0, (Math.abs(x) - 0.19) / 0.4));
+const tier = (from: number, to: number) => (s: BodySpot, { up }: Modeled) => min((reach(s) - from) * ARM, (to - reach(s)) * ARM, up - 0.002);
+const tierLift = (off: number, from: number, to: number) => (s: BodySpot) => off + 0.009 * ramp(reach(s), from, to);
+const frontPlate = noArms(({ x, y, z }) => (z < 0.015 ? -1 : min(y - 1.115, 1.385 - y, 0.132 - 0.1 * Math.max(0, y - 1.27) - Math.abs(x), (0.236 - Math.abs(x) - Math.abs(y - 1.25)) * 0.7)));
+const backPlate = noArms(({ x, y, z }) => (z > -0.005 ? -1 : min(y - 1.115, 1.415 - y, 0.138 - Math.abs(x), Math.abs(x) - 0.0025, (0.25 - Math.abs(x) - Math.abs(y - 1.265)) * 0.7)));
+const hipPlate = (low: number, high: number) => (s: BodySpot) => (s.along >= 0 ? -1 : min(s.y - low, high - s.y, 0.064 - Math.abs(s.z - 0.004), Math.abs(s.x) - 0.09));
+/** The sleeve base ends short of the wrist; bracers reach on along the forearm. */
+const toWrist = ({ x, along }: BodySpot) => [Math.sign(x) * 0.05 * ramp(along, 0.6, 0.85), 0, 0] as const;
+const PLATE = { from: 'drape', tint: 'armor', mat: 'cracked', thick: 0.012, fine: 3 };
+
 const CUTS: Record<string, CutDef> = {
+  plateFront: { ...PLATE, keep: frontPlate, lift: 0.024, flat: { side: 1, bend: 2.4 }, weave: 'front', thick: 0.016, fine: 3 },
+  plateBack: { ...PLATE, keep: backPlate, lift: 0.024, flat: { side: -1, bend: 1.8 }, weave: 'front', thick: 0.016, fine: 3 },
+  plateStrap: { from: 'drape', keep: noArms(({ x, y, z }) => (z < 0 ? -1 : min(y - 1.37, 1.485 - y, 0.012 - Math.abs(Math.abs(x) - 0.078)))), lift: 0.024, tint: 'straps', mat: 'webbing', fine: 3 },
+  plateSide: { from: 'drape', keep: noArms(({ x, y }) => min(0.011 - Math.abs(y - 1.165), Math.abs(x) - 0.08)), lift: 0.022, tint: 'straps', mat: 'webbing', fine: 3 },
+  tier2: { ...PLATE, weave: 'arm', keep: tier(0.24, 0.43), lift: tierLift(0.02, 0.26, 0.42), shade: 0.94 },
+  tier1: { ...PLATE, weave: 'arm', keep: tier(0.09, 0.28), lift: tierLift(0.027, 0.1, 0.27), shade: 0.97 },
+  tier0: { ...PLATE, weave: 'arm', keep: tier(-0.19, 0.13), lift: tierLift(0.032, -0.06, 0.12) },
+  bracerCuff: { ...PLATE, weave: 'arm', keep: ({ along }) => min(along - 0.55, 0.85 - along) * ARM, push: toWrist, lift: 0.023, shade: 0.74 },
+  bracerPlate: { ...PLATE, weave: 'arm', keep: (s, { up }) => min((s.along - 0.5) * ARM, (0.84 - s.along) * ARM, up + 0.004), push: toWrist, lift: ({ along }) => 0.026 + 0.01 * ramp(along, 0.68, 0.5) },
+  hip1: { ...PLATE, weave: 'side', keep: hipPlate(0.665, 0.785), lift: 0.032, shade: 0.95 },
+  hip0: { ...PLATE, weave: 'side', keep: hipPlate(0.775, 0.9), lift: ({ y }) => 0.034 + 0.006 * ramp(y, 0.84, 0.775) },
+
   swimBand: { from: 'drape', keep: band, lift: 0.0045, tint: 'outfitPrimary', mat: 'cloth', hides: true },
   swimBandTrim: { from: 'drape', keep: band, lift: 0.0035, tint: 'outfitSecondary', mat: 'cloth', hides: true },
   bikini: { from: 'drape', keep: bikini, lift: 0.0045, tint: 'outfitPrimary', mat: 'cloth', hides: 0.022 },
@@ -165,10 +210,15 @@ const cord = (side: number, long: number) => [[0, 0, 0, 0.0028, 0.0028], [side *
 const lump = (r: number) => [[-r, 0, 0, r * 0.35, r * 0.35], [-r * 0.6, 0, 0, r * 0.75, r * 0.7], [0, 0, 0, r * 0.95, r * 0.8], [r * 0.6, 0, 0, r * 0.75, r * 0.7], [r, 0, 0, r * 0.35, r * 0.35]] as const;
 const end = (side: number, x: number, y: number, wide: number) => [[0, 0, 0, wide * 0.4, 0.004], [side * x * 0.45, y * 0.4, 0.007, wide * 0.9, 0.004], [side * x, y, 0.003, wide, 0.0025]] as const;
 const KNOTS: Record<string, KnotDef> = {
+  plateClasp: { at: { x: 0.078, y: 1.362, z: 0.12 }, lift: 0.05, tint: 'straps', mat: 'metal', both: true, tubes: [[[0, -0.014, 0, 0.011, 0.002], [0, -0.012, 0, 0.0135, 0.004], [0, 0.012, 0, 0.0135, 0.004], [0, 0.014, 0, 0.011, 0.002]]] },
   trunksCord: { at: { x: 0, y: 0.95, z: 0.13 }, lift: 0.011, tint: 'outfitSecondary', mat: 'webbing', tubes: [lump(0.007), cord(1, 0.075), cord(-1, 0.085)] },
   tiedKnot: { at: { x: 0, y: 1.22, z: 0.14 }, lift: 0.018, tint: 'outfitPrimary', mat: 'linen', shade: 0.97, tubes: [lump(0.019), end(1, 0.045, -0.085, 0.015), end(-1, 0.038, -0.095, 0.015)] },
   bikiniKnot: { at: { x: 0, y: 1.225, z: -0.07 }, lift: 0.008, tint: 'outfitSecondary', mat: 'webbing', tubes: [lump(0.0085), [[0, 0, 0, 0.004, 0.002], [0.018, -0.04, -0.004, 0.005, 0.002], [0.024, -0.085, -0.002, 0.005, 0.002]], [[0, 0, 0, 0.004, 0.002], [-0.016, -0.045, -0.004, 0.005, 0.002], [-0.02, -0.095, -0.002, 0.005, 0.002]]] },
   sarongKnot: { at: { x: 0.1, y: 0.965, z: 0.1 }, lift: 0.022, tint: 'pants', mat: 'linen', shade: 0.97, tubes: [lump(0.02), end(1, 0.035, -0.13, 0.02), end(-1, 0.02, -0.15, 0.018)] },
+};
+
+const GUARDS: Record<string, GuardDef> = {
+  collarGuard: { at: { x: 0.12, y: 1.45, z: 0 }, from: 0.15, to: 0.36, radius: 0.13, low: -0.01, high: 0.108, lean: 0.016, thick: 0.009, tint: 'armor', mat: 'cracked' },
 };
 
 const SOLES: Record<string, SoleDef> = {
@@ -176,7 +226,7 @@ const SOLES: Record<string, SoleDef> = {
 };
 
 /** Every garment that is made here. */
-export const CUT_GARMENTS: readonly string[] = [...Object.keys(CUTS), ...Object.keys(KNOTS), ...Object.keys(SOLES)];
+export const CUT_GARMENTS: readonly string[] = [...Object.keys(CUTS), ...Object.keys(KNOTS), ...Object.keys(GUARDS), ...Object.keys(SOLES)];
 
 /** The asset garment one is cut from, whose cloth it moves like. */
 export const cutFrom = (name: string): string | undefined => CUTS[name]?.from;
@@ -230,6 +280,26 @@ interface Vertex {
   seams: [number, number];
   keep: number;
 }
+
+/** The body garments are made on, with its arms held out sideways. */
+interface Model {
+  at: Float32Array;
+  shoulder: readonly number[];
+  wrist: readonly number[];
+}
+/** Where a place is on that body, in metres. */
+interface Modeled {
+  z: number;
+  /** Above and in front of the line from shoulder to wrist. */
+  up: number;
+  ahead: number;
+}
+const modeledOf = (mix: Map<number, number>, { at, shoulder, wrist }: Model): Modeled => {
+  let [x, y, z] = [0, 0, 0];
+  for (const [v, k] of mix) [x, y, z] = [x + Math.abs(at[v * 3]!) * k, y + at[v * 3 + 1]! * k, z + at[v * 3 + 2]! * k];
+  const t = Math.min(1, Math.max(0, (x - shoulder[0]!) / (wrist[0]! - shoulder[0]!)));
+  return { z, up: y - lerp(shoulder[1]!, wrist[1]!, t), ahead: z - lerp(shoulder[2]!, wrist[2]!, t) };
+};
 
 const spotOf = (mix: Map<number, number>, spots: readonly BodySpot[]): BodySpot => {
   const s = { x: 0, y: 0, z: 0, along: 0 };
@@ -304,13 +374,21 @@ function pack(vertices: readonly Vertex[], idx: readonly number[], def: Cloth): 
   return data;
 }
 
-function tailor(human: HumanAsset, def: CutDef, spots: readonly BodySpot[]): GarmentData {
+/** Left and right get different bits of the weave. Around an arm it is the same in front and behind, so it never has to jump. */
+function weaveAt(from: NonNullable<CutDef['weave']>, { x, y, z }: BodySpot, { up, ahead }: Modeled): [number, number] {
+  if (from === 'front') return [x, y];
+  const other = x < 0 ? 0.43 : 0;
+  return from === 'side' ? [z + other, y] : [0.06 * Math.abs(Math.atan2(ahead + 0.01, up)) + other, Math.abs(x)];
+}
+
+function tailor(human: HumanAsset, def: CutDef, spots: readonly BodySpot[], model: Model): GarmentData {
   const base = source(human, def.from, spots);
   const net = def.from === 'drape' || def.from === 'skirt';
   const vertices = base.vertices;
   /** Metres to the edge of what it is cut from. */
   const own = vertices.map((v) => (net ? 1 : v.keep));
-  const measure = (v: Vertex) => def.keep(spotOf(v.mix, spots));
+  const modeled = (v: Vertex) => modeledOf(v.mix, model);
+  const measure = (v: Vertex) => def.keep(spotOf(v.mix, spots), modeled(v));
   vertices.forEach((v) => (v.keep = measure(v)));
   let triangles: number[] = [];
   for (let t = 0; t < base.triangles.length; t += 3) {
@@ -391,12 +469,16 @@ function tailor(human: HumanAsset, def: CutDef, spots: readonly BodySpot[]): Gar
   }
   const used = [...new Set(out)];
   const at = new Map(used.map((v, i) => [v, i]));
+  const { flat } = def;
+  const curve = (v: Vertex) => flat!.side * modeled(v).z + flat!.bend * spotOf(v.mix, spots).x ** 2;
+  const depth = flat ? Math.max(...used.map((v) => curve(vertices[v]!))) : 0;
   const worn = used.map((v): Vertex => {
     const vertex = vertices[v]!;
     const spot = spotOf(vertex.mix, spots);
-    const [x, y, z] = def.push?.(spot) ?? [0, 0, 0];
+    const [x, y, z] = flat ? [0, 0, flat.side * (depth - curve(vertex))] : (def.push?.(spot) ?? [0, 0, 0]);
     const lift = typeof def.lift === 'number' ? def.lift : def.lift(spot);
-    return { ...vertex, h: vertex.h + lift, off: [vertex.off[0]! + x, vertex.off[1]! + y, vertex.off[2]! + z], keep: Math.min(Math.max(0, vertex.keep), own[v]!) };
+    const uv = def.weave ? weaveAt(def.weave, spot, modeled(vertex)) : vertex.uv;
+    return { ...vertex, uv, h: vertex.h + lift, off: [vertex.off[0]! + x, vertex.off[1]! + y, vertex.off[2]! + z], keep: Math.min(Math.max(0, vertex.keep), own[v]!) };
   });
   const idx = out.map((v) => at.get(v)!);
   // The edge folds in, so the cloth has a thickness.
@@ -405,7 +487,7 @@ function tailor(human: HumanAsset, def: CutDef, spots: readonly BodySpot[]): Gar
     let pair = inner.get(v);
     if (!pair) {
       const top = worn[at.get(v)!]!;
-      pair = [worn.push({ ...top }) - 1, worn.push({ ...top, h: top.h - (net ? 0.006 : 0.004), ao: top.ao * 0.7 }) - 1];
+      pair = [worn.push({ ...top }) - 1, worn.push({ ...top, h: top.h - (def.thick ?? (net ? 0.006 : 0.004)), ao: top.ao * 0.7 }) - 1];
       inner.set(v, pair);
     }
     return pair;
@@ -450,17 +532,55 @@ function sole(def: SoleDef, spots: readonly BodySpot[], verts: Iterable<number>,
   return pack(vertices, idx, def);
 }
 
-function tie(def: KnotDef, spots: readonly BodySpot[], verts: Iterable<number>): GarmentData {
+/** The place on the clothing base closest to one in body measures, off the arms. */
+function nearest(at: { x: number; y: number; z: number }, spots: readonly BodySpot[], verts: Iterable<number>): number {
   let [near, best] = [0, Infinity];
   for (const v of verts) {
     const { x, y, z, along } = spots[v]!;
-    const d = (x - def.at.x) ** 2 + (y - def.at.y) ** 2 + (z - def.at.z) ** 2 + (along >= 0 ? 1 : 0);
+    const d = (x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2 + (along >= 0 ? 1 : 0);
     if (d < best) [near, best] = [v, d];
   }
+  return near;
+}
+
+function guard(def: GuardDef, spots: readonly BodySpot[], verts: ReadonlySet<number>): GarmentData {
+  const vertices: Vertex[] = [];
+  const idx: number[] = [];
+  const [cols, bevel] = [8, 0.007];
+  for (const side of [1, -1]) {
+    // Stiff: all of it follows one place on the shoulder.
+    const near = nearest({ ...def.at, x: def.at.x * side }, spots, verts);
+    const spot = spots[near]!;
+    const add = (t: number, up: number, out: number, ao: number) => {
+      const a = lerp(def.from, def.to, t) * Math.PI * 2;
+      const r = def.radius + out + def.lean * linear(up, def.low, def.high);
+      const [x, y, z] = [Math.sin(a) * r * side, def.at.y + up, Math.cos(a) * r];
+      return vertices.push({ mix: new Map([[near, 1]]), h: 0, off: [x - spot.x, y - spot.y, z - spot.z], uv: [a * def.radius, y], ao, seams: [127, 127], keep: 0.06 }) - 1;
+    };
+    // Lower corners are cut off. Rings run up the outside, over the edge and down the inside.
+    const low = (t: number) => def.low + 0.03 * Math.max(0, Math.abs(t * 2 - 1) - 0.6) / 0.4;
+    const rows = Array.from({ length: cols + 1 }, (_, i) => {
+      const t = i / cols;
+      const end = i === 0 || i === cols ? 0.4 : 1;
+      return [[low(t), 0, 150], [low(t) + bevel, def.thick * end, 225], [def.high - bevel, def.thick * end, 245], [def.high, 0, 255], [def.high - bevel, -0.003, 190], [low(t), -0.003, 120]].map(([up, out, ao]) => add(t, up!, out!, ao!));
+    });
+    const face = (a: number, b: number, c: number) => (side === 1 ? idx.push(a, b, c) : idx.push(a, c, b));
+    for (let i = 0; i < cols; i++) for (let k = 0; k < 6; k++) {
+      const [a, b, c, d] = [rows[i]![k]!, rows[i + 1]![k]!, rows[i + 1]![(k + 1) % 6]!, rows[i]![(k + 1) % 6]!];
+      face(a, c, b);
+      face(a, d, c);
+    }
+    for (const [ring, turn] of [[rows[0]!, 1], [rows[cols]!, 0]] as const) for (let k = 2; k < 6; k++) turn ? face(ring[0]!, ring[k]!, ring[k - 1]!) : face(ring[0]!, ring[k - 1]!, ring[k]!);
+  }
+  return pack(vertices, idx, def);
+}
+
+function tie(def: KnotDef, spots: readonly BodySpot[], verts: ReadonlySet<number>): GarmentData {
   const vertices: Vertex[] = [];
   const idx: number[] = [];
   const sides = 8;
-  for (const tube of def.tubes) {
+  for (const side of def.both ? [1, -1] : [1]) for (const tube of def.tubes) {
+    const near = nearest({ ...def.at, x: def.at.x * side }, spots, verts);
     const first = vertices.length;
     tube.forEach(([x, y, z, wide, thick], i) => {
       const [p, q] = [tube[Math.max(0, i - 1)]!, tube[Math.min(tube.length - 1, i + 1)]!];
@@ -494,14 +614,20 @@ export class CutGarments {
     this.spots = { m: ownSpots(human, 'm', spots), f: ownSpots(human, 'f', spots) };
   }
 
+  private model(sex: Sex): Model {
+    const { leftUpperArm: shoulder, leftHand: wrist } = this.human.meta.bodies[`body.${MODELED_ON[sex]}`]!.joints;
+    return { at: this.human.floats(`pos.${MODELED_ON[sex]}`), shoulder: shoulder!, wrist: wrist! };
+  }
+
   get(name: string, sex: Sex): GarmentData | null {
     const key = `${name}.${sex}`;
     let data = this.made.get(key);
     if (!data) {
       const spots = this.spots[sex];
       const skin = () => new Set(this.human.raw('drape.idx'));
-      if (CUTS[name]) data = tailor(this.human, CUTS[name], spots);
+      if (CUTS[name]) data = tailor(this.human, CUTS[name], spots, this.model(sex));
       else if (KNOTS[name]) data = tie(KNOTS[name], spots, skin());
+      else if (GUARDS[name]) data = guard(GUARDS[name], spots, skin());
       else if (SOLES[name]) data = sole(SOLES[name], spots, skin(), this.human.floats(`pos.${MODELED_ON[sex]}`));
       else return null;
       this.made.set(key, data);
@@ -534,7 +660,7 @@ export class CutGarments {
       // Outlines bend, so the middle is checked too.
       const [a, b, c] = corners as [BodySpot, BodySpot, BodySpot];
       const places = [a, b, c, mean(a, b), mean(b, c), mean(c, a), mean(a, b, c)];
-      if (defs.some((def, i) => shown.every((s) => seen[hiding[i]!]?.(s) ?? true) && (!masks[i] || (masks[i][t >> 3]! >> (t & 7)) & 1) && places.every((at) => def!.keep(at) > (typeof def!.hides === 'number' ? def!.hides : 0.007)))) out[t >> 3]! |= 1 << (t & 7);
+      if (defs.some((def, i) => shown.every((s) => seen[hiding[i]!]?.(s) ?? true) && (!masks[i] || (masks[i][t >> 3]! >> (t & 7)) & 1) && places.every((at) => def!.keep(at, { z: at.z, up: 0, ahead: 0 }) > (typeof def!.hides === 'number' ? def!.hides : 0.007)))) out[t >> 3]! |= 1 << (t & 7);
     }
     return out;
   }
