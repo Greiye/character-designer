@@ -206,6 +206,7 @@ describe('body tab', () => {
     expect(store.get().parts.body).toBe('body.female-heavy');
     expect(tiles()).toEqual(BODY_PARTS.filter((p) => p.group === 'female').map((p) => p.id));
     expect(sex('female').getAttribute('aria-checked')).toBe('true');
+    expect([...document.querySelectorAll<HTMLElement>('.cd-option')].filter((o) => !o.hidden && o.querySelector('[data-group]')).length).toBe(tiles().length); // no stars left behind
     sex('male').click();
     expect(store.get().parts.body).toBe('body.heavy');
   });

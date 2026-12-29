@@ -830,16 +830,18 @@ export class ThreeRenderer implements CharacterRenderer {
 
   /** Zoom, stepping back a little from someone taller than the pack's bodies. */
   private frameBody(): void {
-    const tall = this.closeUp ? 1 : Math.max(1, this.root.scale.y);
+    const eyes = this.pack.anchors?.eyes?.position[1];
+    // Long legs raise the eyes without a larger scale.
+    const tall = this.closeUp ? 1 : Math.max(1, eyes ? 1 + this.headLift / eyes : this.root.scale.y);
     this.camera.zoom = this.view.zoom / tall ** 1.3;
     this.camera.updateProjectionMatrix();
   }
 
   /** The close-up is set up for the pack's default body; follow a shorter or taller one. */
   private followHead(character: CharacterData): void {
-    this.frameBody();
     const eyes = this.pack.anchors?.eyes?.position[1];
     this.headLift = eyes === undefined ? 0 : (this.pack.rig?.(character).anchors?.eyes?.[1] ?? eyes) * this.root.scale.y - eyes;
+    this.frameBody();
     if (!this.closeUp || this.headLift === this.closeUpLift) return;
     const move = this.headLift - this.closeUpLift;
     this.closeUpLift = this.headLift;

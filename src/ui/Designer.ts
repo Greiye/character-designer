@@ -1357,7 +1357,7 @@ export class Designer {
       const selected = (character.parts[slot] ?? '') === tile.dataset.part;
       tile.classList.toggle('is-selected', selected);
       const { group } = tile.dataset;
-      if (group) tile.hidden = group !== this.groupOf(slot);
+      if (group) tile.hidden = tile.parentElement!.hidden = group !== this.groupOf(slot); // with its star
       tile.setAttribute('aria-checked', String(selected));
       tile.tabIndex = selected ? 0 : -1;
     }
