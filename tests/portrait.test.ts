@@ -64,7 +64,7 @@ describe('portrait art', () => {
   });
 
   it('gives every build its own figure, and widens the shoulders with their slider', () => {
-    const ids = ['slim', 'average', 'athletic', 'broad', 'heavy', 'female', 'female-slim', 'female-athletic', 'female-broad', 'female-heavy'];
+    const ids = ['slim', 'average', 'athletic', 'broad', 'heavy', 'female', 'female-slim', 'female-athletic', 'female-broad', 'female-heavy', 'female-hourglass', 'female-kori'];
     const pictures = ids.map((id) => draw(wearing({ body: `body.${id}` })));
     const c = createCharacter(registry);
     pictures.push(...[-1, 1].map((shoulders) => draw({ ...c, shape: { shoulders } })));
