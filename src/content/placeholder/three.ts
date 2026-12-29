@@ -16,6 +16,7 @@ import { CLOTHES, NECK_PARTS } from '../lowpoly/clothes';
 import { GEAR_PARTS } from '../lowpoly/gear';
 import { BEARD_PARTS, HAIR_PARTS } from '../lowpoly/hair';
 import { ANCHORS } from './design';
+import { HERITAGE, RACES, raceStature } from './races';
 
 const FACE_PARTS = [
   'eyes.round', 'eyes.sharp', 'eyes.sleepy', 'eyes.wide', 'eyes.narrow',
@@ -37,7 +38,7 @@ for (const id of BODIES) {
     },
   };
 }
-for (const id of [...FACE_PARTS, ...HAIR_PARTS, ...BEARD_PARTS, ...CLOTHES, ...HUMANOID_ARMOR, ...Object.keys(ACCESSORIES), ...GEAR_PARTS, ...NECK_PARTS]) parts[id] = { kind: 'merged' };
+for (const id of [...FACE_PARTS, ...HAIR_PARTS, ...BEARD_PARTS, ...CLOTHES, ...HUMANOID_ARMOR, ...Object.keys(ACCESSORIES), ...GEAR_PARTS, ...NECK_PARTS, ...Object.keys(RACES), ...Object.keys(HERITAGE)]) parts[id] = { kind: 'merged' };
 
 export const placeholderPackThree: ThreePack = {
   registry: 'placeholder',
@@ -69,6 +70,7 @@ export const placeholderPackThree: ThreePack = {
     { position: [0.13, 1.42, -0.01], radius: 0.075, bone: 'chest' },
     { position: [-0.13, 1.42, -0.01], radius: 0.075, bone: 'chest' },
   ],
+  stature: raceStature,
   viewOptions: ['textureStyle'],
   parts,
   update: (root, character, state) => (Figure.of(root)?.update(character, state) ? 'springs' : undefined),

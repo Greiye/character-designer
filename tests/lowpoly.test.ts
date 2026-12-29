@@ -47,7 +47,7 @@ describe('low-poly figure', () => {
 
   it('adds something for every part you can put on', () => {
     // Hats tuck the hair in, so there may be fewer triangles; the vertices still differ.
-    for (const slot of registry.slots.filter((s) => s.optional && s.id !== 'hat')) {
+    for (const slot of registry.slots.filter((s) => s.optional && s.id !== 'hat' && s.id !== 'heritage')) {
       const none = triangles(make(wearing({ [slot.id]: null })));
       for (const { id } of registry.partsFor(slot.id)) {
         // Gloves replace skin, but add a cuff.

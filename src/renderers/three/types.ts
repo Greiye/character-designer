@@ -242,6 +242,8 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   viewOptions?: readonly ViewOptionKey[];
   /** Called with all view options when they change, and after the character changes. */
   setOptions?(root: Object3D, options: ViewOptions): void;
+  /** Size of this character against the pack's own bodies: width, height, depth. Everything it wears and holds scales along. */
+  stature?(character: CharacterData): [number, number, number];
   /** Attach points and clips for this character's body, when they depend on it. */
   rig?(character: CharacterData): BodyRig;
   /** Loops, follow-ups and props per clip. Clips without an entry play once. */

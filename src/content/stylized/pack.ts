@@ -9,7 +9,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { CharacterData } from '../../core';
 import type { ViewOptions } from '../../core/options';
 import { springJoint } from '../../renderers/three/springs';
-import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack } from '../../renderers/three/types';
+import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack, UpdateResult } from '../../renderers/three/types';
 import { HUMANOID_BONES, humanoidClips, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { headAccessories } from './accessories';
@@ -28,6 +28,9 @@ import {
   type Morph,
   type Sex,
 } from './human';
+import { HERITAGE, RACES, raceOf, racePieces, raceStature, withRaceShape } from '../placeholder/races';
+import { curlCloud } from './curls';
+import { raceMeshes, shapeEars } from './race';
 import { decodeBase64, type FaceScan, type FaceScanStore } from './likeness';
 import { eyeTexture, fabricMaterial, outfitMaterial, setDetail, skinMaterial, swayingHair, swayingShadow, type Fabric } from './materials';
 import { paintSkin } from './skin';
@@ -35,7 +38,7 @@ import { WORN_PARTS, WORN_SLOTS, dress, ramp, type BodySpot, type Outfit } from 
 
 /** Hair and beard parts, and the models they wear. */
 const HAIR: Record<string, string> = {
-  'hair.crop': 'parted', 'hair.long': 'long', 'hair.spiky': 'spiky', 'hair.bob': 'bob', 'hair.twintails': 'twintails', 'hair.swept': 'swept',
+  'hair.crop': 'parted', 'hair.long': 'long', 'hair.spiky': 'spiky', 'hair.bob': 'bob', 'hair.twintails': 'twintails', 'hair.swept': 'swept', 'hair.buzz': 'buzz', 'hair.afro': 'buzz',
 };
 /** Styles made of loose locks, worn over the close-cut one. */
 const LOCKS = new Set(['spiky', 'bob', 'twintails', 'swept']);
@@ -163,6 +166,8 @@ const HANG = new THREE.Vector3(0, -1, 0);
 class Figure {
   readonly group = new THREE.Group();
   private readonly positions: Float32Array;
+  /** `positions` with human ears, for hair: it must not stretch along with pointed ones. */
+  private readonly scalp: Float32Array;
   private readonly normals: Float32Array;
   private readonly bones: Record<string, THREE.Bone> = {};
   private readonly skeleton: THREE.Skeleton;
@@ -190,6 +195,9 @@ class Figure {
   private hairKey = '';
   private beardKey = '';
   private hat = false;
+  private raceKey = '';
+  private racial: THREE.Group[] = [];
+  private curls: THREE.Mesh | null = null;
   private readonly garments = new Map<string, { ref: Uint16Array; w: Uint8Array; per: number; move(delta: Float32Array | null): void }>();
   private readonly sheets: { sheet: ClothSheet; parts: { move(delta: Float32Array | null): void }[] }[] = [];
   private clothFrame: THREE.Object3D | undefined;
@@ -208,6 +216,7 @@ class Figure {
     this.cage = human.floats(`pos.${this.bodyId.slice(5)}`);
     this.modeledOn = human.floats(`pos.${MODELED_ON[this.sex]}`);
     this.positions = new Float32Array(human.meta.count * 3);
+    this.scalp = new Float32Array(human.meta.count * 3);
     this.normals = new Float32Array(human.meta.count * 3);
     for (const name of HUMANOID_BONES) {
       const bone = new THREE.Bone();
@@ -289,8 +298,7 @@ class Figure {
   // ---- meshes that ride on the cage
 
   /** Moves `rest` along with the cage: every vertex goes where its cage triangle went since `from`. */
-  private ride(out: Float32Array, rest: Float32Array, ref: ArrayLike<number>, bary: ArrayLike<number>, from: Float32Array): void {
-    const p = this.positions;
+  private ride(out: Float32Array, rest: Float32Array, ref: ArrayLike<number>, bary: ArrayLike<number>, from: Float32Array, p = this.positions): void {
     for (let i = 0; i < rest.length; i += 3) {
       let x = rest[i]!, y = rest[i + 1]!, z = rest[i + 2]!;
       for (let r = 0; r < 3; r++) {
@@ -711,13 +719,13 @@ class Figure {
     const skin = new Float32Array(3);
     const update = () => {
       const p = position.array as Float32Array;
-      this.ride(p, rest, ref, bary, this.modeledOn);
+      this.ride(p, rest, ref, bary, this.modeledOn, this.scalp);
       if (kind === 'brows') this.shut(p, id);
       const flatten = kind === 'hair' && this.hat;
       if (flatten || grow !== 1) {
         for (let i = 0; i < p.length; i += 3) {
           skin.fill(0);
-          for (let r = 0; r < 3; r++) for (let a = 0; a < 3; a++) skin[a] = skin[a]! + (this.positions[ref[i + r]! * 3 + a]! * bary[i + r]!) / 255;
+          for (let r = 0; r < 3; r++) for (let a = 0; a < 3; a++) skin[a] = skin[a]! + (this.scalp[ref[i + r]! * 3 + a]! * bary[i + r]!) / 255;
           const k = grow * (flatten ? this.underHat(p[i + 1]!) : 1);
           for (let a = 0; a < 3; a++) p[i + a] = skin[a]! + (p[i + a]! - skin[a]!) * k;
         }
@@ -752,6 +760,9 @@ class Figure {
     this.lids[0] = units['eye-left-closure'] ?? 0;
     this.lids[1] = units['eye-right-closure'] ?? 0;
     for (const [unit, value] of Object.entries(units)) addMorph(p, human.morph(`x.${unit}`), value);
+    this.scalp.set(p);
+    const { ears } = raceOf(character);
+    if (ears !== undefined) shapeEars(p, this.cage, this.info, ears);
   }
 
   /** Normals of the cage: all of it after a change of shape, else only what shows of it in the mouth. */
@@ -788,9 +799,45 @@ class Figure {
 
   // ---- update
 
-  async update(character: CharacterData, state: LiveState, data: ScanData | null): Promise<void> {
+  private setCurls(on: boolean): void {
+    if (this.curls) {
+      this.curls.removeFromParent();
+      this.curls.geometry.dispose();
+      (this.curls.material as THREE.Material).dispose();
+    }
+    this.curls = on ? curlCloud(this.info, this.hat) : null;
+    if (this.curls) this.bones.head!.add(this.curls);
+  }
+
+  /** Head size, horns, tusks, cat ears and tail. True when the pieces changed. */
+  private setRace(character: CharacterData): boolean {
+    const [wide, high] = raceOf(character).head;
+    this.bones.head!.scale.set(wide, high, wide);
+    const key = JSON.stringify([character.parts.race, racePieces(character).length]);
+    if (key === this.raceKey) return false;
+    this.raceKey = key;
+    for (const group of this.racial) {
+      group.removeFromParent();
+      group.traverse((o) => {
+        const { geometry, material } = o as THREE.Mesh;
+        geometry?.dispose();
+        (material as THREE.Material | undefined)?.dispose();
+      });
+    }
+    this.racial = (['head', 'hips'] as const).map((on) => {
+      const group = raceMeshes(character, this.info, on);
+      this.bones[on]!.add(group);
+      return group;
+    });
+    return true;
+  }
+
+  /** Resolves to `springs` when a tail came or went. */
+  async update(character: CharacterData, state: LiveState, data: ScanData | null): Promise<UpdateResult> {
+    character = withRaceShape(character);
     const parts = character.parts;
     let added = false;
+    const result = this.setRace(character) ? 'springs' : undefined;
 
     const outfitKey = WORN_SLOTS.map((slot) => parts[slot] ?? '').join();
     if (outfitKey !== this.outfitKey) {
@@ -824,13 +871,14 @@ class Figure {
       added = true;
     }
 
-    const shapeKey = JSON.stringify([character.shape ?? null, data?.key ?? null, data ? null : [parts.eyes]]);
+    const shapeKey = JSON.stringify([character.shape ?? null, data?.key ?? null, data ? null : [parts.eyes], parts.race]);
     const faceKey = JSON.stringify([parts.eyes, parts.brows, parts.mouth, state]);
     const hat = !!parts.hat && parts.hat !== 'acc.headband';
     if (hat !== this.hat) {
       this.hat = hat;
       added = true;
     }
+    if (added) this.setCurls(hair === 'hair.afro');
     const reshaped = shapeKey !== this.shapeKey || added;
     if (reshaped || faceKey !== this.faceKey) {
       this.shapeKey = shapeKey;
@@ -871,6 +919,7 @@ class Figure {
       const second = (mesh.material as THREE.Material).userData.second as { channel: string; color: { value: THREE.Color } } | undefined;
       if (second) second.color.value.set(character.tints[second.channel] ?? '#8a7a66');
     }
+    return result;
   }
 
   /** Face paint: projected from the front onto the head's texture. */
@@ -1210,7 +1259,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
   }
   // Drawn by the body itself: sliders, skin texture, garments and hair.
   for (const id of [
-    ...WORN_PARTS, ...Object.keys(HAIR), ...Object.keys(BEARD), 'beard.stubble',
+    ...Object.keys(RACES), ...Object.keys(HERITAGE), ...WORN_PARTS, ...Object.keys(HAIR), ...Object.keys(BEARD), 'beard.stubble',
     'eyes.round', 'eyes.sharp', 'eyes.sleepy', 'eyes.wide', 'eyes.narrow',
     'brows.soft', 'brows.straight', 'brows.stern', 'brows.worried',
     'mouth.smile', 'mouth.neutral', 'mouth.open', 'mouth.smirk',
@@ -1226,8 +1275,8 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     registry: 'placeholder',
     renderer: 'three',
     camera: {
-      position: [0, 1.12, 4.5],
-      target: [0, 0.84, 0],
+      position: [0, 1.2, 4.5],
+      target: [0, 0.92, 0],
       fov: 26,
       minDistance: 0.45,
       head: { position: [0.16, 1.62, 1.12], target: [0, 1.585, 0.03] },
@@ -1264,11 +1313,12 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       fill.position.set(-2.2, 1.4, 2.2);
       scene.add(key, key.target, rim, fill);
     },
+    stature: raceStature,
     async update(root, character, state) {
       const group = root.getObjectByName('human');
       const figure = group && figures.get(group);
       if (!figure) return;
-      await figure.update(character, state, await scanFor(character));
+      return figure.update(character, state, await scanFor(character));
     },
     simulate(root, dt, frame, wind) {
       const group = root.getObjectByName('human');

@@ -30,8 +30,9 @@ const soldierTints = (plates: string, cloth: string, straps: string) => ({
  */
 export const placeholderRegistry: RegistryDef = {
   id: 'placeholder',
-  version: 5,
+  version: 6,
   categories: [
+    { id: 'race', label: 'Race' },
     { id: 'hair', label: 'Hair' },
     { id: 'face', label: 'Face' },
     { id: 'outfit', label: 'Clothes' },
@@ -40,6 +41,9 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'extras', label: 'Accessories' },
   ],
   slots: [
+    // Size, ears, face shape and skin tones; see races.ts. Any race goes with any body type.
+    { id: 'race', label: 'Race', category: 'race', defaultPart: 'race.human', tintChannels: ['skin'] },
+    { id: 'heritage', label: 'Human heritage', category: 'race', optional: true, hideable: false, emptyChance: 0.2, tintChannels: ['skin', 'hair', 'eyes'] },
     { id: 'hair', label: 'Hairstyle', category: 'hair', defaultPart: 'hair.crop', hideable: true, tintChannels: ['hair'] },
     { id: 'eyes', label: 'Eyes', category: 'face', defaultPart: 'eyes.round', tintChannels: ['eyes'] },
     { id: 'brows', label: 'Brows', category: 'face', defaultPart: 'brows.soft', tintChannels: ['hair'] },
@@ -65,12 +69,34 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'neck', label: 'Necklace', category: 'extras', optional: true, tintChannels: ['accent'] },
   ],
   parts: [
+    { id: 'race.human', slot: 'race', label: 'Human' },
+    { id: 'race.elf', slot: 'race', label: 'Elf', palettes: { skin: ['#f4d8c6', '#fbe3d1', '#e0b08f', '#a9744f', '#b9b4cc', '#6f6690'] } },
+    { id: 'race.dwarf', slot: 'race', label: 'Dwarf', palettes: { skin: ['#e3a987', '#f2d0b5', '#c68d6b', '#9a6447', '#6e4430', '#a39a94'] } },
+    { id: 'race.halfling', slot: 'race', label: 'Halfling' },
+    { id: 'race.orc', slot: 'race', label: 'Orc', palettes: { skin: ['#70855f', '#5a7049', '#94a878', '#7c8478', '#8a6a4c', '#4d5a4a'] } },
+    { id: 'race.goblin', slot: 'race', label: 'Goblin', palettes: { skin: ['#8d9258', '#74855a', '#b3a557', '#c98a4a', '#6d8f5c', '#7fa39a'] } },
+    { id: 'race.fiendkin', slot: 'race', label: 'Fiendkin', palettes: { skin: ['#a8483f', '#7d2f38', '#d9806a', '#8a5a9e', '#5a62a0', '#cdb3bd'] } },
+    { id: 'race.catfolk', slot: 'race', label: 'Catfolk', palettes: { skin: ['#edc39c', '#fbe3d1', '#d79a62', '#a56b43', '#8d8a8c', '#54464a'] } },
+
+    // Human heritages, A to Z: colors to start from, and small nudges on the face sliders (races.ts).
+    { id: 'heritage.african', slot: 'heritage', label: 'African', palettes: { skin: ['#6e4430', '#8d5a3c', '#523123', '#3a231b', '#a9744f', '#c08a62'], hair: ['#1f1a1c', '#2e2220', '#4a2f22', '#c0392b', '#d9d9d9', '#4a6fa5', '#7d4fa0'], eyes: ['#3b2a2a', '#241a1a', '#6b4423'] } },
+    { id: 'heritage.eastAsian', slot: 'heritage', label: 'East Asian', palettes: { skin: ['#efcdb3', '#f7e0cf', '#dfb695', '#cb9c79', '#b08263'], hair: ['#1f1a1c', '#2e2220', '#4a2f22', '#c0392b', '#d9d9d9', '#4a6fa5', '#7d4fa0'], eyes: ['#3b2a2a', '#241a1a', '#6b4423'] } },
+    { id: 'heritage.european', slot: 'heritage', label: 'European', palettes: { skin: ['#f2d0b5', '#fbe3d1', '#f6d9c8', '#e3b793', '#cc9a75'], hair: ['#3b2a2a', '#1f1a1c', '#6b4423', '#a5652f', '#c0562b', '#e8c86a', '#d9d9d9', '#c0392b', '#d9d9d9', '#4a6fa5', '#7d4fa0'], eyes: ['#5a7fb0', '#3f8f6b', '#7a8a99', '#6b4423', '#3b2a2a', '#8a7440'] } },
+    { id: 'heritage.indigenousAmerican', slot: 'heritage', label: 'Indigenous American', palettes: { skin: ['#b97c55', '#d09a72', '#9c6242', '#7e4c33', '#e0b48e'], hair: ['#1f1a1c', '#2e2220', '#4a2f22', '#c0392b', '#d9d9d9', '#4a6fa5', '#7d4fa0'], eyes: ['#3b2a2a', '#241a1a', '#6b4423'] } },
+    { id: 'heritage.latinAmerican', slot: 'heritage', label: 'Latin American', palettes: { skin: ['#d2a07f', '#e9c4a6', '#b9825e', '#966143', '#6e4430', '#f3d6c0'], hair: ['#1f1a1c', '#3b2a2a', '#6b4423', '#a5652f', '#c0392b', '#d9d9d9', '#4a6fa5', '#7d4fa0'], eyes: ['#3b2a2a', '#6b4423', '#8a7440', '#3f8f6b'] } },
+    { id: 'heritage.middleEastern', slot: 'heritage', label: 'Middle Eastern, North African', palettes: { skin: ['#d9ab8a', '#edcbb0', '#c4906e', '#a5714d', '#7f5238'], hair: ['#1f1a1c', '#3b2a2a', '#6b4423', '#c0392b', '#d9d9d9', '#4a6fa5', '#7d4fa0'], eyes: ['#3b2a2a', '#6b4423', '#8a7440', '#3f8f6b', '#7a8a99'] } },
+    { id: 'heritage.pacificIslander', slot: 'heritage', label: 'Pacific Islander', palettes: { skin: ['#a56c48', '#c08a62', '#87543a', '#66402d', '#d2a07a'], hair: ['#1f1a1c', '#2e2220', '#4a2f22', '#c0392b', '#d9d9d9', '#4a6fa5', '#7d4fa0'], eyes: ['#3b2a2a', '#241a1a', '#6b4423'] } },
+    { id: 'heritage.southAsian', slot: 'heritage', label: 'South Asian', palettes: { skin: ['#b98058', '#d2a37c', '#96603f', '#73462f', '#543326', '#e6c09c'], hair: ['#1f1a1c', '#2e2220', '#4a2f22', '#c0392b', '#d9d9d9', '#4a6fa5', '#7d4fa0'], eyes: ['#3b2a2a', '#241a1a', '#6b4423', '#8a7440'] } },
+    { id: 'heritage.southeastAsian', slot: 'heritage', label: 'Southeast Asian', palettes: { skin: ['#c89874', '#e2ba99', '#b07e5b', '#8d5c40', '#f0d1b8'], hair: ['#1f1a1c', '#2e2220', '#4a2f22', '#c0392b', '#d9d9d9', '#4a6fa5', '#7d4fa0'], eyes: ['#3b2a2a', '#241a1a', '#6b4423'] } },
+
     { id: 'hair.crop', slot: 'hair', label: 'Crop' },
     { id: 'hair.spiky', slot: 'hair', label: 'Spiky' },
     { id: 'hair.bob', slot: 'hair', label: 'Bob' },
     { id: 'hair.long', slot: 'hair', label: 'Long' },
     { id: 'hair.twintails', slot: 'hair', label: 'Twin tails' },
     { id: 'hair.swept', slot: 'hair', label: 'Swept' },
+    { id: 'hair.afro', slot: 'hair', label: 'Afro' },
+    { id: 'hair.buzz', slot: 'hair', label: 'Close-cut' },
 
     { id: 'beard.stubble', slot: 'beard', label: 'Stubble' },
     { id: 'beard.short', slot: 'beard', label: 'Short beard' },

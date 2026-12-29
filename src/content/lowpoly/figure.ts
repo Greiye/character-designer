@@ -11,12 +11,14 @@ import { HUMANOID_BONES, buildHumanoidSkeleton } from '../humanoid/rig';
 import { HATS } from '../placeholder/accessories';
 import { ANCHORS, DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { HELMETS } from '../placeholder/helmet';
+import { COVERING_HATS, raceOf, withRaceShape } from '../placeholder/races';
 import { placeholderRegistry } from '../placeholder/registry';
 import { atlasMaterial, colorAtlas, type TileName } from './atlas';
 import { Body, HEAD_CENTER, head, wrap, type Reshape } from './body';
 import { dress, layers, neckwear } from './clothes';
 import { gear } from './gear';
 import { beard, hairdo } from './hair';
+import { raceGear } from './race';
 import { lerp, Sculpt, type Vec3 } from './sculpt';
 
 const FEMALE = 'body.female';
@@ -63,8 +65,6 @@ export const ACCESSORIES: Record<string, Accessory> = {
   ...each(HELMETS, FIT_HEAD, 'metal'),
 };
 ACCESSORIES['hat.beanie']!.tile = 'knit';
-/** Hats that cover the top of the head: the hair is tucked in under them. */
-const COVERING = ['hat.cap', 'hat.beanie', 'hat.wizard', 'hat.helmet'];
 
 /** Accessories tag their materials like any pack's; the sculptor reads the tags. */
 const tagging = (character: CharacterData): BuildContext => ({
@@ -169,6 +169,7 @@ export class Figure {
 
   /** Redraws what changed. True when the spring bones are new. */
   update(character: CharacterData, state: FaceNow = {}): boolean {
+    character = withRaceShape(character);
     const { eyes, brows, mouth, ...worn } = character.parts;
     const shape = character.shape ?? {};
     const key = JSON.stringify([worn, shape.faceWidth, shape.jaw, shape.proportions]);
@@ -193,7 +194,9 @@ export class Figure {
       this.color(character.tints);
     }
     this.paint.visible = !!character.face?.paint;
-    this.mesh.skeleton.bones.find((b) => b.name === 'head')?.scale.setScalar(proportions(shape.proportions).head);
+    const size = proportions(shape.proportions).head;
+    const [wide, high] = raceOf(character).head;
+    this.mesh.skeleton.bones.find((b) => b.name === 'head')?.scale.set(size * wide, size * high, size * wide);
     this.holdUnderArmor(!!character.parts.chest);
     return rebuilt;
   }
@@ -203,7 +206,7 @@ export class Figure {
     const size = proportions(shape.proportions);
     const body = (this.body = new Body(reshapeCm(this.id), this.soft, size, { width: 0.09 * (shape.faceWidth ?? 0), jaw: 0.17 * (shape.jaw ?? 0) }));
     const s = (this.solid = new Sculpt());
-    head(s, body);
+    head(s, body, raceOf(character).ears);
     dress(s, body, parts);
     const under = layers(parts);
     for (const slot of ['chest', 'shoulders', 'arms', 'belt', 'legs', 'back']) {
@@ -211,8 +214,9 @@ export class Figure {
       if (id && HUMANOID_ARMOR.includes(id)) buildArmor(id, { positions: skinTriangles(), reshape: reshapeCm(this.id), lift: under }, s, parts);
     }
     if (parts.neck) neckwear(s, body, parts.neck, under.torso + (parts.chest ? 2.6 : 0));
-    if (parts.hair) hairdo(s, body, parts.hair, COVERING.includes(parts.hat ?? ''));
+    if (parts.hair) hairdo(s, body, parts.hair, COVERING_HATS.includes(parts.hat ?? ''));
     if (parts.beard) beard(s, body, parts.beard);
+    raceGear(s, body, character);
     for (const slot of ['hat', 'glasses', 'earrings']) {
       const id = parts[slot];
       if (!id) continue;

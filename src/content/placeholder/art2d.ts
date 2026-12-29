@@ -10,6 +10,7 @@ import type { CharacterData } from '../../core';
 import type { LayerMove } from '../../renderers/layered2d/types';
 import { Z, type LayerDef, type Layered2DPack, type Part2DAsset } from '../../renderers/layered2d/types';
 import { ARMOR_2D, ICONS_2D, ICON_AREA } from './armor2d';
+import { HERITAGE, withRaceShape } from './races';
 import { BASE, BODY_SHAPES, CANVAS, CX, DEEP, FLARE, INK, LIGHT, LINE, SHADE, layer, mirrored, torsoPath, type BodyShape } from './kit2d';
 
 export { BODY_SHAPES, CANVAS } from './kit2d';
@@ -163,7 +164,7 @@ const BEARDS: Record<string, Part2DAsset> = {
 
 /** Face sliders in 2D: each eye and brow moves from its own center, the mouth from its middle. */
 function adjust(slot: string, character: CharacterData): LayerMove[] | null {
-  const s = character.shape ?? {};
+  const s = withRaceShape(character).shape ?? {};
   const { width: w, height: h } = CANVAS;
   const pair = (cy: number, dy: number, scale: number): LayerMove[] =>
     ([-1, 1] as const).map((side) => ({
@@ -200,7 +201,33 @@ function spikes(cx: number, cy: number, outer: number, inner: number, from: numb
 
 const CAP_TOP = 'M 150 250 C 138 150 200 110 256 110 C 312 110 374 150 362 250';
 
+/** A round cloud of curls. */
+const puff = (cx: number, cy: number, rx: number, ry: number, bumps: number) => {
+  const at = (i: number, k = 1) => {
+    const a = (i / bumps) * Math.PI * 2;
+    return `${(cx + Math.cos(a) * rx * k).toFixed(1)} ${(cy + Math.sin(a) * ry * k).toFixed(1)}`;
+  };
+  return `M ${at(0)} ${Array.from({ length: bumps }, (_, i) => `Q ${at(i + 0.5, 1.13)} ${at(i + 1)}`).join(' ')} Z`;
+};
+const curls = (...at: [number, number][]) => strands(...at.map(([x, y]) => `M ${x - 9} ${y} q 9 -13 18 0`));
+
 const HAIR: Record<string, Part2DAsset> = {
+  'hair.buzz': {
+    layers: [
+      layer(`<path d="M 166 236 C 160 150 210 126 256 126 C 302 126 352 150 346 236 L 336 208 Q 322 178 256 176 Q 190 178 176 208 Z" fill="${LIGHT}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>`, Z.HAIR_FRONT, 'hair'),
+    ],
+  },
+  'hair.afro': {
+    layers: [
+      layer(`<path d="${puff(256, 196, 158, 142, 20)}" fill="${SHADE}" stroke="${LINE}" stroke-width="4"/>`, Z.HAIR_BACK, 'hair'),
+      layer(
+        `<path d="M 158 252 C 120 240 104 180 124 128 C 146 70 200 44 256 44 C 312 44 366 70 388 128 C 408 180 392 240 354 252 Q 350 206 322 196 Q 256 180 190 196 Q 162 206 158 252 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+          curls([180, 110], [230, 84], [286, 86], [336, 114], [148, 166], [206, 146], [258, 130], [310, 148], [364, 168]),
+        Z.HAIR_FRONT,
+        'hair',
+      ),
+    ],
+  },
   'hair.crop': {
     layers: [
       layer(`<ellipse cx="256" cy="230" rx="110" ry="114" fill="${SHADE}" stroke="${LINE}" stroke-width="4"/>`, Z.HAIR_BACK, 'hair'),
@@ -548,6 +575,53 @@ const ACCESSORIES: Record<string, Part2DAsset> = {
   },
 };
 
+// ---------------------------------------------------------------- races
+
+/** A pointed ear behind the head, over the back hair. */
+const pointedEar = (x: number, y: number) =>
+  layer(
+    mirrored(
+      `<path d="M 174 246 Q ${(166 + x) / 2} ${y + 4} ${x} ${y} Q ${(150 + x) / 2} ${y + 62} 170 296 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
+        `<path d="M 164 266 Q ${(170 + x) / 2} ${y + 26} ${x + 16} ${y + 12}" fill="none" stroke="${SHADE}" stroke-width="5" stroke-linecap="round"/>`,
+    ),
+    Z.BODY - 1,
+    'skin',
+  );
+const tusk = (h: number) =>
+  layer(mirrored(`<path d="M 224 346 Q 220 ${346 - h * 0.6} 226 ${346 - h} Q 236 ${346 - h * 0.5} 236 346 Z" fill="#efe6cf" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`), Z.MOUTH + 0.5);
+const tail2d = (tint: string, width: number, tip = '') =>
+  layer(
+    `<path d="M 330 780 C 440 760 400 640 452 610 C 486 590 500 620 486 640" fill="none" stroke="${LINE}" stroke-width="${width + 8}" stroke-linecap="round"/>` +
+      `<path d="M 330 780 C 440 760 400 640 452 610 C 486 590 500 620 486 640" fill="none" stroke="${LIGHT}" stroke-width="${width}" stroke-linecap="round"/>${tip}`,
+    Z.BACK_ITEM - 1,
+    tint,
+  );
+const RACES_2D: Record<string, Part2DAsset> = {
+  // Nothing extra; a layer all the same, so its thumbnail shows the character.
+  'race.human': { layers: [layer('', Z.BODY, 'skin')] },
+  'race.elf': { layers: [pointedEar(88, 178)] },
+  'race.dwarf': { layers: [layer(`<path d="M 246 284 C 230 300 230 320 256 320 C 282 320 282 300 266 284 Z" fill="${BASE}"/><path d="M 244 294 C 230 306 236 320 256 320 C 276 320 282 306 268 294" fill="${LIGHT}" stroke="${DEEP}" stroke-width="4" stroke-linecap="round"/>`, Z.BEARD + 0.5, 'skin')] },
+  'race.halfling': { layers: [pointedEar(132, 222)] },
+  'race.orc': { layers: [pointedEar(108, 212), tusk(30)] },
+  'race.goblin': { layers: [pointedEar(38, 206), tusk(17)] },
+  'race.fiendkin': {
+    layers: [
+      tail2d('skin', 13, `<path d="M 486 632 L 510 668 L 482 660 L 458 676 Z" fill="${LIGHT}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>`),
+      pointedEar(112, 204),
+      layer(mirrored(`<path d="M 218 158 C 190 130 150 120 146 44 C 166 84 200 92 240 142 Z" fill="#4a3a40" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M 170 112 L 184 96 M 190 130 L 204 112" stroke="#77636b" stroke-width="4" stroke-linecap="round"/>`), Z.HAIR_FRONT_DETAIL + 1),
+    ],
+  },
+  'race.catfolk': {
+    layers: [
+      tail2d('hair', 22),
+      // Fur where human ears would be.
+      layer(mirrored(`<path d="M 172 236 L 146 250 L 154 262 L 142 278 L 156 284 L 152 304 L 178 296 Z" fill="${LIGHT}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>`), Z.BODY + 1, 'hair'),
+      layer(mirrored(`<path d="M 150 172 L 142 58 L 232 122 Q 180 130 150 172 Z" fill="${BASE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>`), Z.HAIR_FRONT_DETAIL + 1, 'hair'),
+      layer(mirrored('<path d="M 162 144 L 156 86 L 204 122 Q 178 128 162 144 Z" fill="#d99a94"/>'), Z.HAIR_FRONT_DETAIL + 2),
+    ],
+  },
+};
+
 // ---------------------------------------------------------------- pack
 
 function buildParts(): Record<string, Part2DAsset> {
@@ -557,7 +631,9 @@ function buildParts(): Record<string, Part2DAsset> {
   for (const [id, brow] of Object.entries(BROWS)) parts[id] = browPart(brow);
   for (const [id, body] of Object.entries(MOUTHS)) parts[id] = { layers: [layer(body, Z.MOUTH)] };
   for (const [id, draw] of Object.entries({ ...TOPS, ...ARMOR_2D })) parts[id] = outfitPart(draw);
-  Object.assign(parts, HAIR, BEARDS, ACCESSORIES);
+  Object.assign(parts, HAIR, BEARDS, ACCESSORIES, RACES_2D);
+  // Colors and face shape only.
+  for (const id of Object.keys(HERITAGE)) parts[id] = { layers: [layer('', Z.BODY, 'skin')] };
   for (const [id, icon] of Object.entries(ICONS_2D)) parts[id] = { layers: [], ...parts[id], icon };
   return parts;
 }
@@ -567,6 +643,8 @@ export const placeholderPack2D: Layered2DPack = {
   renderer: '2d',
   canvas: { width: CANVAS.width, height: CANVAS.height },
   focus: {
+    race: { x: 0, y: 0, w: 512, h: 512 },
+    heritage: { x: 106, y: 100, w: 300, h: 300 },
     hair: { x: 66, y: 40, w: 380, h: 380 },
     beard: { x: 146, y: 256, w: 220, h: 160 },
     eyes: { x: 156, y: 216, w: 200, h: 100 },

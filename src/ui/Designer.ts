@@ -491,15 +491,7 @@ export class Designer {
       if (!channel) continue;
       const row = el('div', { class: 'cd-tint-row' }, [el('span', { class: 'cd-tint-label' }, [channel.label])]);
       const swatches = el('div', { class: 'cd-swatches' });
-      for (const color of channel.palette ?? []) {
-        const swatch = button('', () => this.store.setTint(channelId, color), 'cd-swatch');
-        swatch.style.background = color;
-        swatch.dataset.channel = channelId;
-        swatch.dataset.color = color;
-        swatch.title = color;
-        swatch.setAttribute('aria-label', `${channel.label} ${color}`);
-        swatches.appendChild(swatch);
-      }
+      swatches.dataset.swatches = channelId;
       const picker = el('input', { type: 'color', class: 'cd-picker', 'aria-label': `${channel.label} custom color` });
       picker.dataset.channel = channelId;
       picker.addEventListener('input', () => this.store.setTint(channelId, picker.value));
@@ -508,6 +500,26 @@ export class Designer {
       section.appendChild(row);
     }
     return section;
+  }
+
+  /** Fills in a color row's swatches; they change with parts that bring their own (races). */
+  private syncSwatches(): void {
+    for (const row of this.body.querySelectorAll<HTMLElement>('.cd-swatches[data-swatches]')) {
+      const channelId = row.dataset.swatches!;
+      const palette = this.registry.paletteFor(channelId, this.store.get().parts);
+      if (row.dataset.palette === palette.join()) continue;
+      row.dataset.palette = palette.join();
+      for (const old of row.querySelectorAll('.cd-swatch')) old.remove();
+      row.prepend(...palette.map((color) => {
+        const swatch = button('', () => this.store.setTint(channelId, color), 'cd-swatch');
+        swatch.style.background = color;
+        swatch.dataset.channel = channelId;
+        swatch.dataset.color = color;
+        swatch.title = color;
+        swatch.setAttribute('aria-label', `${this.registry.channel(channelId)?.label ?? channelId} ${color}`);
+        return swatch;
+      }));
+    }
   }
 
   /** Moves the camera to the face, or back to the whole figure. */
@@ -927,6 +939,7 @@ export class Designer {
     this.syncStats();
     this.syncShape();
     this.syncFace();
+    this.syncSwatches();
     const character = this.store.get();
     for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile')) {
       const slot = tile.dataset.slot!;

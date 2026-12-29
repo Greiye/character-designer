@@ -1,4 +1,5 @@
 import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptions } from '../../core/options';
+import { setPart } from '../../core/character';
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
@@ -102,9 +103,11 @@ export class Layered2DRenderer implements CharacterRenderer {
     slot: SlotId,
     part: PartId | null,
   ): Promise<void> {
-    const parts = { ...character.parts, [slot]: part };
+    // In the part's own colors, if it brings some (a race's skin tones).
+    const { tints, parts: worn } = setPart(this.registry, character, slot, part);
+    const parts = { ...worn };
     for (const covering of this.pack.thumbnailWithout?.[slot] ?? []) parts[covering] = null;
-    const variant: CharacterData = { ...character, parts };
+    const variant: CharacterData = { ...character, parts, tints };
     const focus = this.pack.focus?.[slot] ?? { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height };
     const layers = (part && planIcon(this.registry, this.pack, variant, part)) || planLayers(this.registry, this.pack, variant);
     const images = await this.loadAll(layers);

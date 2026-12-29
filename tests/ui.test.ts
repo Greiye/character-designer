@@ -47,26 +47,41 @@ function setup() {
   return { designer, registry, views };
 }
 
+const openTab = (id: string) => document.querySelector<HTMLElement>(`.cd-tab[data-category="${id}"]`)!.click();
 const tick = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 describe('Designer', () => {
   it('shows a tab per category and the first tab’s options', () => {
     setup();
     const tabs = [...document.querySelectorAll('.cd-tab')].map((t) => t.textContent);
-    expect(tabs).toEqual(['Hair', 'Face', 'Clothes', 'Armor', 'Body Type', 'Accessories']);
+    expect(tabs).toEqual(['Race', 'Hair', 'Face', 'Clothes', 'Armor', 'Body Type', 'Accessories']);
+    expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('race.human');
+    openTab('hair');
     const tiles = [...document.querySelectorAll<HTMLElement>('.cd-tile')].map((t) => t.dataset.part);
-    expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', 'hair.swept', '', 'beard.stubble', 'beard.short', 'beard.full']);
+    expect(tiles).toEqual(['hair.crop', 'hair.spiky', 'hair.bob', 'hair.long', 'hair.twintails', 'hair.swept', 'hair.afro', 'hair.buzz', '', 'beard.stubble', 'beard.short', 'beard.full']);
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('hair.crop');
   });
 
   it('equips a part when its tile is clicked and re-renders', async () => {
     const { designer, views } = setup();
     await tick();
+    openTab('hair');
     document.querySelector<HTMLElement>('[data-part="hair.long"]')!.click();
     expect(designer.store.get().parts.hair).toBe('hair.long');
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('hair.long');
     await tick();
     expect(views[0]!.rendered.at(-1)?.parts.hair).toBe('hair.long');
+  });
+
+  it('offers each race its own skin tones', () => {
+    const { designer, registry } = setup();
+    const skins = () => [...document.querySelectorAll<HTMLElement>('.cd-swatch[data-channel="skin"]')].map((s) => s.dataset.color);
+    expect(skins()).toEqual(registry.channel('skin')!.palette);
+    document.querySelector<HTMLElement>('[data-part="race.orc"]')!.click();
+    const orc = registry.part('race.orc')!.palettes!.skin!;
+    expect(skins()).toEqual(orc);
+    expect(designer.store.get().tints.skin).toBe(orc[0]);
+    expect(document.querySelector('.cd-swatch.is-selected[data-channel="skin"]')?.getAttribute('data-color')).toBe(orc[0]);
   });
 
   it('offers None for optional slots', () => {
@@ -98,6 +113,7 @@ describe('Designer', () => {
 
   it('sets tints from swatches', () => {
     const { designer } = setup();
+    openTab('hair');
     document.querySelector<HTMLElement>('.cd-swatch[data-channel="hair"][data-color="#c0392b"]')!.click();
     expect(designer.store.get().tints.hair).toBe('#c0392b');
     expect(document.querySelector('.cd-swatch.is-selected')?.getAttribute('data-color')).toBe('#c0392b');
@@ -146,12 +162,12 @@ describe('Designer', () => {
     const active = () => document.querySelector('.cd-tab[aria-selected="true"]')!;
     (active() as HTMLElement).focus();
     press('ArrowRight');
-    expect(active().textContent).toBe('Face');
+    expect(active().textContent).toBe('Hair');
     expect(document.activeElement).toBe(active());
     press('End');
     expect(active().textContent).toBe('Accessories');
     press('ArrowRight');
-    expect(active().textContent).toBe('Hair');
+    expect(active().textContent).toBe('Race');
     expect(document.querySelectorAll('.cd-tab[tabindex="0"]')).toHaveLength(1);
   });
 

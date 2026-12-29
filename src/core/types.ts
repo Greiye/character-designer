@@ -38,7 +38,7 @@ export interface SlotDef {
   category: CategoryId;
   /** Optional slots may be empty (no part equipped). */
   optional?: boolean;
-  /** A required slot that `ViewOptions.hidden` may still leave out of the picture, e.g. hair. */
+  /** A required slot that `ViewOptions.hidden` may still leave out of the picture, e.g. hair. `false` keeps an optional slot out of that list. */
   hideable?: boolean;
   /** Part a fresh character starts with. Omit on optional slots to start empty. */
   defaultPart?: PartId;
@@ -55,6 +55,12 @@ export interface PartDef {
   label: string;
   /** Free-form tags (style, faction, unlock group...). */
   tags?: string[];
+  /**
+   * Swatches this part offers instead of a channel's own, e.g. a race's skin
+   * tones. Putting the part on moves a color the old part offered to the
+   * first one here; a custom color stays.
+   */
+  palettes?: Record<TintChannelId, HexColor[]>;
 }
 
 /** Parts (and colors) put on together, e.g. a full armor set. The character only stores the parts. */
