@@ -58,6 +58,8 @@ export const BODY_SHAPES: Record<string, BodyShape> = {
   'body.female-athletic': { sw: 136, nw: 26, sides: [4, -11, -9] },
   'body.female-broad': { sw: 144, nw: 27, sides: [8, 0, 6] },
   'body.female-heavy': { sw: 148, nw: 29, sides: [16, 26, 32] },
+  'body.female-hourglass': { sw: 130, nw: 24, sides: [3, -18, -10] },
+  'body.female-kori': { sw: 124, nw: 22, sides: [1, -14, -14] },
 };
 
 /** Shoulders and chest, from the neck base down to the bottom edge. `grow` widens it for clothes. */

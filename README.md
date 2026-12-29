@@ -306,11 +306,11 @@ The Race tab has two slots. `race` (required, default `race.human`): human, elf,
 
 ## Body types and proportions
 
-The Body Type tab starts with male or female. Each has five builds: slim, average, athletic, broad and heavy. Switching keeps the build. Below are eight sliders: height, shoulders, waist, hips, and the length and size of arms and legs. They work with every build, race and outfit, in both 3D looks, anime, PSX and the 2D sprites.
+The Body Type tab starts with male or female. Each has five builds: slim, average, athletic, broad and heavy. Female has two more, with proportions measured on reference figures: Hourglass (long legs, narrow waist) and Kori (slender, like the operator in Iron Sparrow). Switching keeps the build where both have it. Below are eight sliders: height, shoulders, waist, hips, and the length and size of arms and legs. They work with every build, race and outfit, in both 3D looks, anime, PSX and the 2D sprites.
 
-- **In the file** there is still one part, `parts.body`. The ids from before keep their shape: `body.slim`, `body.average` and `body.broad` are male, `body.female` is the average female. The female builds are `body.female-slim`, `-athletic`, `-broad` and `-heavy`. Sliders are in `shape` (`height`, `shoulders`, `waist`, `hips`, `armLength`, `legLength`, `armSize`, `legSize`).
+- **In the file** there is still one part, `parts.body`. The ids from before keep their shape: `body.slim`, `body.average` and `body.broad` are male, `body.female` is the average female. The female builds are `body.female-slim`, `-athletic`, `-broad`, `-heavy`, `-hourglass` and `-kori`. Sliders are in `shape` (`height`, `shoulders`, `waist`, `hips`, `armLength`, `legLength`, `armSize`, `legSize`).
 - **Male or female?** Use `isFemale(character.parts)`, not the id.
-- **Builds** are rows in `BUILDS` (`src/content/placeholder/bodies.ts`): a modeled body, sometimes mixed with a second one, and multipliers. A new row is a new build in every 3D look; layered 2D also needs its outline in `BODY_SHAPES` (`kit2d.ts`).
+- **Builds** are rows in `BUILDS` (`src/content/placeholder/bodies.ts`): a modeled body, sometimes mixed with a second one, and multipliers, with `height` for the whole figure. A new row is a new build in every 3D look; layered 2D also needs its outline in `BODY_SHAPES` (`kit2d.ts`).
 - **How it works:** `Warp` (`src/content/humanoid/physique.ts`) moves every point by its bone weights. Limbs stretch along the bone and thicken across it, the torso widens by height. Clothes, armor, joints and the soft bodies go through the same numbers, and clips are fitted to the new joints. Longer legs lift the body so that it stands on the floor.
 - **Groups for your own slots:** `groups` on a slot and `group` on its parts give any slot the same switch. A slider with a `category` shows on that tab instead of Face shape.
 
