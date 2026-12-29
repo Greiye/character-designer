@@ -1,9 +1,11 @@
 import type { FaceAnimationTarget, FaceState, Viseme } from '../../core/animator';
 import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey, type ViewOptions } from '../../core/options';
 import type { PartRegistry } from '../../core/registry';
+import type { OptionIcons } from '../../core/icons';
 import type { CharacterRenderer, StageChoice } from '../../core/renderer';
 import type { CharacterData } from '../../core/types';
 import { Backdrop } from '../backdrop';
+import { PortraitIcons } from './icons';
 import { PortraitMotion } from './motion';
 import type { PortraitArt } from './types';
 
@@ -96,6 +98,11 @@ export class PortraitRenderer<Pose = unknown> implements CharacterRenderer, Face
       this.face = this.face === null ? goal : this.art.mixPose(this.face, goal, 1 - Math.exp(-dt * speed));
     }
     this.draw();
+  }
+
+  /** Option icons cut from this style's own drawing. */
+  icons(): OptionIcons | null {
+    return this.art.icons ? new PortraitIcons(this.registry, this.art) : null;
   }
 
   async exportImage(): Promise<Blob> {
