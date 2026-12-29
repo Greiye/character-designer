@@ -82,8 +82,8 @@ const mesh = (geometry: THREE.BufferGeometry, m: THREE.Material) => {
   return o;
 };
 
-/** The race's pieces for one bone, in that bone's space. */
-export function raceMeshes(character: CharacterData, info: BodyInfo, on: RacePiece['on']): THREE.Group {
+/** The race's pieces for one bone, in that bone's space. `below` scales heights under the eyes, for a head with a higher mouth. */
+export function raceMeshes(character: CharacterData, info: BodyInfo, on: RacePiece['on'], below = 1): THREE.Group {
   const group = new THREE.Group();
   group.name = 'race';
   const joint = new THREE.Vector3(...info.joints[on]!);
@@ -94,7 +94,7 @@ export function raceMeshes(character: CharacterData, info: BodyInfo, on: RacePie
     for (const side of piece.both ? [1, -1] : [1]) {
       const out = new THREE.Vector3(...piece.out);
       const stops = piece.path.map(([x, y, z, w, t]): Stop => {
-        const at = on === 'head' ? new THREE.Vector3(x * half[0] * side, y * half[1], z * half[2]).add(middle) : new THREE.Vector3(x, y, z).multiplyScalar(0.01).add(joint);
+        const at = on === 'head' ? new THREE.Vector3(x * half[0] * side, y * half[1] * (y < 0 ? below : 1), z * half[2]).add(middle) : new THREE.Vector3(x, y, z).multiplyScalar(0.01).add(joint);
         return { at: at.sub(joint), size: [w * THICK, t * THICK] };
       });
       const m = material(piece);

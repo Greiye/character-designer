@@ -1,5 +1,6 @@
 import { FaceAnimator, PartRegistry, type CharacterRenderer, type FaceAnimationTarget } from '../core';
-import type { AnimationInfo, ThreePack, ThreeRenderer as ThreeRendererType } from '../renderers/three';
+import type { StylizedAssets, StylizedOptions } from '../content/stylized';
+import type { AnimationInfo, ThreeRenderer as ThreeRendererType } from '../renderers/three';
 import {
   PLACEHOLDER_EXPRESSIONS,
   PLACEHOLDER_SHAPE,
@@ -24,7 +25,18 @@ const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPac
 // One face ships with the demo; scans people add are kept in their browser only.
 const scans = demoFaceScans(`${import.meta.env.BASE_URL}faces/my-face.face.json`, 'my-face');
 
-let stylizedPack: Promise<ThreePack> | null = null;
+/** The stylized and anime looks share their asset files, so switching between them downloads nothing. */
+let stylizedAssets: Promise<StylizedAssets> | null = null;
+async function stylizedRenderer(options: StylizedOptions): Promise<ThreeRendererType> {
+  const [{ ThreeRenderer }, { loadStylizedAssets, stylizedPack }] = await Promise.all([
+    import('../renderers/three'),
+    import('../content/stylized/pack'),
+  ]);
+  stylizedAssets ??= loadStylizedAssets(`${import.meta.env.BASE_URL}stylized/`);
+  stylizedAssets.catch(() => (stylizedAssets = null)); // try again next time
+  const renderer = new ThreeRenderer(registry, stylizedPack(await stylizedAssets, options));
+  return onMount(renderer, attachAnimationTest);
+}
 
 const designer = new Designer(document.getElementById('app')!, {
   registry,
@@ -53,17 +65,9 @@ const designer = new Designer(document.getElementById('app')!, {
     {
       id: 'stylized',
       label: 'Stylized',
-      create: async () => {
-        const [{ ThreeRenderer }, { loadStylizedPack }] = await Promise.all([
-          import('../renderers/three'),
-          import('../content/stylized/pack'),
-        ]);
-        stylizedPack ??= loadStylizedPack(`${import.meta.env.BASE_URL}stylized/`, { scans });
-        stylizedPack.catch(() => (stylizedPack = null)); // try again next time
-        const renderer = new ThreeRenderer(registry, await stylizedPack);
-        return onMount(renderer, attachAnimationTest);
-      },
+      create: () => stylizedRenderer({ scans }),
     },
+    { id: 'anime', label: 'Anime', create: () => stylizedRenderer({ anime: {} }) },
     {
       id: 'three',
       label: 'Low poly',
@@ -119,7 +123,7 @@ const REACTIONS: Record<string, { expression: string; ms: number; line?: string 
   wave: { expression: 'laugh', ms: 1600, line: 'Hey!' },
 };
 
-/** For packs without `animationInfo` (the stylized look has only these clips). */
+/** For packs without `animationInfo` (the stylized and anime looks have only these clips). */
 const BASIC_CLIPS: Record<string, AnimationInfo> = Object.fromEntries(
   ['Jump', 'Attack', 'Hit', 'Cheer'].map((label) => [label.toLowerCase(), { label, group: 'Basics' }]),
 );
