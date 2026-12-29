@@ -7,7 +7,6 @@ import { HUMANOID_BONES, humanoidClips } from '../src/content/humanoid/rig';
 import { placeholderPack2D, placeholderRegistry } from '../src/content/placeholder';
 import { Figure } from '../src/content/lowpoly/figure';
 import { placeholderPackThree } from '../src/content/placeholder/three';
-import { SpringBones } from '../src/renderers/three';
 
 const registry = new PartRegistry(placeholderRegistry);
 const build = (body = 'body.female') => {
@@ -80,31 +79,43 @@ describe('female body', () => {
     for (const name of SOFT) expect(strongest.get(name), name).toBeGreaterThan(0.4);
   });
 
-  it('springs react to a jump, stay within their limit, and settle', () => {
-    const root = new THREE.Group();
-    root.add(build());
-    const springs = new SpringBones(root);
-    springs.rebuild();
-    expect(springs.count).toBe(4);
+  const jump = (options: { softness?: number; chest?: string } = {}) => {
+    const figure = new Figure('body.female', new THREE.MeshBasicMaterial());
+    const character = createCharacter(registry);
+    figure.update({ ...character, parts: { body: 'body.female', chest: options.chest ?? null } });
+    figure.setSoftness(options.softness ?? 1);
+    const root = new THREE.Group().add(figure.mesh);
     const mixer = new THREE.AnimationMixer(root);
     const action = mixer.clipAction(humanoidClips().jump!).setLoop(THREE.LoopOnce, 1);
     action.clampWhenFinished = true;
     action.play();
-    springs.update(1 / 60);
-    const rest = new THREE.Quaternion();
-    const most = new Map<string, number>();
+    figure.simulate(1 / 60);
+    const moved = (def: (typeof FEMALE_SOFT_BONES)[number]) => {
+      const bone = root.getObjectByName(def.name)!;
+      return new THREE.Vector3().setFromMatrixPosition(bone.matrix).distanceTo(bone.position);
+    };
+    const most = new Map<string, number>(SOFT.map((name) => [name, 0]));
     for (let i = 0; i < 240; i++) {
       mixer.update(1 / 60);
-      springs.update(1 / 60);
-      for (const def of FEMALE_SOFT_BONES) {
-        const angle = root.getObjectByName(def.name)!.quaternion.angleTo(rest);
-        expect(angle).toBeLessThanOrEqual(def.spring.maxAngle! + 1e-4);
-        most.set(def.name, Math.max(most.get(def.name) ?? 0, angle));
-      }
+      figure.simulate(1 / 60);
+      for (const def of FEMALE_SOFT_BONES) most.set(def.name, Math.max(most.get(def.name)!, moved(def)));
     }
-    for (const name of SOFT) {
-      expect(most.get(name), name).toBeGreaterThan(0.02);
-      expect(root.getObjectByName(name)!.quaternion.angleTo(rest), name).toBeLessThan(0.005);
+    return { most, end: FEMALE_SOFT_BONES.map(moved) };
+  };
+
+  it('soft parts react to a jump, stay subtle, and settle', () => {
+    const { most, end } = jump();
+    for (const def of FEMALE_SOFT_BONES) {
+      expect(most.get(def.name), def.name).toBeGreaterThan(0.002);
+      expect(most.get(def.name), def.name).toBeLessThan(def.body.limit * 2);
     }
+    for (const left of end) expect(left).toBeLessThan(0.001);
+  });
+
+  it('holds the chest under a plate, and everything when turned off', () => {
+    const plated = jump({ chest: 'chest.soldier' }).most;
+    expect(plated.get('leftBust')).toBeLessThan(1e-6);
+    expect(plated.get('leftGlute')).toBeGreaterThan(0.002);
+    for (const most of jump({ softness: 0 }).most.values()) expect(most).toBeLessThan(1e-6);
   });
 });

@@ -35,6 +35,10 @@ const GROUPS: { label: string; rows: Row[] }[] = [
     { type: 'slider', key: 'clothLooseness', label: 'Looseness', needs: 'clothPhysics', show: percent },
   ] },
   { label: 'Mouse and touch', rows: [{ type: 'toggle', key: 'drag', label: 'Pull hair and clothes' }] },
+  { label: 'Body', rows: [
+    { type: 'toggle', key: 'bodyPhysics', label: 'Soft chest and hips' },
+    { type: 'slider', key: 'bodySoftness', label: 'Softness', needs: 'bodyPhysics', show: percent },
+  ] },
   { label: 'Wind', rows: [
     { type: 'toggle', key: 'wind', label: 'Wind' },
     { type: 'slider', key: 'windStrength', label: 'Strength', needs: 'wind', show: percent },

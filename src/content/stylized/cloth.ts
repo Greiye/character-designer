@@ -67,6 +67,8 @@ export class ClothSheet {
   private pinch: Pinched | null = null;
   private readonly matrices: THREE.Matrix4[];
   private readonly capsules: { a: THREE.Vector3; b: THREE.Vector3; def: LegCapsule }[];
+  /** Movement of the body under the sheet in the bind pose, by base vertex id. The sheet hangs on the moved body. */
+  under: Float32Array | null = null;
   /** Scales every point's slack. */
   looseness = 1;
   /** Acceleration from wind in world space, in g. */
@@ -222,7 +224,13 @@ export class ClothSheet {
         for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) m[c * 3 + r] = m[c * 3 + r]! + e[c * 4 + r]! * w;
       }
       const j = i * 3;
-      const [x, y, z] = [this.rest[j]!, this.rest[j + 1]!, this.rest[j + 2]!];
+      let [x, y, z] = [this.rest[j]!, this.rest[j + 1]!, this.rest[j + 2]!];
+      if (this.under) {
+        const u = this.verts[i]! * 3;
+        x += this.under[u]!;
+        y += this.under[u + 1]!;
+        z += this.under[u + 2]!;
+      }
       const [nx, ny, nz] = [this.restNormal[j]!, this.restNormal[j + 1]!, this.restNormal[j + 2]!];
       let length = 0;
       for (let r = 0; r < 3; r++) {

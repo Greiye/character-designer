@@ -9,6 +9,7 @@ import { HUMANOID_FACE_SPACE } from '../humanoid';
 import { HUMANOID_ARMOR, buildArmor } from '../humanoid/armor';
 import { FEMALE_SOFT_BONES, reshapeFemaleCm } from '../humanoid/female';
 import { HUMANOID_BONES, buildHumanoidSkeleton } from '../humanoid/rig';
+import { SoftBodies } from '../../renderers/three/softbody';
 import { HATS } from '../placeholder/accessories';
 import { ANCHORS, DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { HELMETS } from '../placeholder/helmet';
@@ -129,6 +130,7 @@ export class Figure {
   private readonly material = atlasMaterial();
   private readonly paint: THREE.SkinnedMesh;
   private readonly bones: THREE.Bone[];
+  private readonly softBodies: SoftBodies | null;
   private jointBones: THREE.Bone[] = [];
   private solid = new Sculpt();
   private face = new Sculpt();
@@ -147,6 +149,9 @@ export class Figure {
   ) {
     const { root, skeleton } = buildHumanoidSkeleton(reshapeCm(id), this.soft);
     this.bones = skeleton.bones;
+    root.updateWorldMatrix(true, true);
+    skeleton.calculateInverses();
+    this.softBodies = this.soft.length ? new SoftBodies(this.soft.map((b) => b.body), skeleton) : null;
     this.body = new Body(reshapeCm(id), this.soft);
     this.mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), this.material);
     this.mesh.frustumCulled = false; // bones move it past its bind-pose bounds
@@ -380,13 +385,32 @@ export class Figure {
     this.paint.geometry = g;
   }
 
-  /** Holds the soft bones still under a chest plate. */
-  private holdUnderArmor(plated: boolean): void {
-    for (const bone of this.bones) {
-      const spring = bone.userData.spring as { maxAngle?: number } | undefined;
-      if (!spring || !/Bust$/.test(bone.name)) continue;
-      bone.userData.freeAngle ??= spring.maxAngle;
-      spring.maxAngle = plated ? 0 : (bone.userData.freeAngle as number);
+  /** Moves the soft bones. Inertia is measured in `frame`'s space, or in the world. */
+  simulate(dt: number, frame?: THREE.Object3D): boolean {
+    if (!this.softBodies) return false;
+    this.mesh.updateWorldMatrix(true, true);
+    const moving = this.softBodies.update(dt, frame);
+    if (!moving) return false;
+    const { bodies } = this.softBodies;
+    for (const body of bodies) {
+      const bone = this.bones.find((b) => b.name === body.def.name)!;
+      // The movement is in the bind pose; the bone's own matrix is around its joint.
+      const at = new THREE.Vector3(...body.def.center);
+      const { x, y, z } = at;
+      body.affine(bone.matrix).multiply(new THREE.Matrix4().makeTranslation(x, y, z));
+      bone.matrix.premultiply(new THREE.Matrix4().makeTranslation(bone.position.x - x, bone.position.y - y, bone.position.z - z));
+      bone.matrixWorldNeedsUpdate = true;
     }
+    return true;
+  }
+
+  /** 0 holds the soft parts still, 1 is as designed. */
+  setSoftness(value: number): void {
+    if (this.softBodies) this.softBodies.softness = value;
+  }
+
+  /** A chest plate holds what is under it. */
+  private holdUnderArmor(plated: boolean): void {
+    for (const body of this.softBodies?.bodies ?? []) if (body.def.bone === 'chest') body.give = plated ? 0 : 1;
   }
 }

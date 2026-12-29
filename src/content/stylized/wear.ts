@@ -74,6 +74,8 @@ export interface Outfit {
   cap: Record<string, (s: BodySpot) => number>;
   /** Metres a stiff piece moves back. */
   back: Record<string, number>;
+  /** 0 to 1: how much soft weight on the chest and hips may move under what is worn. */
+  give: { chest: number; hips: number };
 }
 
 const HIPS = 0.923;
@@ -127,6 +129,8 @@ export function dress(parts: CharacterData['parts']): Outfit {
     inset,
     cap,
     back: chest && pack ? Object.fromEntries(['pack', 'packPocket', 'packLid', 'packStrap'].map((n) => [n, 0.024])) : {},
+    // Plates hold what is under them; pack straps hold some of it.
+    give: { chest: chest || has('chest') ? 0 : pack ? 0.5 : 1, hips: has('tasset') ? 0 : 1 },
     press({ y, z, along }) {
       let k = 0;
       if (along >= 0) {
