@@ -11,6 +11,7 @@ import { drawArmor, drawBackItem, drawTop } from './clothes';
 import { drawEarrings, drawGlasses, drawHat, drawNeckwear } from './extras';
 import { castHair, drawHairBack, drawHairFront, drawHairTies } from './hair';
 import { drawBeard, drawBlush, drawBrows, drawEars, drawEyes, drawHead, drawMouth, drawNose, drawRacePieces, facePose, mixPose, seeFace, seeHead, type FacePose } from './face';
+import { drawFaceDetails, drawNapeSkin } from './skin';
 import { CX, PORTRAIT_SIZE, inside, poly, type Ctx } from './kit';
 import { onto, viewAt } from './space';
 
@@ -72,6 +73,7 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
     drawEarrings(ctx, c, hair, view, false);
     const seen = seeHead(c, body, view);
     drawHead(ctx, seen, c, (color) => castHair(ctx, c, hair, view, color));
+    drawFaceDetails(ctx, c, body, view);
     drawBeard(ctx, c, body, view);
     const face = onto(ctx, seen, 'front');
     const flat = onto(ctx, seeFace(c, body, view), 'front');
@@ -90,7 +92,10 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
     drawEarrings(ctx, c, hair, view, true);
   });
   // From behind, the neck is nearer than the jaw.
-  if (view.cos < -0.25) trunk(() => drawNape(ctx, c, body, at));
+  if (view.cos < -0.25) trunk(() => {
+    drawNape(ctx, c, body, at);
+    drawNapeSkin(ctx, c, body, at);
+  });
   if (!packBehind) trunk(() => drawBackItem(ctx, c, body, at));
   head(() => {
     drawHairFront(ctx, c, hair, view, (tucked) => {

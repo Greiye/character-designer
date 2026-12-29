@@ -222,7 +222,7 @@ await view.setExpression('laugh'); // null goes back to the default
 
 ## Skin details and makeup
 
-The Skin tab puts tattoos, scars, freckles and moles on the body, and eye shadow, eyeliner, blush and lipstick on the face. They are drawn into the skin's color, so they add no triangles, and they show in the 3D looks and the sprites. "Place on the body" lets you tap or drag on bare skin in the preview.
+The Skin tab puts tattoos, scars, freckles and moles on the body, and eye shadow, eyeliner, blush and lipstick on the face. They are drawn into the skin's color, so they add no triangles, and they show in the 3D looks, the sprites and the portraits. "Place on the body" lets you tap or drag on bare skin in the preview.
 
 ```ts
 import { PLACEHOLDER_SKIN, drawSkinDesign } from '@greiye/character-designer/content/placeholder';
@@ -474,6 +474,7 @@ void face.react('laugh', 1500);     // shows an expression, then goes back
 - **No image files.** Everything is canvas paths in 900 × 960 units, so it is sharp at any size and takes any color. The art is original.
 - **Faces are numbers** (`FacePose` in `face.ts`): lids, brows, mouth width, opening and curve. Expressions and mouth shapes are lists of those numbers, so any face eases into any other. Unknown expressions show the neutral face.
 - **Hair is a shell with tapered locks on it** (`STYLES` in `hair.ts`): `hem` says how far down it reaches at each angle around the head, a lock is points from root to tip (degrees around the head and height, or places in space for tails and spikes) and a width. `free` says how far a lock swings. Hair trails the head on two springs and follows the hair and wind options.
+- **Skin details and makeup** (`skin.ts`): each tattoo or scar is drawn flat once, and its pixels are laid around the figure for the side in view. Forearms and legs are out of frame. Makeup is part of the face drawing, so eye shadow follows the lid and lipstick the lips.
 - **Same parts and colors** as the other looks: race (ears, horns, tusks and face shape, not height), hair, eyes, brows, mouth, beard, tops, hats, glasses, earrings, neckwear, chest and shoulder armor, backpack. Parts below the chest are out of frame. Face paint and face scans don't show here.
 - **In a game loop:** pass `{ animate: false, canvas }` and call `portrait.update(dt)`. For a texture or a single still, call `drawPortrait(ctx, character, frame)` yourself.
 - **New art style:** implement `PortraitArt` (`facePose`, `mixPose`, `draw`) and give it to the renderer.

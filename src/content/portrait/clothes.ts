@@ -4,6 +4,7 @@ import { HEM, armpit, bodySurface, seeBody, shadeSkin, shadeTorso, shoulderAt, t
 import { CX, clothRamp, ellipse, fill, inside, pen, poly, rgba, stroke, vertical, type Ctx, type Pt, type Ramp, type Shape } from './kit';
 import { OUT, X, backCollar, button, garment, piece, tint, type Draw, type Garment } from './sewing';
 import { Seen, curve, onto, type Surface, type View } from './space';
+import { drawBodySkin } from './skin';
 import { SUMMER_TOPS } from './summer';
 
 /** Crew-neck shirt with a ribbed collar. */
@@ -220,6 +221,8 @@ export function drawTop(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): vo
     shadeSkin(onto(ctx, skin, 'back'), c, b, 'back');
     shadeSkin(onto(ctx, skin, 'front'), c, b, 'front');
   }
+  // Over the skin and its shading, under the cloth.
+  drawBodySkin(ctx, c, b, view);
   const seen = seeBody(b, view, top.grow);
   top.back(onto(ctx, seen, 'back'), c, b);
   top.front(onto(ctx, seen, 'front'), c, b);

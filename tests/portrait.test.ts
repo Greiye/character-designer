@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VIEW_OPTIONS, PartRegistry, createCharacter, type CharacterData } from '../src/core';
 import { PLACEHOLDER_EXPRESSIONS, placeholderRegistry } from '../src/content/placeholder';
 import { PORTRAIT_HAIR, facePose, mixPose, portraitArt } from '../src/content/portrait';
+import { bodyLook, bodySurface } from '../src/content/portrait/body';
+import { headSurface } from '../src/content/portrait/face';
+import { lay, spotOf, type Tile } from '../src/content/portrait/skin';
+import { PLACEHOLDER_SKIN } from '../src/content/skin';
 import { Seen, curve, onto, project, viewAt, wrapAngle, type Surface } from '../src/content/portrait/space';
 import { PortraitMotion, PortraitRenderer, type PortraitFrame } from '../src/renderers/portrait';
 
@@ -46,7 +50,10 @@ const wearing = (parts: CharacterData['parts']): CharacterData => {
   return { ...c, parts: { ...c.parts, ...parts } };
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('portrait art', () => {
   it('has a drawing for every hairstyle', () => {
@@ -346,5 +353,87 @@ describe('PortraitRenderer', () => {
     view.canvas.dispatchEvent(pointer('pointermove', 200));
     expect(view.turn).toBe(0);
     expect(view.viewOptions).not.toContain('lookAtPointer');
+  });
+});
+
+describe('skin on portraits', () => {
+  const c = wearing({ body: 'body.average' });
+  const body = bodyLook(c);
+  const solid: Tile = { side: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(255) };
+  const place = (area: 'face' | 'neck' | 'torso' | 'leftArm' | 'rightArm', x: number, y: number, yaw: number, more = {}) => {
+    const surface = area === 'face' ? headSurface(c, body) : bodySurface(body);
+    const patch = lay(solid, { design: 'tattoo.sun', size: 6, ...more }, spotOf({ area, x, y }, body, surface)!, new Seen(surface, viewAt(yaw)), 1);
+    if (!patch) return null;
+    let [n, sum, left, right] = [0, 0, Infinity, -Infinity];
+    for (let i = 0; i < patch.data.length / 4; i++) {
+      if (!patch.data[i * 4 + 3]) continue;
+      const px = patch.x + (i % patch.width);
+      (n++), (sum += px), (left = Math.min(left, px)), (right = Math.max(right, px));
+    }
+    return { n, x: sum / n, left, right };
+  };
+
+  it('keeps the size of a design, narrows it toward the edge and hides it behind', () => {
+    const front = place('torso', 0, 0.25, 0)!;
+    expect(front.x).toBeCloseTo(450, -1);
+    expect(front.right - front.left).toBeGreaterThan(55);
+    expect(front.right - front.left).toBeLessThan(68);
+    const turned = place('torso', 0, 0.25, 1)!;
+    expect(turned.x).toBeGreaterThan(front.x + 30);
+    expect(turned.n).toBeLessThan(front.n * 0.85);
+    expect(place('torso', 0, 0.25, Math.PI)).toBeNull();
+    expect(place('torso', 0.5, 0.25, 0)).toBeNull();
+    expect(place('torso', 0.5, 0.25, Math.PI)!.n).toBeGreaterThan(front.n * 0.9);
+  });
+
+  it('puts the left arm on the viewer\'s right, and keeps arms and chest apart', () => {
+    expect(place('leftArm', -0.13, 0.24, 0)!.x).toBeGreaterThan(600);
+    expect(place('rightArm', 0.13, 0.24, 0)!.x).toBeLessThan(300);
+    const chest = place('torso', 0.2, 0.4, 0, { size: 19 })!;
+    const arm = place('leftArm', -0.25, 0.26, 0, { size: 19 })!;
+    expect(chest.right).toBeLessThan(arm.left);
+  });
+
+  it('goes all the way round an arm with a band', () => {
+    const band = { design: 'tattoo.band' };
+    for (const yaw of [0, 1, -1.5, Math.PI]) expect(place('leftArm', 0, 0.3, yaw, band) ?? place('rightArm', 0, 0.3, yaw, band)).not.toBeNull();
+    const side = place('rightArm', 0, 0.3, Math.PI / 2, band)!;
+    expect(side.right - side.left).toBeGreaterThan(100);
+  });
+
+  it('has a place for all that is on the bust, and none for legs', () => {
+    for (const { places } of PLACEHOLDER_SKIN.designs) {
+      for (const p of places) {
+        const spot = spotOf(p, body, p.area === 'face' ? headSurface(c, body) : bodySurface(body));
+        if (/Leg/.test(p.area)) expect(spot).toBeNull();
+        else expect([spot!.angle, spot!.y].every(Number.isFinite)).toBe(true);
+      }
+    }
+  });
+
+  it('draws details over the skin with their opacity, and only once while nothing moves', () => {
+    const put = vi.fn();
+    vi.stubGlobal('ImageData', class {});
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => new Proxy({}, {
+      get: (_t, name) => name === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(200) }) : name === 'putImageData' ? put : () => ({ addColorStop() {} }),
+      set: () => true,
+    })) as never);
+    vi.stubGlobal('Path2D', class {});
+    const marked = { ...c, skin: { details: [{ design: 'tattoo.moon', area: 'face' as const, x: 0.1, y: 0.5, size: 2.3, opacity: 0.4 }] } };
+    const picture = draw(marked);
+    expect(picture).toContain('globalAlpha=0.4\ndrawImage(');
+    draw(marked);
+    expect(put).toHaveBeenCalledTimes(1);
+    draw(marked, { yaw: 0.5 });
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(draw(marked, { yaw: Math.PI })).not.toContain('drawImage(');
+  });
+
+  it('shows every kind of makeup, stronger or weaker, on any mouth', () => {
+    for (const { id, palette } of PLACEHOLDER_SKIN.makeup) {
+      const worn = (strength: number, expression?: string) => draw({ ...c, skin: { makeup: { [id]: { color: palette[0]!, strength } } } }, {}, expression);
+      expect(new Set([draw(c), worn(0.3), worn(1)]).size, id).toBe(3);
+      expect(worn(1, 'laugh'), id).not.toBe(draw(c, {}, 'laugh'));
+    }
   });
 });

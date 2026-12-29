@@ -302,6 +302,9 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
   const color = c.tints.eyes!;
   const size = 1 + 0.18 * slider(c, 'eyeSize');
   const { face } = state;
+  const { eyeshadow, eyeliner } = c.skin?.makeup ?? {};
+  const liner = eyeliner?.strength ?? 0;
+  const ink = eyeliner ? mix(INK, eyeliner.color, 0.3 + 0.7 * liner) : INK;
   for (const s of [-1, 1] as const) {
     const open = Math.max(0, (s < 0 ? face.openL : face.openR) * (1 - state.blink) * (1 + 0.25 * slider(c, 'eyeOpen')));
     const cx = CX + s * (EYE_X + 7 * slider(c, 'eyeSpacing'));
@@ -325,6 +328,18 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
       p.bezierCurveTo(...b1, ...b2, ...inner);
       p.closePath();
     };
+    if (eyeshadow) {
+      // From the lid up to the crease and out past the corner. The lid carries it down when the eye shuts.
+      const high = (o: number, k: number) => at(o, -up * k);
+      const lifts = [[1, 0.17], [0.72, 0.22], [0.42, 0.26]] as const;
+      for (const [k, alpha] of lifts) fill(ctx, (p) => {
+        p.moveTo(...inner);
+        p.bezierCurveTo(...t1, ...t2, ...outer);
+        p.lineTo(outer[0] + s * 17 * k, outer[1] - 9 * k);
+        p.bezierCurveTo(...at(w * 0.75, -up * 1.5 - tilt - 17 * k), ...high(-w * 0.45, 1.25 + 0.6 * k), ...inner);
+        p.closePath();
+      }, rgba(eyeshadow.color, (alpha + 0.12) * eyeshadow.strength));
+    }
     if (open > 0.06) {
       fill(ctx, eye, '#fdfbff');
       inside(ctx, eye, () => {
@@ -354,11 +369,11 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
         fill(ctx, ellipse(ix + r * 0.4, iy + ry * 0.42, r * 0.15, ry * 0.13), 'rgba(255,255,255,0.92)');
       });
       // Lower lashes, only toward the outer corner.
-      pen(ctx, [at(w * 0.9, 1), at(w * 0.55, down * 0.9), at(-w * 0.1, down * 1.08)], 1.9, skin.line);
+      pen(ctx, [at(w * 0.9, 1), at(w * 0.55, down * 0.9), at(-w * 0.1, down * 1.08)], 1.9 + 1.8 * liner, eyeliner ? mix(skin.line, eyeliner.color, 0.4 + 0.6 * liner) : skin.line);
       if (body.masc < 0.5 && open > 0.3) for (const k of [0.62, 0.8]) pen(ctx, [at(w * k, down * (1.2 - k * 0.55)), at(w * k + 6, down * (1.2 - k * 0.55) + 6)], 2.4, INK, 'end');
     }
     // Upper lash: thick at the outer end, with a small wing.
-    const lash = look.lash * (1 - 0.38 * body.masc) * (0.62 + 0.38 * Math.min(1, open));
+    const lash = (look.lash * (1 - 0.38 * body.masc) + 3 * liner) * (0.62 + 0.38 * Math.min(1, open));
     const under: Pt[] = [];
     const over: Pt[] = [];
     for (let i = 0; i <= 16; i++) {
@@ -367,9 +382,9 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
       under.push([x, y + 1]);
       over.push([x, y - lash * (0.22 + 0.78 * t ** 0.8) * (t > 0.96 ? 0.8 : 1)]);
     }
-    const wing = 13 * (1 - 0.75 * body.masc);
+    const wing = 13 * (1 - 0.75 * body.masc) + 8 * liner;
     const drop = joy > 0.5 ? 5 : -3;
-    fill(ctx, poly([...under, [outer[0] + s * wing, outer[1] + drop - 3], ...over.reverse()]), INK);
+    fill(ctx, poly([...under, [outer[0] + s * wing, outer[1] + drop - 3 - 4 * liner], ...over.reverse()]), ink);
     if (body.masc < 0.5 && open > 0.3) {
       // Two loose lashes above the wing.
       pen(ctx, [[outer[0] - s * 5, outer[1] - 5], [outer[0] + s * 5, outer[1] - 9], [outer[0] + s * 13, outer[1] - 15]], 3.4, INK, 'end');
@@ -414,6 +429,9 @@ export function drawNose(ctx: Ctx, c: CharacterData, body: BodyLook): void {
 
 export function drawBlush(ctx: Ctx, c: CharacterData, amount: number): void {
   const color = multiply(c.tints.skin!, '#ff8d86');
+  const powder = c.skin?.makeup?.blush;
+  // Swept up from the cheek toward the ear.
+  if (powder) for (const s of [-1, 1]) for (const k of [1, 0.8, 0.6, 0.4]) fill(ctx, ellipse(CX + s * 78, 394, 34 * k, 17 * k, -s * 0.3), rgba(powder.color, 0.17 * powder.strength));
   for (const s of [-1, 1]) {
     const x = CX + s * 73;
     for (const k of [1, 0.78, 0.56, 0.34]) fill(ctx, ellipse(x, 396, 30 * k, 15 * k), rgba(color, 0.13 * amount));
@@ -430,8 +448,24 @@ export function drawMouth(ctx: Ctx, c: CharacterData, body: BodyLook, face: Face
   const left: Pt = [CX - w, y - face.curve * 5 + face.skew * 4];
   const right: Pt = [CX + w, y - face.curve * 5 - face.skew * 5];
   const mid = y + face.curve * 5;
-  const line = mix(multiply(skin.base, '#8f3f45'), INK, 0.25);
+  const lipstick = c.skin?.makeup?.lipstick;
+  const plain = mix(multiply(skin.base, '#8f3f45'), INK, 0.25);
+  const line = lipstick ? mix(plain, mix(lipstick.color, INK, 0.55), lipstick.strength) : plain;
+  const lips = lipstick && rgba(lipstick.color, 0.2 + 0.75 * lipstick.strength);
   if (face.mouthOpen < 2) {
+    if (lipstick) {
+      const [l, r] = [w * 0.86, w * 0.86];
+      fill(ctx, (p) => {
+        p.moveTo(CX - l, left[1]);
+        p.bezierCurveTo(CX - l * 0.6, mid - 7, CX - l * 0.3, mid - 10, CX, mid - 6.5);
+        p.bezierCurveTo(CX + r * 0.3, mid - 10 - face.skew * 2, CX + r * 0.6, mid - 7 - face.skew * 2, CX + r, right[1]);
+        p.bezierCurveTo(CX + r * 0.6, mid + 9, CX + r * 0.35, mid + 12, CX, mid + 12);
+        p.bezierCurveTo(CX - l * 0.35, mid + 12, CX - l * 0.6, mid + 9, CX - l, left[1]);
+        p.closePath();
+      }, lips!);
+      pen(ctx, [left, [CX - w * 0.4, mid], [CX + w * 0.4, mid - face.skew * 2], right], 2.7, line);
+      return pen(ctx, [[CX - 8, mid + 6], [CX, mid + 7], [CX + 8, mid + 6]], 2.4, rgba(mix(lipstick.color, '#ffffff', 0.6), 0.6));
+    }
     pen(ctx, [left, [CX - w * 0.4, mid], [CX + w * 0.4, mid - face.skew * 2], right], 2.7, line);
     // Tint and shadow of the lower lip.
     pen(ctx, [[CX - 9, y + 13], [CX, y + 15], [CX + 9, y + 13]], 3.2, rgba(multiply(skin.base, '#e8867f'), body.masc > 0.5 ? 0.4 : 0.75));
@@ -447,6 +481,7 @@ export function drawMouth(ctx: Ctx, c: CharacterData, body: BodyLook, face: Face
     p.bezierCurveTo(CX - w * 0.55, y + o * 1.12, CX - w * 1.02, y + o * 0.75, ...left);
     p.closePath();
   };
+  if (lips) stroke(ctx, shape, lips, 11);
   fill(ctx, shape, '#8c2f3d');
   inside(ctx, shape, () => {
     fill(ctx, ellipse(CX, y + o * 1.12, w * 0.72, o * 0.52), '#ea8a86');
