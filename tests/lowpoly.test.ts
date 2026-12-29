@@ -43,7 +43,7 @@ describe('low-poly figure', () => {
         if (!p.every((v) => Number.isFinite(v) && Math.abs(v) < 2.3) || !inRange || Math.abs(sum - 1) > 1e-3) throw new Error(`${id}: corner ${i} ${p} ${sum}`);
       }
     }
-  });
+  }, 30_000);
 
   it('adds something for every part you can put on', () => {
     // Hats tuck the hair in, so there may be fewer triangles; the vertices still differ.

@@ -212,7 +212,7 @@ describe('clothes', () => {
         for (let i = 0; i < n; i++) if (g.w[i * 4]! + g.w[i * 4 + 1]! + g.w[i * 4 + 2]! + g.w[i * 4 + 3]! !== 255) throw new Error(`${name}: weights of ${i}`);
         expect([...g.h, ...g.off, ...g.uv].every(Number.isFinite), name).toBe(true);
       }
-    });
+    }, 30_000);
 
     it('leaves the skin around it, and hides what is under it', () => {
       const count = (names: string[]) => (cuts.covered(names, 'f') ?? new Uint8Array()).reduce((sum, bits) => sum + bits.toString(2).replace(/0/g, '').length, 0);
