@@ -9,7 +9,7 @@
  * are plain THREE.AnimationClips that any AnimationMixer can play.
  */
 import * as THREE from 'three';
-import { springData, type SpringParams } from '../../renderers/three/springs';
+import type { SoftBodyDef } from '../../renderers/three/softbody';
 
 export const HUMANOID_BONES = [
   'hips', 'spine', 'chest', 'neck', 'head',
@@ -64,17 +64,15 @@ const CHILD: Partial<Record<HumanoidBone, HumanoidBone>> = {
 };
 
 /**
- * An extra bone for secondary motion, e.g. on the female body. It is a spring
- * joint, so clips leave it alone and SpringBones moves it. Meshes without soft
- * bones keep exactly the skeleton above.
+ * An extra bone for secondary motion, e.g. on the female body. Clips leave it
+ * alone; the figure sets its matrix from a soft body, which can also stretch
+ * and squash it. Meshes without soft bones keep exactly the skeleton above.
  */
 export interface SoftBone {
   name: string;
   parent: HumanoidBone;
-  /** Pivot and tail on the reshaped body, centimeters. */
-  joint: THREE.Vector3Tuple;
-  tail: THREE.Vector3Tuple;
-  spring: SpringParams;
+  /** The cage that moves it, on the reshaped body, in metres. */
+  body: SoftBodyDef;
   /** Share (0..1) of a vertex of the original mesh (centimeters) that follows this bone. */
   weight(x: number, y: number, z: number): number;
 }
@@ -111,10 +109,9 @@ export function buildHumanoidSkeleton(
   const extra = soft.map((def) => {
     const bone = new THREE.Bone();
     bone.name = def.name;
-    const joint = new THREE.Vector3(...def.joint).multiplyScalar(0.01);
-    const along = new THREE.Vector3(...def.tail).multiplyScalar(0.01).sub(joint);
-    bone.position.subVectors(joint, joints[def.parent]);
-    bone.userData.spring = springData(along.length(), { ...def.spring, axis: along.normalize().toArray() });
+    bone.position.subVectors(new THREE.Vector3(...def.body.center), joints[def.parent]);
+    bone.updateMatrix();
+    bone.matrixAutoUpdate = false; // the soft body writes the matrix
     bones[def.parent].add(bone);
     return bone;
   });

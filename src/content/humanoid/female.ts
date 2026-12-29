@@ -4,8 +4,8 @@
  *
  * - `reshapeFemaleCm` narrows the shoulders and waist, slims the arms and
  *   legs, and rounds the chest and glutes.
- * - `FEMALE_SOFT_BONES` are four extra spring bones under `chest` and `hips`
- *   for secondary motion. Clips don't animate them; SpringBones does.
+ * - `FEMALE_SOFT_BONES` are four extra bones under `chest` and `hips` for
+ *   secondary motion. Clips don't animate them; soft bodies do.
  *
  * All positions are in body centimeters, before reshaping unless noted.
  */
@@ -98,31 +98,30 @@ export function reshapeFemaleCm(x: number, y: number, z: number): Vec3 {
   return [x * WIDTH(y), y, out];
 }
 
-const soft = (name: string, parent: SoftBone['parent'], m: Mound, side: 1 | -1, rest: Pick<SoftBone, 'joint' | 'tail' | 'spring'>, most: number): SoftBone => ({
+/** How a soft part moves: weight that follows the body, not a bounce of its own. */
+export const FEMALE_SOFTNESS = {
+  chest: { frequency: 3.4, damping: 0.3, limit: 0.024 },
+  hips: { frequency: 4.6, damping: 0.36, limit: 0.013 },
+};
+
+const soft = (name: string, part: 'chest' | 'hips', m: Mound, side: 1 | -1, base: number, depth: number, most: number): SoftBone => ({
   name,
-  parent,
-  joint: [side * rest.joint[0], rest.joint[1], rest.joint[2]],
-  tail: [side * rest.tail[0], rest.tail[1], rest.tail[2]],
-  spring: rest.spring,
+  parent: part,
+  body: {
+    name,
+    bone: part,
+    center: [side * m.x * 0.0088, m.y * 0.01, base * 0.01],
+    radii: [m.rx * 0.01, m.up * 0.01, m.down * 0.01],
+    depth: depth * 0.01,
+    facing: m.facing,
+    ...FEMALE_SOFTNESS[part],
+  },
   weight: (x, y, z) => most * moundAt(m, side, x, y, z),
 });
 
-/** Quick, well damped and capped at a few degrees: weight that follows the body, not a bounce of its own. */
-const CHEST_REST = {
-  joint: [6, 129, 2] as Vec3,
-  tail: [6.4, 126, 16] as Vec3,
-  spring: { stiffness: 11, drag: 0.3, gravity: 0, maxAngle: 0.13 },
-};
-const GLUTE_REST = {
-  joint: [8, 94, 0] as Vec3,
-  tail: [8, 92, -12] as Vec3,
-  spring: { stiffness: 14, drag: 0.35, gravity: 0, maxAngle: 0.08 },
-};
-
-/** Joints and tails are on the reshaped body, centimeters. */
 export const FEMALE_SOFT_BONES: SoftBone[] = [
-  soft('leftBust', 'chest', CHEST, 1, CHEST_REST, 0.9),
-  soft('rightBust', 'chest', CHEST, -1, CHEST_REST, 0.9),
-  soft('leftGlute', 'hips', GLUTE, 1, GLUTE_REST, 0.7),
-  soft('rightGlute', 'hips', GLUTE, -1, GLUTE_REST, 0.7),
+  soft('leftBust', 'chest', CHEST, 1, 7, 10, 0.9),
+  soft('rightBust', 'chest', CHEST, -1, 7, 10, 0.9),
+  soft('leftGlute', 'hips', GLUTE, 1, -4, 9, 0.8),
+  soft('rightGlute', 'hips', GLUTE, -1, -4, 9, 0.8),
 ];
