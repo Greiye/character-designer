@@ -12,6 +12,7 @@ import type { BuildContext, ThreeBinding, ThreePack } from '../../renderers/thre
 import { HUMANOID_ANIMATIONS, HUMANOID_CLIP_SHOULDERS, humanoidAnimations } from '../humanoid/animations';
 import { HUMANOID_PROPS } from '../humanoid/props';
 import { buildHumanoidSkeleton, humanoidJoints } from '../humanoid/rig';
+import { OPTION_SHOTS } from '../placeholder/icons';
 import type { Reshape } from '../lowpoly/body';
 import { drawFace } from '../placeholder/face';
 import { raceStature } from '../placeholder/races';
@@ -22,7 +23,8 @@ import { figureOf } from './figures';
 import { SHAPE_SLOTS, psxModel } from './model';
 import { PSX_FACE_LAYOUT, PSX_MAN_LAYOUT, paintBody, paintHair, paintScalp, placeFace } from './paint';
 import { BODY_SIZE, HAIR_SIZE } from './regions';
-import { outfitOf } from './wear';
+import { PSX_HAIR } from './hair';
+import { PSX_CLOTHES, outfitOf } from './wear';
 
 export { psxModel } from './model';
 export { PSX_HAIR } from './hair';
@@ -128,12 +130,25 @@ const parts: Record<string, ThreeBinding> = {};
 for (const { id, slot } of placeholderRegistry.parts) {
   if (slot === 'body') parts[id] = { kind: 'procedural', variantsBy: [...SHAPE_SLOTS], build: (ctx) => build(ctx, id) };
   else if (slot === 'eyes' || slot === 'brows' || slot === 'mouth') parts[id] = { kind: 'face' };
+  // Part of the body's own mesh and texture.
+  else if (['race', 'heritage', 'beard'].includes(slot) || id === 'acc.scarf' || PSX_CLOTHES.includes(id) || PSX_HAIR.includes(id)) parts[id] = { kind: 'texture' };
 }
+
+/** Heads are larger here than in the other looks, and their features closer together. */
+const icons = Object.fromEntries(
+  Object.entries(OPTION_SHOTS).map(([slot, shot]) => [slot, shot.unit === 'head' ? { ...shot, size: shot.size * 0.8, up: (shot.up ?? 0) * 0.8 } : shot]),
+);
+Object.assign(icons, {
+  eyes: { ...OPTION_SHOTS.eyes, size: 0.4, up: 0.01 },
+  brows: { ...OPTION_SHOTS.brows, size: 0.42, up: 0.05 },
+  mouth: { ...OPTION_SHOTS.mouth, size: 0.4, up: -0.2 },
+});
 
 export const psxPack: ThreePack = {
   registry: 'placeholder',
   renderer: 'three',
   camera: { position: [0, 1.15, 4.6], target: [0, 0.95, 0], fov: 30, minDistance: 0.6, head: { position: [0.25, 1.68 - HEAD_DROP, 1.35], target: [0, 1.65 - HEAD_DROP, 0] } },
+  icons,
   anchors: {
     head: { position: [0, 1.7 - HEAD_DROP, 0.006], bone: 'head' },
     crown: { position: [0, 1.835 - HEAD_DROP, -0.01], bone: 'head' },

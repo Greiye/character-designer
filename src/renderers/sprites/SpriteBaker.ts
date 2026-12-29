@@ -35,12 +35,19 @@ export interface SpriteSheet {
   data: SpriteSheetData;
 }
 
+/** The character with the sprites' own proportions. */
+export function spriteCharacter(character: CharacterData, { proportions }: Pick<SpriteOptions, 'proportions'>): CharacterData {
+  const { shape = {} } = character;
+  const more = (id: string) => Math.min(1, Math.max(-1, (shape[id] ?? 0) + proportions));
+  return { ...character, shape: { ...shape, proportions: more('proportions'), eyeSize: more('eyeSize') } };
+}
+
 /** Meters of an average character, and of the window every frame is drawn in around its feet. */
 const HEIGHT = 1.8;
 const WINDOW = { side: 2.1, above: 3.2, below: 1.3 };
 const DISTANCE = 8;
 /** Over the viewer's left shoulder, whatever way the character faces. */
-const LIGHT = new THREE.Vector3(-0.4, 0.62, 0.8).normalize();
+export const LIGHT = new THREE.Vector3(-0.4, 0.62, 0.8).normalize();
 const STEP = 1 / 30;
 
 interface Shot {
@@ -90,10 +97,8 @@ export class SpriteBaker {
     };
     check();
     const size = Math.round(Math.min(384, Math.max(24, options.size)));
-    const { shape = {} } = character;
-    const more = (id: string) => Math.min(1, Math.max(-1, (shape[id] ?? 0) + options.proportions));
     // Every clip is drawn as asked, whatever pose the character rests in.
-    await this.view.render({ ...character, pose: undefined, shape: { ...shape, proportions: more('proportions'), eyeSize: more('eyeSize') } });
+    await this.view.render(spriteCharacter({ ...character, pose: undefined }, options));
 
     const clips: Record<string, ClipFrames> = {};
     const shots: Record<string, Shot[][]> = {};

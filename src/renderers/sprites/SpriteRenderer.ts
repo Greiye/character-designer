@@ -1,5 +1,6 @@
 import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey, type ViewOptions } from '../../core/options';
 import type { PartRegistry } from '../../core/registry';
+import type { OptionIcons } from '../../core/icons';
 import type { CharacterRenderer, StageChoice } from '../../core/renderer';
 import type { CharacterData } from '../../core/types';
 import { DIRECTIONS, turnDirection, type Direction } from '../../sprites/directions';
@@ -7,6 +8,7 @@ import { SpritePlayer } from '../../sprites/player';
 import { frameRect } from '../../sprites/sheet';
 import { Backdrop } from '../backdrop';
 import type { AnimationInfo, ThreePack } from '../three/types';
+import { spriteIcons } from './icons';
 import { DEFAULT_SPRITE_OPTIONS, SpriteBaker, type SpriteOptions, type SpriteSheet } from './SpriteBaker';
 
 /** What plays when a clip ends has to be on the sheet too. */
@@ -42,11 +44,12 @@ export class SpriteRenderer implements CharacterRenderer {
   private abort = new AbortController();
   private observer: ResizeObserver | null = null;
   private readonly listeners = new Set<() => void>();
+  private optionIcons: OptionIcons | null = null;
   private readonly previews = new Map<Direction, HTMLCanvasElement>();
 
   constructor(
     readonly registry: PartRegistry,
-    pack: ThreePack,
+    private readonly pack: ThreePack,
     /** `scenes`: backgrounds people can pick (the `scene` view option); their `image` fills the view, not the sprites. */
     options: { scenes?: readonly StageChoice[] } = {},
   ) {
@@ -110,6 +113,7 @@ export class SpriteRenderer implements CharacterRenderer {
 
   setSpriteOptions(options: Partial<SpriteOptions>): Promise<void> {
     this.options = { ...this.options, ...options };
+    this.optionIcons?.changed?.();
     this.changed();
     return this.bake();
   }
@@ -161,6 +165,11 @@ export class SpriteRenderer implements CharacterRenderer {
 
   resize(): void {
     this.paint();
+  }
+
+  /** Option icons as sprites, in the current style. */
+  icons(): OptionIcons | null {
+    return (this.optionIcons = spriteIcons(this.registry, this.pack, () => this.options));
   }
 
   /** The current frame, four times its size for pixel art. */

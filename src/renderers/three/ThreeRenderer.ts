@@ -3,12 +3,14 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey, type ViewOptions } from '../../core/options';
 import type { PartRegistry } from '../../core/registry';
+import type { OptionIcons } from '../../core/icons';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CharacterFilters } from './filters';
 import { JointGrip, castSkinned, jointAt, type Grip } from './grab';
 import { HandPlacement } from './hands';
+import { ThreeIcons } from './icons';
 import { SpringBones, markSpringBones } from './springs';
 import { Stage, type StageSet } from './stage';
 import type { BuildContext, GltfBinding, LiveState, MaterialOptions, ThreeBinding, ThreePack } from './types';
@@ -26,6 +28,8 @@ export interface ThreeRendererOptions {
    * character lives in your scene).
    */
   springs?: boolean | 'camera' | 'world';
+  /** Draw frames on its own (default). With false, it only draws when asked for a picture. */
+  animate?: boolean;
   /** Backgrounds and props people can put around the character (the `scene` and `elements` view options). */
   stage?: StageSet;
   /**
@@ -824,8 +828,12 @@ export class ThreeRenderer implements CharacterRenderer {
       this.restAnchor(anchor);
       const bone = this.root.getObjectByName(boneName);
       if (bone && (bone as THREE.Bone).isBone) {
+        // Anchors are places on the pack's own body; one with a bigger head carries them further out.
+        const size = bone.scale.clone();
+        bone.scale.set(1, 1, 1);
         this.root.updateMatrixWorld(true);
         bone.attach(anchor);
+        bone.scale.copy(size);
       }
     }
     const shoulders = rig?.clipShoulders ?? this.pack.clipShoulders;
@@ -877,7 +885,7 @@ export class ThreeRenderer implements CharacterRenderer {
   }
 
   private loop(): void {
-    if (!this.renderer) return;
+    if (!this.renderer || this.options.animate === false) return;
     this.springIdle = 0;
     if (this.springFrame) return;
     this.springTime = performance.now();
@@ -903,6 +911,48 @@ export class ThreeRenderer implements CharacterRenderer {
       this.springFrame = this.renderer && this.springIdle < 30 ? requestAnimationFrame(tick) : 0;
     };
     this.springFrame = requestAnimationFrame(tick);
+  }
+
+  /** Option icons drawn from this look's own models, in a small renderer of their own. */
+  icons(): OptionIcons | null {
+    if (!this.pack.icons) return null;
+    const studio = new ThreeRenderer(this.registry, this.pack, { controls: false, springs: false, animate: false });
+    studio.mount(document.createElement('div'));
+    return new ThreeIcons(studio, this.pack.icons);
+  }
+
+  /** Stands still in its pose, hair and cloth at rest: for pictures of a character that was just put together. */
+  settle(): void {
+    this.stop(0);
+    this.updateBody(0.5); // past any blending
+    if (this.idleAction) this.idleAction.time = 0;
+    this.updateBody(1e-3);
+    this.springs.reset();
+  }
+
+  /** Room the character takes up right now, with what it holds or sits on. */
+  bounds(): THREE.Box3 {
+    this.root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const at = new THREE.Vector3();
+    const head = (this.anchors.get('crown') ?? this.root).getWorldPosition(new THREE.Vector3());
+    this.root.traverse((o) => {
+      if ((o as THREE.Bone).isBone) box.expandByPoint(o.getWorldPosition(at));
+    });
+    if (box.isEmpty()) return box.setFromObject(this.root);
+    box.expandByPoint(head);
+    box.expandByScalar(0.1 * this.root.scale.y); // hands, soles and hair go past the joints
+    for (const object of this.propObjects.values()) box.expandByObject(object);
+    return box;
+  }
+
+  /** Draws the character through another camera. The canvas is this renderer's own: copy it before the next frame. */
+  photograph(camera: THREE.PerspectiveCamera, width: number, height: number): HTMLCanvasElement {
+    if (!this.renderer) throw new Error('Renderer is not mounted');
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.filters.render(this.renderer, this.scene, camera, this.root);
+    return this.renderer.domElement;
   }
 
   exportImage(): Promise<Blob> {
@@ -941,6 +991,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.filters.dispose();
     if (this.renderer) {
       this.renderer.dispose();
+      this.renderer.forceContextLoss(); // browsers allow only a few at a time
       this.renderer.domElement.remove();
     }
     this.renderer = null;
@@ -952,7 +1003,7 @@ export class ThreeRenderer implements CharacterRenderer {
   }
 
   private requestFrame(): void {
-    if (this.frameRequested || !this.renderer) return;
+    if (this.frameRequested || !this.renderer || this.options.animate === false) return;
     this.frameRequested = true;
     requestAnimationFrame(() => {
       this.frameRequested = false;

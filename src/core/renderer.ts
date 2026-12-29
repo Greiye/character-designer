@@ -1,3 +1,4 @@
+import type { OptionIcons } from './icons';
 import type { ViewOptionKey, ViewOptions } from './options';
 import type { PartRegistry } from './registry';
 import type { CharacterData, PartId } from './types';
@@ -35,6 +36,8 @@ export interface CharacterRenderer {
   readonly viewOptions?: readonly ViewOptionKey[];
   /** Changes how the character is shown: physics, wind, light, camera, quality... Merges into what was set before. */
   setOptions?(options: Partial<ViewOptions>): void;
+  /** Draws option icons in this view's style. The caller disposes them. */
+  icons?(): OptionIcons | null;
   /** PNG of the current view, where the renderer supports it. */
   exportImage?(): Promise<Blob>;
   /** Release GPU/DOM resources. */
