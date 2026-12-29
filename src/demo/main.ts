@@ -79,6 +79,16 @@ const designer = new Designer(document.getElementById('app')!, {
         return renderer;
       },
     },
+    {
+      id: 'psx',
+      label: 'PSX',
+      create: async () => {
+        const [{ ThreeRenderer }, { psxPack }] = await Promise.all([import('../renderers/three'), import('../content/psx')]);
+        const renderer = new ThreeRenderer(registry, psxPack);
+        attachAnimationTest(renderer);
+        return renderer;
+      },
+    },
     { id: '2d', label: '2D', create: () => new Layered2DRenderer(registry, placeholderPack2D, { cache }) },
   ],
 });

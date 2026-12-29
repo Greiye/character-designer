@@ -6,6 +6,7 @@ A "create your character" editor built as a module. One character profile shows 
 - **2D renderer** (`src/renderers/layered2d`): stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
 - **3D renderer** (`src/renderers/three`): one Object3D per equipped slot, keyed by the same part ids; tint channels live on materials. Draws the face texture, hangs accessories off attach points, and can switch expressions at runtime. Ships with low-poly placeholder parts and a glTF binding for real models.
 - **Stylized look** (`src/content/stylized`, assets in `public/stylized`): hand-painted characters on Quaternius' base bodies, with face sliders, expressions, cloth, swaying hair and private face scans.
+- **PSX look** (`src/content/psx`): one original heroine in the style of late-1990s games. 1,356 triangles, a 512 px texture for body and face and a 256 px one for the hair, both painted in code. She takes the character's colors, eyes, brows, mouth, expression and face paint and plays all of the Humanoid clips. Her outfit, body and ponytail are her own, so clothes, armor, hairstyles, body types and accessories don't show in this view. The **Wayfarer** set under Clothes puts on her colors.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes, low-poly three.js characters, canvas-drawn face decals and stats, so everything runs before real art exists.
 
@@ -41,6 +42,7 @@ Entry points:
 | `@greiye/character-designer/ui` | `Designer` (injects its own CSS) |
 | `@greiye/character-designer/content/placeholder` | placeholder registry + 2D pack |
 | `@greiye/character-designer/content/placeholder/three` | placeholder 3D pack |
+| `@greiye/character-designer/content/psx` | PSX 3D pack |
 | `@greiye/character-designer/content/stylized` | stylized 3D pack, face scan reader and store |
 | `@greiye/character-designer/stylized/*` | its asset files (about 19 MB), to serve from your own site |
 

@@ -34,6 +34,10 @@
       "types": "./dist/types/content/stylized/index.d.ts",
       "import": "./dist/lib/content-stylized.js"
     },
+    "./content/psx": {
+      "types": "./dist/types/content/psx/index.d.ts",
+      "import": "./dist/lib/content-psx.js"
+    },
     "./stylized/*": "./dist/stylized/*"
   },
   "files": [

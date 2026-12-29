@@ -12,6 +12,9 @@ const SOLDIER = {
   legs: 'legs.soldier',
   back: 'back.pack',
 };
+/** The PSX character's colors, and the nearest clothes in the other looks. */
+const WAYFARER = { top: 'top.robe', bottom: 'bottom.pants', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' };
+const WAYFARER_TINTS = { outfitPrimary: '#2f6b5e', outfitSecondary: '#d8b25a', pants: '#4a3f52', shoes: '#6e4528', gloves: '#7d5535', straps: '#4d3122', accent: '#c8452f' };
 const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
 const soldierTints = (plates: string, cloth: string, straps: string) => ({
   armor: plates,
@@ -213,6 +216,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'jacket', label: 'Jacket', category: 'outfit', parts: clothes('top.jacket') },
     { id: 'robe', label: 'Robe', category: 'outfit', parts: clothes('top.robe', 'bottom.robe') },
     { id: 'uniform', label: 'Uniform', category: 'outfit', parts: UNIFORM },
+    { id: 'wayfarer', label: 'Wayfarer', category: 'outfit', parts: WAYFARER, tints: WAYFARER_TINTS },
     { id: 'soldier', label: 'Soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#8a9097', '#686b63', '#3f403d') },
     { id: 'soldier-desert', label: 'Desert soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#cdb88f', '#8f7f5c', '#4f4130') },
     { id: 'soldier-arctic', label: 'Arctic soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#e8eaec', '#aeb6be', '#5d646c') },
