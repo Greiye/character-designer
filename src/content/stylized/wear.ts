@@ -207,6 +207,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   if (!skirt && !wrapped && ['top.tee', 'top.jacket', 'top.field', 'top.shirt', 'top.hoodie', 'top.sweater', 'top.tank', 'top.openShirt'].includes(parts.top ?? '')) {
     for (const name of ['trunksWaist', 'denimWaist', 'trunksCord']) inset[name] = () => 0.006;
     inset.trunks = inset.denim = ({ y }) => 0.005 * ramp(y, 0.83, 0.86);
+    if (parts.top !== 'top.openShirt') seen.trunksCord = () => false; // under the top
   }
   if (!skirt) inset.under = ({ y, along }) => (along < 0 ? 0.006 * ramp(y, 0.99, 0.95) : 0); // tucked into the trousers
   if (skirt) inset.belt = () => -0.026; // around the skirt, not under it
