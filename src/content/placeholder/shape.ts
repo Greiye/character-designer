@@ -2,6 +2,7 @@ import type { ShapeSliderDef } from '../../core';
 
 const def = (group: string, id: string, label: string, extra: Partial<ShapeSliderDef> = {}): ShapeSliderDef => ({ id, label, group, ...extra });
 const MESH = { looks: ['stylized', 'three'] };
+const PORTRAIT = { looks: ['stylized', 'portrait'] };
 const FINE = { looks: ['stylized'] };
 
 /**
@@ -10,26 +11,26 @@ const FINE = { looks: ['stylized'] };
  */
 export const PLACEHOLDER_SHAPE: ShapeSliderDef[] = [
   def('Head', 'proportions', 'Proportions', { looks: ['three'] }),
-  def('Head', 'faceWidth', 'Face width', MESH),
+  def('Head', 'faceWidth', 'Face width', { looks: [...MESH.looks, 'portrait'] }),
   def('Head', 'faceLength', 'Face length', FINE),
   def('Head', 'fullness', 'Fullness', FINE),
   def('Head', 'forehead', 'Forehead', FINE),
   def('Head', 'ears', 'Ear size', FINE),
   def('Head', 'age', 'Age', { min: 0, ...FINE }),
-  def('Jaw and cheeks', 'jaw', 'Jaw width', MESH),
+  def('Jaw and cheeks', 'jaw', 'Jaw width', { looks: [...MESH.looks, 'portrait'] }),
   def('Jaw and cheeks', 'jawSharp', 'Jaw angle', FINE),
-  def('Jaw and cheeks', 'chinWidth', 'Chin width', FINE),
-  def('Jaw and cheeks', 'chinLength', 'Chin length', FINE),
+  def('Jaw and cheeks', 'chinWidth', 'Chin width', PORTRAIT),
+  def('Jaw and cheeks', 'chinLength', 'Chin length', PORTRAIT),
   def('Jaw and cheeks', 'chinForward', 'Chin forward', FINE),
   def('Jaw and cheeks', 'cheekbones', 'Cheekbones', FINE),
   def('Jaw and cheeks', 'cheeks', 'Cheeks', FINE),
   def('Eyes and brows', 'eyeSize', 'Eye size'),
-  def('Eyes and brows', 'eyeOpen', 'Eye openness', FINE),
+  def('Eyes and brows', 'eyeOpen', 'Eye openness', PORTRAIT),
   def('Eyes and brows', 'eyeSpacing', 'Eye spacing'),
-  def('Eyes and brows', 'eyeTilt', 'Eye tilt', FINE),
+  def('Eyes and brows', 'eyeTilt', 'Eye tilt', PORTRAIT),
   def('Eyes and brows', 'browHeight', 'Brow height'),
   def('Nose', 'noseWidth', 'Nose width', FINE),
-  def('Nose', 'noseLength', 'Nose length', FINE),
+  def('Nose', 'noseLength', 'Nose length', PORTRAIT),
   def('Nose', 'noseDepth', 'Nose projection', FINE),
   def('Nose', 'noseTip', 'Nose tip', FINE),
   def('Nose', 'noseBridge', 'Nose bridge', FINE),
