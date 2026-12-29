@@ -1,0 +1,345 @@
+/**
+ * Anime hair: a cap over the scalp and many flat, curved locks that taper to
+ * a point, laid over each other from the crown down. In the head's
+ * centimeters (see `head.ts`).
+ */
+import * as THREE from 'three';
+import { onSkull } from './head';
+
+const TURN = Math.PI / 180;
+
+interface Lock {
+  /** Degrees round the head at the root and the tip: 0 in front, 90 the left ear. */
+  from: number;
+  to: number;
+  /** Root and tip, down from the crown: 1 is the widest part of the head, then it hangs. */
+  root: number;
+  tip: number;
+  /** Half width, cm. */
+  width: number;
+  /** Distance off the scalp at the root, in the middle and at the tip. */
+  off: readonly [number, number, number];
+  /** Sideways bend, degrees. */
+  bow?: number;
+  /** Long hair, kept behind the shoulders. */
+  behind?: boolean;
+  /** How closely hanging hair follows the head in toward the neck. */
+  hug?: number;
+  shade?: number;
+  /** Where it is widest, 0 to 1 along it. */
+  belly?: number;
+}
+
+/** Collects locks into one mesh. */
+class Hair {
+  readonly position: number[] = [];
+  readonly normal: number[] = [];
+  readonly uv: number[] = [];
+  readonly color: number[] = [];
+  readonly ring: number[] = [];
+  readonly index: number[] = [];
+  private seed = 11;
+
+  constructor(readonly hat: boolean) {}
+
+  random(): number {
+    return (this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  }
+  /** `v` give or take `by`. */
+  about(v: number, by: number): number {
+    return v + (this.random() * 2 - 1) * by;
+  }
+
+  /** Under a hat hair lies flat; below its rim it is free again. */
+  private lift(down: number, off: number): number {
+    return this.hat ? off * Math.min(1, Math.max(0.06, (down - 0.95) / 0.22)) : off;
+  }
+
+  lock(l: Lock): void {
+    const steps = Math.ceil(Math.abs(l.tip - l.root) * 7) + 5;
+    const path = Array.from({ length: steps + 1 }, (_, i) => {
+      const t = i / steps;
+      const turn = l.from + (l.to - l.from) * t ** 1.25 + (l.bow ?? 0) * Math.sin(Math.PI * t);
+      const down = l.root + (l.tip - l.root) * t;
+      const s = 1 - t;
+      const off = this.lift(down, s * s * l.off[0] + 2 * s * t * (2 * l.off[1] - (l.off[0] + l.off[2]) / 2) + t * t * l.off[2]);
+      const at = onSkull(turn * TURN, down, off, l.hug ?? 0.8);
+      if (l.behind) {
+        // Over the shoulders and down the back.
+        const k = Math.min(1, Math.max(0, (3 - at.p.y) / 13));
+        const e = k * k * (3 - 2 * k);
+        at.p.z = Math.min(at.p.z, at.p.z + (-15.2 - off * 0.6 - at.p.z) * e);
+        at.p.x *= 1 - 0.16 * e;
+        at.n.lerp(new THREE.Vector3(at.n.x * 0.5, 0, -1), e).normalize();
+      }
+      return { ...at, down };
+    });
+    this.ribbon(path.map((s) => s.p), path.map((s) => s.n), l.width, l.shade ?? 1, l.belly ?? 0.45, path.map((s) => s.down));
+  }
+
+  /** A curved, tapering strip along `points`; `out` is away from the head. `ring` places the shine. */
+  ribbon(points: THREE.Vector3[], out: THREE.Vector3[], width: number, shade: number, belly: number, ring: number[] | null): void {
+    const across = 6;
+    const start = this.position.length / 3;
+    const along = new THREE.Vector3();
+    const side = new THREE.Vector3();
+    const n = new THREE.Vector3();
+    const p = new THREE.Vector3();
+    const u0 = this.random();
+    const last = points.length - 1;
+    points.forEach((c, i) => {
+      const t = i / last;
+      along.subVectors(points[Math.min(last, i + 1)]!, points[Math.max(0, i - 1)]!).normalize();
+      side.crossVectors(along, out[i]!).normalize();
+      n.crossVectors(side, along).normalize();
+      const w = width * (t < belly ? 0.5 + 0.5 * Math.sin((t / belly) * (Math.PI / 2)) : Math.max(0, 1 - ((t - belly) / (1 - belly)) ** 1.9));
+      for (let k = 0; k <= across; k++) {
+        const u = (k / across) * 2 - 1;
+        // Rounded, so it reads as a clump and its edges tuck under.
+        p.copy(c).addScaledVector(side, u * w).addScaledVector(n, -0.42 * w * u * u);
+        this.position.push(p.x, p.y, p.z);
+        p.copy(n).addScaledVector(side, u * 0.75).normalize();
+        this.normal.push(p.x, p.y, p.z);
+        this.uv.push(u0 + u * width * 0.035, t);
+        // Dark at the root and along the edges.
+        const s = shade * (0.8 + 0.2 * Math.min(1, t * 3)) * (1 - 0.13 * u ** 4);
+        this.color.push(s, s, s);
+        this.ring.push(ring ? ring[i]! : 9);
+      }
+    });
+    for (let i = 0; i < last; i++) {
+      for (let k = 0; k < across; k++) {
+        const a = start + i * (across + 1) + k;
+        const b = a + across + 1;
+        this.index.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+  }
+
+  /** Hair on the scalp itself, down to the hairline. */
+  cap(front: number, side: number, back: number): void {
+    const [cols, rows] = [48, 14];
+    const start = this.position.length / 3;
+    for (let r = 0; r <= rows; r++) {
+      for (let k = 0; k <= cols; k++) {
+        const turn = (k / cols) * Math.PI * 2;
+        const f = Math.cos(turn);
+        const edge = f > 0 ? side + (front - side) * Math.min(1, f * 1.5) : side + (back - side) * Math.min(1, -f * 1.6);
+        const down = (edge * r) / rows;
+        const { p, n } = onSkull(turn, down, r === rows ? 0 : 0.85, 1);
+        this.position.push(p.x, p.y, p.z);
+        this.normal.push(n.x, n.y, n.z);
+        this.uv.push((k / cols) * 3, r / rows);
+        this.color.push(0.68, 0.68, 0.68);
+        this.ring.push(9);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let k = 0; k < cols; k++) {
+        const a = start + r * (cols + 1) + k;
+        const b = a + cols + 1;
+        this.index.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+  }
+
+  /** A round curl. */
+  puff(center: THREE.Vector3, out: THREE.Vector3, r: number, shade: number): void {
+    const [cols, rows] = [9, 6];
+    const start = this.position.length / 3;
+    const u0 = this.random();
+    for (let j = 0; j <= rows; j++) {
+      for (let k = 0; k <= cols; k++) {
+        const [a, b] = [(k / cols) * Math.PI * 2, (j / rows) * Math.PI];
+        const n = new THREE.Vector3(Math.sin(b) * Math.sin(a), Math.cos(b), Math.sin(b) * Math.cos(a));
+        this.position.push(center.x + n.x * r, center.y + n.y * r, center.z + n.z * r);
+        // Lit partly as one big ball.
+        const s = shade * (0.8 + 0.2 * n.dot(out));
+        n.lerp(out, 0.45).normalize();
+        this.normal.push(n.x, n.y, n.z);
+        this.uv.push(u0 + (k / cols) * 0.2, j / rows);
+        this.color.push(s, s, s);
+        this.ring.push(9);
+        if (j < rows && k < cols) {
+          const i = start + j * (cols + 1) + k;
+          this.index.push(i, i + cols + 1, i + 1, i + 1, i + cols + 1, i + cols + 2);
+        }
+      }
+    }
+  }
+
+  /** `n` locks side by side round the back, from ear to ear. */
+  row(n: number, edge: number, make: (turn: number, i: number) => Lock): void {
+    for (let i = 0; i < n; i++) {
+      const turn = edge + ((360 - 2 * edge) * (i + 0.5)) / n;
+      this.lock(make(turn, i));
+    }
+  }
+
+  /** Bangs: [turn at the tip, tip, half width, bend]. */
+  bangs(list: readonly (readonly [number, number, number, number?])[], lift = 1): void {
+    list.forEach(([turn, tip, width, bow], i) => this.lock({
+      from: turn * 0.72, to: turn, root: 0.12, tip, width, bow: bow ?? 0, hug: 1,
+      off: [0.9 * lift, (1.75 + (i % 2) * 0.35) * lift, (0.75 + (i % 2) * 0.2) * lift], shade: 0.95 + (i % 3) * 0.035, belly: 0.5,
+    }));
+  }
+
+  /** A stray hair standing up from the crown. */
+  cowlick(): void {
+    if (this.hat) return;
+    const root = onSkull(0, 0, 0.6, 0).p;
+    const curve = new THREE.CubicBezierCurve3(root, root.clone().add(new THREE.Vector3(0.6, 3.6, 0.8)), root.clone().add(new THREE.Vector3(-2.2, 4.6, 1.6)), root.clone().add(new THREE.Vector3(-5, 2.6, 2.2)));
+    const points = curve.getPoints(12);
+    this.ribbon(points, points.map(() => new THREE.Vector3(0.1, 0.5, 0.85)), 0.62, 1.02, 0.4, null);
+  }
+}
+
+/** Short layered hair round the back and sides, down to the nape. */
+function layers(h: Hair, reach: number, flare: number): void {
+  h.row(19, 66, (a) => ({ from: a, to: h.about(a, 5), root: 0.7, tip: h.about(reach, 0.05), width: 2, off: [0.5, 1, h.about(0.3 + flare, 0.4)], hug: 1, shade: 0.76 }));
+  h.row(17, 62, (a, i) => ({ from: a, to: h.about(a, 6), root: 0.4, tip: h.about(reach - 0.22, 0.06), width: 2.2, off: [0.9, 1.6 + (i % 2) * 0.35, h.about(0.7 + flare, 0.6)], bow: h.about(0, 5), hug: 1, shade: 0.88 }));
+  h.row(15, 56, (a, i) => ({ from: a, to: h.about(a, 7), root: 0.1, tip: h.about(reach - 0.5, 0.07), width: 2.5, off: [1.1, 2.25 + (i % 2) * 0.4, h.about(1.3 + flare, 0.8)], bow: h.about(0, 6), hug: 1, shade: 1 }));
+}
+
+const SHAG = [[-70, 1.6, 1.6, 2], [70, 1.58, 1.6, -2], [-58, 1.52, 1.5, 4], [58, 1.5, 1.5, -4], [-44, 1.42, 1.7, 3], [43, 1.4, 1.7, -4], [-29, 1.3, 1.7, 4], [30, 1.27, 1.7, -3], [-15, 1.3, 1.6, 3], [17, 1.2, 1.5, -4], [3, 1.48, 1.7, -5]] as const;
+const FRINGE = [[-70, 1.6, 1.7], [70, 1.6, 1.7], [-57, 1.42, 1.6], [57, 1.42, 1.6], [-43, 1.24, 1.8], [43, 1.25, 1.8], [-29, 1.21, 1.9], [30, 1.2, 1.9], [-15, 1.23, 1.9], [15, 1.21, 1.9], [0, 1.24, 1.9]] as const;
+
+/** Long hair: straight sheets from the crown, over the shoulder blades. */
+function curtain(h: Hair, tip: number, edge: number, flare: number): void {
+  h.row(17, edge, (a) => ({ from: a, to: a + (180 - a) * 0.12, root: 0.6, tip: h.about(tip, 0.08), width: 2.5, off: [0.6, 1.2, flare], hug: 0.25, behind: true, shade: 0.8, belly: 0.7 }));
+  h.row(15, edge - 2, (a) => ({ from: a, to: a + (180 - a) * 0.1, root: 0.12, tip: h.about(tip - 0.1, 0.12), width: 2.8, off: [1.1, 2.1, flare + 0.7], bow: h.about(0, 3), hug: 0.25, behind: true, shade: 0.97, belly: 0.7 }));
+}
+const sidelocks = (h: Hair, tip: number, width = 1.4) => {
+  for (const s of [1, -1]) {
+    h.lock({ from: s * 58, to: s * 70, root: 0.2, tip, width, off: [0.9, 1.7, 0.9], hug: 0.9, shade: 0.93, belly: 0.6 });
+    h.lock({ from: s * 70, to: s * 80, root: 0.3, tip: tip - 0.18, width, off: [0.9, 1.5, 0.9], hug: 0.9, shade: 0.88, belly: 0.6 });
+  }
+};
+
+const STYLES: Record<string, (h: Hair) => void> = {
+  'hair.crop': (h) => {
+    h.cap(0.97, 1.2, 1.62);
+    layers(h, 1.85, 0.6);
+    h.bangs(SHAG);
+    h.cowlick();
+  },
+  'hair.spiky': (h) => {
+    h.cap(0.97, 1.2, 1.62);
+    layers(h, 1.8, 1.1);
+    // Tips that stand away from the head.
+    if (!h.hat) {
+      for (const [n, root, tip, off] of [[13, 0.35, 1.25, 4.4], [11, 0.18, 0.9, 5], [8, 0.05, 0.55, 5.2]] as const) {
+        h.row(n, 40, (a) => ({ from: a, to: h.about(a, 9), root, tip: h.about(tip, 0.08), width: 2.3, off: [0.9, 2.1, h.about(off, 0.7)], hug: 0.4, shade: 0.97, belly: 0.35 }));
+      }
+    }
+    h.bangs(SHAG.map(([a, t, w, b]) => [a * 1.05, t + 0.02, w * 1.1, b] as const), 1.25);
+  },
+  'hair.bob': (h) => {
+    h.cap(0.97, 1.2, 1.7);
+    h.row(19, 60, (a) => ({ from: a, to: a, root: 0.6, tip: h.about(1.9, 0.03), width: 2.4, off: [0.6, 1.6, 0.9], hug: 0.35, shade: 0.82, belly: 0.7 }));
+    h.row(17, 58, (a) => ({ from: a, to: h.about(a, 2), root: 0.1, tip: h.about(1.84, 0.04), width: 2.8, off: [1.1, 2.6, 1.3], hug: 0.35, shade: 0.98, belly: 0.7 }));
+    sidelocks(h, 1.86, 1.7);
+    h.bangs(FRINGE);
+  },
+  'hair.long': (h) => {
+    h.cap(0.97, 1.2, 1.7);
+    curtain(h, 3.5, 84, 2.4);
+    sidelocks(h, 2.12);
+    h.bangs(FRINGE);
+  },
+  'hair.twintails': (h) => {
+    h.cap(0.97, 1.2, 1.7);
+    // Combed up from the nape and over to the ties.
+    for (const s of [1, -1]) {
+      for (let i = 0; i < 9; i++) h.lock({ from: s * (16 + i * 19), to: s * (100 + (i - 4) * 3), root: 0.08 + i * 0.015, tip: 0.95, width: 2.5, off: [0.8, 1.2, 1.2], shade: 0.97 - (i % 2) * 0.05, belly: 0.4 });
+      for (let i = 0; i < 6; i++) h.lock({ from: s * (92 + i * 17), to: s * (100 + i), root: 1.7, tip: 0.85, width: 2.1, off: [0.35, 0.8, 1.4], hug: 1, shade: 0.86, belly: 0.4 });
+      const tie = onSkull(s * 100 * TURN, 0.82, 1.6, 0).p;
+      for (let i = 0; i < 15; i++) {
+        const a = (i / 15) * Math.PI * 2;
+        const spread = i % 3 ? 2 : 1;
+        const [dx, dz] = [Math.cos(a) * spread, Math.sin(a) * spread];
+        const length = h.about(35, 3);
+        const curve = new THREE.CubicBezierCurve3(
+          tie,
+          tie.clone().add(new THREE.Vector3(s * 5.5 + dx * 0.8, 3 + dx * 0.3, dz * 0.8)),
+          tie.clone().add(new THREE.Vector3(s * 7.5 + dx * 2, -length * 0.45, dz * 2 - 9)),
+          tie.clone().add(new THREE.Vector3(s * 3.5 + dx * 1.2, -length, dz * 1.4 - 14.5)),
+        );
+        const points = curve.getPoints(14);
+        h.ribbon(points, points.map((_, k) => new THREE.Vector3(dx + s * (k < 3 ? 0.2 : 0), k < 3 ? 1 : 0.1, dz).normalize()), 1.7, 0.86 + 0.14 * h.random(), 0.45, points.map((_, k) => 0.2 + k * 0.09));
+      }
+    }
+    h.row(13, 95, (a) => ({ from: a, to: a, root: 1.25, tip: h.about(1.76, 0.04), width: 1.5, off: [0.4, 0.6, 0.5], hug: 1, shade: 0.8 }));
+    sidelocks(h, 1.85, 1.1);
+    h.bangs(FRINGE);
+  },
+  'hair.buzz': (h) => {
+    h.cap(0.9, 1.25, 1.62);
+    h.row(23, 60, (a) => ({ from: a, to: a, root: 0.5, tip: h.about(1.58, 0.04), width: 1.6, off: [0.6, 0.8, 0.3], hug: 1, shade: 0.8 }));
+    for (let i = 0; i < 26; i++) h.lock({ from: i * 13.8, to: i * 13.8, root: 0.05, tip: i * 13.8 > 70 && i * 13.8 < 290 ? h.about(1.2, 0.08) : h.about(0.98, 0.03), width: 1.6, off: [0.9, 1.2, 0.5], hug: 1, shade: 0.88, belly: 0.6 });
+  },
+  'hair.afro': (h) => {
+    h.cap(0.9, 1.25, 1.62);
+    const count = 230;
+    for (let i = 0; i < count; i++) {
+      const y = 1 - (1.5 * (i + 0.5)) / count;
+      const turn = i * 2.39996;
+      const front = Math.cos(turn) > 0.25;
+      const down = Math.acos(y) / (Math.PI / 2);
+      if (down > (front ? 0.92 : 1.3) || (h.hat && down < 0.95)) continue;
+      const { p, n } = onSkull(turn, down, h.hat ? 1.2 : h.about(3.4, 0.5), 0.6);
+      h.puff(p, n, h.about(2.3, 0.35), 0.86 + 0.12 * h.random());
+    }
+  },
+  'hair.swept': (h) => {
+    h.cap(0.97, 1.2, 1.62);
+    layers(h, 1.8, 0.4);
+    // Parted on the left, one big sweep to the right.
+    for (const [i, [to, tip, width]] of ([[-70, 1.5, 1.8], [-58, 1.45, 2], [-45, 1.4, 2.1], [-31, 1.33, 2.1], [-17, 1.24, 2], [-4, 1.14, 1.8]] as const).entries()) {
+      h.lock({ from: 24 - i * 3, to, root: 0.3, tip, width, off: [1.1, 2.9 - i * 0.3, 1.2 + (i % 2) * 0.35], bow: 9, hug: 1, shade: 0.95 + (i % 3) * 0.03, belly: 0.5 });
+    }
+    for (const [i, [to, tip, width]] of ([[66, 1.5, 1.7], [54, 1.42, 1.8], [42, 1.3, 1.8]] as const).entries()) {
+      h.lock({ from: 28 + i * 2, to, root: 0.3, tip, width, off: [1, 2.1, 1], bow: -6, hug: 1, shade: 0.95 + i * 0.02, belly: 0.5 });
+    }
+  },
+};
+export const ANIME_HAIR: readonly string[] = Object.keys(STYLES);
+
+/** Hangs from the jaw: the longer beard. */
+function beardLocks(h: Hair): void {
+  for (let i = 0; i < 13; i++) {
+    const a = ((i - 6) / 6) * 1.15;
+    const f = Math.cos(a);
+    const top = new THREE.Vector3(Math.sin(a) * 5.4, 2.2 - f * 0.9 + (1 - f) * 2, f * 8.2 - 0.4);
+    const down = new THREE.Vector3(Math.sin(a) * 2.6, -2.4 * f - 0.6, f * 8 - 0.6);
+    const points = new THREE.QuadraticBezierCurve3(top, top.clone().add(new THREE.Vector3(Math.sin(a) * 0.3, -1.6, f * 0.8)), down).getPoints(8);
+    h.ribbon(points, points.map(() => new THREE.Vector3(Math.sin(a), 0, f)), 1.5, 0.92 + (i % 2) * 0.06, 0.35, null);
+  }
+}
+
+/** The mesh of a hairstyle, or of the full beard. `null` when the part has none. */
+export function hairGeometry(part: string, hat: boolean, frame: { chin: number; z: number }): THREE.BufferGeometry | null {
+  const h = new Hair(hat);
+  if (part === 'beard.full') beardLocks(h);
+  else if (STYLES[part]) STYLES[part](h);
+  else return null;
+  const count = h.position.length / 3;
+  const flex = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const y = h.position[i * 3 + 1]!;
+    // Meters of hair that hang free.
+    flex[i] = (0.5 * Math.min(28, Math.max(0, 14 - y))) / 100;
+    h.position[i * 3] = h.position[i * 3]! / 100;
+    h.position[i * 3 + 1] = y / 100 + frame.chin;
+    h.position[i * 3 + 2] = h.position[i * 3 + 2]! / 100 + frame.z;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(h.position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(h.normal, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(h.uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(h.color, 3));
+  g.setAttribute('ring', new THREE.Float32BufferAttribute(h.ring, 1));
+  g.setAttribute('flex', new THREE.BufferAttribute(flex, 1));
+  g.setIndex(h.index);
+  return g;
+}

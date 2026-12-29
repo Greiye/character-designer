@@ -11,6 +11,8 @@ import type { ViewOptions } from '../../core/options';
 import { springJoint } from '../../renderers/three/springs';
 import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack } from '../../renderers/three/types';
 import { HUMANOID_BONES, humanoidClips, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
+import { animeGlasses } from '../anime/glasses';
+import { AnimeHead, animeBody, headFrame, belowHead, shadeAnime, slimBody, type AnimeOptions } from '../anime/look';
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { headAccessories } from './accessories';
 import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './cloth';
@@ -52,6 +54,8 @@ export interface StylizedAssets {
 export interface StylizedOptions {
   /** Where personal face scans are kept. The stylized head takes a scan's shape, not its photo skin or hair. */
   scans?: FaceScanStore;
+  /** Anime look: the same bodies and clothes with an anime head, hair and shading. Ignores face scans. */
+  anime?: AnimeOptions;
 }
 
 const loadImage = async (url: string): Promise<HTMLImageElement> => {
@@ -197,11 +201,14 @@ class Figure {
   /** Stands in for all the strands: they lean the way this one spring bone does. */
   private readonly hairSpring = springJoint(0.2, { stiffness: 6, drag: 0.16, gravity: 0, maxAngle: 0.55, collide: false });
   private readonly hairSway = { value: new THREE.Vector3() };
+  /** Stands in for the painted head, with its hair, eyes and mouth. */
+  private readonly animeHead: AnimeHead | null = null;
 
   constructor(
     private readonly assets: StylizedAssets,
     private readonly shared: { spots: BodySpot[] },
     character: CharacterData,
+    private readonly anime?: AnimeOptions,
   ) {
     const { human } = assets;
     [this.bodyId, this.info] = bodyInfo(human, character.parts.body);
@@ -249,6 +256,10 @@ class Figure {
 
     this.skinIndex = human.raw(`skin.${this.sex}.idx`) as Uint16Array;
     this.addSkin();
+    if (anime) {
+      this.animeHead = new AnimeHead(this.info, (...mesh) => this.skinned(...mesh), this.hairSway, anime);
+      return;
+    }
     this.addSurface('teeth', new THREE.MeshStandardMaterial({ color: '#e6dfd0', roughness: 0.35, side: THREE.DoubleSide })).castShadow = false;
     this.addSurface('tongue', new THREE.MeshStandardMaterial({ color: '#a8504c', roughness: 0.6, side: THREE.DoubleSide })).castShadow = false;
     // The dark of the mouth: a bowl behind the teeth, seen from inside.
@@ -335,7 +346,7 @@ class Figure {
     const weight = new Uint8Array(count * 4);
     for (let i = 0; i < count; i++) {
       const a = ao[i]! / 255;
-      shade.set([a ** 0.6, a ** 0.95, a ** 1.05], i * 3);
+      shade.set(this.anime ? [a ** 0.2, a ** 0.35, a ** 0.35] : [a ** 0.6, a ** 0.95, a ** 1.05], i * 3);
       for (let k = 0; k < 4; k++) {
         index[i * 4 + k] = si[src[i]! * 4 + k]!;
         weight[i * 4 + k] = sw[src[i]! * 4 + k]!;
@@ -343,7 +354,7 @@ class Figure {
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3));
     Figure.setSkin(geometry, { index, weight });
-    const mesh = this.skinned('skin', geometry, skinMaterial(this.skinMap, this.texture(`skin.${this.sex}.normal`)));
+    const mesh = this.skinned('skin', geometry, this.anime ? new THREE.MeshStandardMaterial({ map: this.skinMap, vertexColors: true }) : skinMaterial(this.skinMap, this.texture(`skin.${this.sex}.normal`)));
     const update = () => {
       this.ride(points, rest, ref, bary, this.cage);
       this.shut(points, id);
@@ -366,6 +377,7 @@ class Figure {
 
 
   private skinned(name: string, geometry: THREE.BufferGeometry, material: THREE.Material): THREE.SkinnedMesh {
+    if (this.anime) shadeAnime(material, name === 'skin' ? 'skin' : 'cloth');
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = name;
     mesh.frustumCulled = false;
@@ -744,6 +756,7 @@ class Figure {
     const { human } = this.assets;
     const p = this.positions;
     p.set(this.cage);
+    if (this.anime) return slimBody(this.info, p);
     if (data) addMorph(p, data.shape, 1);
     const shape: Record<string, number> = { ...(character.shape ?? {}) };
     if (!data) for (const part of Object.values(character.parts)) for (const [id, v] of Object.entries(PART_SHAPE[part ?? ''] ?? {})) shape[id] = (shape[id] ?? 0) + v;
@@ -803,7 +816,7 @@ class Figure {
       this.hideCovered(outfit);
       added = true;
     }
-    const hair = parts.hair ?? '';
+    const hair = this.animeHead ? '' : (parts.hair ?? '');
     if (hair !== this.hairKey) {
       this.hairKey = hair;
       this.remove('hair');
@@ -812,20 +825,21 @@ class Figure {
       if (style && LOCKS.has(style)) this.addHair('buzz', 'hair:under', 'hair');
       added = true;
     }
-    const beard = parts.beard ?? '';
+    const beard = this.animeHead ? '' : (parts.beard ?? '');
     if (beard !== this.beardKey) {
       this.beardKey = beard;
       this.remove('beard');
       if (BEARD[beard]) this.addHair('beard', 'beard', 'beard', BEARD[beard]);
       added = true;
     }
-    if (!this.bound.has('brows')) {
+    if (!this.animeHead && !this.bound.has('brows')) {
       this.addHair('brows', 'brows', 'brows');
       added = true;
     }
 
-    const shapeKey = JSON.stringify([character.shape ?? null, data?.key ?? null, data ? null : [parts.eyes]]);
-    const faceKey = JSON.stringify([parts.eyes, parts.brows, parts.mouth, state]);
+    // Sliders and expressions are the anime head's own business.
+    const shapeKey = this.anime ? 'anime' : JSON.stringify([character.shape ?? null, data?.key ?? null, data ? null : [parts.eyes]]);
+    const faceKey = this.anime ? 'anime' : JSON.stringify([parts.eyes, parts.brows, parts.mouth, state]);
     const hat = !!parts.hat && parts.hat !== 'acc.headband';
     if (hat !== this.hat) {
       this.hat = hat;
@@ -842,8 +856,10 @@ class Figure {
       this.placeEyes();
     }
 
+    await this.animeHead?.update(character, state, hat);
+
     const eyeColor = character.tints.eyes ?? '#5a7fb0';
-    if (eyeColor !== this.eyeKey) {
+    if (!this.anime && eyeColor !== this.eyeKey) {
       this.eyeKey = eyeColor;
       this.eyeMaterial.map?.dispose();
       this.eyeMaterial.map = eyeTexture(eyeColor);
@@ -855,7 +871,15 @@ class Figure {
     const paint = character.face?.paint ?? null;
     const { images } = this.assets;
     const skinKey = JSON.stringify([skinTint, hairTint, parts.beard, !!parts.hair, paint?.length ?? 0, paint?.slice(-48) ?? '']);
-    if (skinKey !== this.skinKey) {
+    if (this.anime) {
+      if (skinTint !== this.skinKey) {
+        this.skinKey = skinTint;
+        const g = this.skinCanvas.getContext('2d')!;
+        g.fillStyle = skinTint;
+        g.fillRect(0, 0, this.skinCanvas.width, this.skinCanvas.height);
+        this.skinMap.needsUpdate = true;
+      }
+    } else if (skinKey !== this.skinKey) {
       this.skinKey = skinKey;
       paintSkin(this.skinCanvas, images[`skin.${this.sex}`], images[`mask.${this.sex}`], {
         skin: skinTint,
@@ -912,6 +936,15 @@ class Figure {
       const mask = `hide.${this.sex}.${this.garmentId(name)}`;
       // A garment that is partly left out doesn't cover all it could.
       if (!seen[name] && human.has(mask)) human.raw(mask).forEach((bits, i) => (covered[i] = covered[i]! | bits));
+    }
+    if (this.anime) {
+      const src = human.raw(`skin.${this.sex}.src`);
+      const rest = human.floats(`skin.${this.sex}.pos.${this.bodyId.slice(5)}`);
+      for (let i = 0; i < all.length; i++) {
+        const v = src[all[i]!]! * 3;
+        const t = Math.floor(i / 3);
+        if (!belowHead(this.info, rest[v + 1]!, rest[v + 2]!)) covered[t >> 3] = covered[t >> 3]! | (1 << (t & 7));
+      }
     }
     const out: number[] = [];
     for (let t = 0; t < all.length / 3; t++) if (!((covered[t >> 3]! >> (t & 7)) & 1)) out.push(all[t * 3]!, all[t * 3 + 1]!, all[t * 3 + 2]!);
@@ -998,8 +1031,9 @@ function anchorsFor(info: BodyInfo): Record<string, [number, number, number]> {
 }
 
 /** A closed loop lying on the neck: from `back` to `front` (heights from the neck joint), `lift` off the skin, `over` more in front to clear clothes. */
-function neckLoop(human: HumanAsset, info: BodyInfo, name: string, back: number, front: number, lift: number, over = 0): THREE.CatmullRomCurve3 {
+function neckLoop(human: HumanAsset, info: BodyInfo, anime: boolean, name: string, back: number, front: number, lift: number, over = 0): THREE.CatmullRomCurve3 {
   const p = human.floats(`pos.${name}`);
+  if (anime) slimBody(info, p);
   const [, ny, nz] = info.joints.neck!;
   const near: [number, number, number][] = []; // angle (0 = front), height, radius
   for (let i = 0; i < p.length; i += 3) {
@@ -1019,7 +1053,12 @@ function neckLoop(human: HumanAsset, info: BodyInfo, name: string, back: number,
       sum += w * r;
       total += w;
     }
-    return total > 1e-6 ? sum / total : 0.07;
+    const skin = total > 1e-6 ? sum / total : 0.07;
+    if (!anime) return skin;
+    // Around the anime head's own neck, too.
+    const { z, neck } = headFrame(info);
+    const [r, ahead] = [neck.r * 0.0108, z + neck.z / 100 - nz];
+    return Math.max(skin, ahead * Math.cos(a) + Math.sqrt(r * r - (ahead * Math.sin(a)) ** 2));
   });
   return new THREE.CatmullRomCurve3(
     radii.map((_, k) => {
@@ -1034,7 +1073,7 @@ function neckLoop(human: HumanAsset, info: BodyInfo, name: string, back: number,
 const heightAt = (angle: number, back: number, front: number) => back + (front - back) * (0.5 + 0.5 * Math.cos(angle)) ** 1.4;
 
 /** Neckwear shaped to each body's own neck; the design-space versions are cut for a cartoon one. */
-function neckParts(human: HumanAsset): Record<string, ThreeBinding> {
+function neckParts(human: HumanAsset, anime: boolean): Record<string, ThreeBinding> {
   const make = (build: (ctx: BuildContext, loop: (back: number, front: number, lift: number, over?: number) => THREE.CatmullRomCurve3) => THREE.Object3D[]): ThreeBinding => ({
     kind: 'procedural',
     variantsBy: 'body',
@@ -1045,7 +1084,7 @@ function neckParts(human: HumanAsset): Record<string, ThreeBinding> {
       const group = new THREE.Group();
       const inner = new THREE.Group();
       inner.position.fromArray(anchorsFor(info).neck!).negate();
-      inner.add(...build(ctx, (back, front, lift, over) => neckLoop(human, info, name, back, front, lift, over)));
+      inner.add(...build(ctx, (back, front, lift, over) => neckLoop(human, info, anime, name, back, front, lift, over)));
       return group.add(inner);
     },
   });
@@ -1147,6 +1186,8 @@ function ownShape(human: HumanAsset, scan: FaceScan): { shape: Morph } {
 export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = {}): ThreePack {
   const { human } = assets;
   const { meta } = human;
+  /** The body's measures with the head it wears. */
+  const wearing = (info: BodyInfo) => (options.anime ? animeBody(info) : info);
   const average = meta.bodies[DEFAULT_BODY]!;
   const base = human.floats(`pos.${DEFAULT_BODY.slice(5)}`);
   const si = human.raw('skinIndex');
@@ -1166,7 +1207,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
   const scanCache = new Map<string, Promise<ScanData | null>>();
   const scanFor = (character: CharacterData): Promise<ScanData | null> => {
     const id = character.likeness?.id;
-    if (!id || !options.scans) return Promise.resolve(null);
+    if (!id || !options.scans || options.anime) return Promise.resolve(null);
     const key = `${id}#${options.scans.revision}`;
     let pending = scanCache.get(key);
     if (!pending) {
@@ -1190,7 +1231,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     if (!r) {
       const joints = Object.fromEntries(HUMANOID_BONES.map((b) => [b, v3(info.joints[b]!)])) as Record<HumanoidBone, THREE.Vector3>;
       const tips = Object.fromEntries(['head', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot'].map((b) => [b, v3(info.joints[`${b}Tip`]!)]));
-      r = { anchors: anchorsFor(info), animations: humanoidClips({ joints, tips }, STANCE) };
+      r = { anchors: anchorsFor(wearing(info)), animations: humanoidClips({ joints, tips }, STANCE) };
       rigs.set(id, r);
     }
     return r;
@@ -1201,7 +1242,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     parts[id] = {
       kind: 'procedural',
       build: (ctx) => {
-        const figure = new Figure(assets, { spots }, ctx.character);
+        const figure = new Figure(assets, { spots }, ctx.character, options.anime);
         figure.group.name = 'human';
         figures.set(figure.group, figure);
         return new THREE.Group().add(figure.group); // the renderer renames what it gets
@@ -1215,22 +1256,27 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     'brows.soft', 'brows.straight', 'brows.stern', 'brows.worried',
     'mouth.smile', 'mouth.neutral', 'mouth.open', 'mouth.smirk',
   ]) parts[id] = { kind: 'texture' };
-  const f = fits(average);
-  Object.assign(parts, headAccessories(f.head), neckParts(human));
+  const f = fits(wearing(average));
+  Object.assign(parts, headAccessories(f.head), neckParts(human, !!options.anime));
+  if (options.anime) {
+    const { chin, z } = headFrame(average);
+    const eyes = anchorsFor(wearing(average)).eyes!;
+    Object.assign(parts, animeGlasses([eyes[0] * 100, (eyes[1] - chin) * 100, (eyes[2] - z) * 100]));
+  }
 
   const anchors: Record<string, AnchorDef> = Object.fromEntries(
-    Object.entries(anchorsFor(average)).map(([k, position]) => [k, { position, bone: k === 'neck' ? 'neck' : 'head' }]),
+    Object.entries(anchorsFor(wearing(average))).map(([k, position]) => [k, { position, bone: k === 'neck' ? 'neck' : 'head' }]),
   );
 
   return {
     registry: 'placeholder',
     renderer: 'three',
     camera: {
-      position: [0, 1.12, 4.5],
-      target: [0, 0.84, 0],
+      position: [0, 1.12, options.anime ? 4.75 : 4.5],
+      target: [0, options.anime ? 0.88 : 0.84, 0],
       fov: 26,
       minDistance: 0.45,
-      head: { position: [0.16, 1.62, 1.12], target: [0, 1.585, 0.03] },
+      head: options.anime ? { position: [0.16, 1.69, 1.28], target: [0, 1.655, 0.03] } : { position: [0.16, 1.62, 1.12], target: [0, 1.585, 0.03] },
     },
     standardMaterials: true,
     anchors,
@@ -1241,15 +1287,16 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       { position: [0, average.joints.neck![1] - 0.1, -0.02], radius: 0.12, bone: 'chest' },
     ],
     setup(scene, renderer) {
+      const { anime } = options;
       const pmrem = new THREE.PMREMGenerator(renderer);
       scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      scene.environmentIntensity = 0.38;
+      scene.environmentIntensity = anime ? 1 : 0.38;
       pmrem.dispose();
-      renderer.toneMapping = THREE.NeutralToneMapping;
+      renderer.toneMapping = anime ? THREE.NoToneMapping : THREE.NeutralToneMapping;
       renderer.toneMappingExposure = 0.92;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
-      const key = new THREE.DirectionalLight(0xfff7ee, 2.4);
+      const key = new THREE.DirectionalLight(0xfff7ee, anime ? 1 : 2.4);
       key.position.set(1.3, 3.1, 2.6);
       key.target.position.set(0, 1, 0);
       key.castShadow = true;
@@ -1258,9 +1305,9 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       key.shadow.normalBias = 0.012;
       key.shadow.bias = -0.0006;
       key.shadow.radius = 4;
-      const rim = new THREE.DirectionalLight(0xcfe0ff, 0.9);
+      const rim = new THREE.DirectionalLight(0xcfe0ff, anime ? 0.25 : 0.9);
       rim.position.set(-2, 2.4, -2.2);
-      const fill = new THREE.DirectionalLight(0xdde6ff, 0.45);
+      const fill = new THREE.DirectionalLight(0xdde6ff, anime ? 0 : 0.45);
       fill.position.set(-2.2, 1.4, 2.2);
       scene.add(key, key.target, rim, fill);
     },
@@ -1274,7 +1321,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       const group = root.getObjectByName('human');
       return (group && figures.get(group)?.simulate(dt, frame, wind)) ?? false;
     },
-    viewOptions: ['clothPhysics', 'clothLooseness', 'fabricDetail', 'skinDetail', 'shadows'],
+    viewOptions: ['clothPhysics', 'clothLooseness', 'fabricDetail', ...(options.anime ? [] : (['skinDetail'] as const)), 'shadows'],
     setOptions(root, options) {
       const group = root.getObjectByName('human');
       if (group) figures.get(group)?.setOptions(options);
