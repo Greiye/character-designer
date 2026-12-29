@@ -828,3 +828,74 @@
     display: none;
   }
 }
+
+/* Under the 2D view: the eight directions, then the sprite's settings and export. */
+.cd-canvas-sprites {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.sprite-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sprite-directions {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 72px));
+  justify-content: center;
+  gap: 4px;
+}
+
+.sprite-direction {
+  height: 72px;
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.25);
+  cursor: pointer;
+}
+
+.sprite-direction.is-active {
+  border-color: var(--cd-accent);
+}
+
+.sprite-direction canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sprite-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sprite-row .cd-roll-select {
+  flex: 1 1 0;
+}
+
+.sprite-status {
+  font-size: 12px;
+}
+
+.sprite-status:empty {
+  display: none;
+}
+
+.sprite-direction:focus-visible,
+.cd-canvas-sprites:focus-visible {
+  outline: 3px solid #7fb2ff;
+  outline-offset: -3px;
+}
+
+@media (max-width: 899.98px) {
+  .sprite-direction {
+    height: 48px;
+  }
+}

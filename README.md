@@ -1,9 +1,10 @@
 # Character Designer
 
-A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **low-poly 3D** and **2D**. It has tabs for race, hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
+A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **low-poly 3D** and **2D sprites facing eight directions**. It has tabs for race, hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
-- **2D renderer** (`src/renderers/layered2d`): stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
+- **Sprites** (`src/renderers/sprites`, `src/sprites`): draws the character as eight-direction sprite sheets, and plays them in a game. See [2D sprites](#2d-sprites).
+- **Layered 2D renderer** (`src/renderers/layered2d`): option thumbnails and flat portraits. Stacks full-canvas transparent images by z-order and tints grayscale layers with a multiply pass.
 - **3D renderer** (`src/renderers/three`): one Object3D per equipped slot, keyed by the same part ids; tint channels live on materials. Draws the face texture, hangs accessories off attach points, and can switch expressions at runtime. Ships with low-poly placeholder parts and a glTF binding for real models.
 - **Stylized look** (`src/content/stylized`, assets in `public/stylized`): hand-painted characters on Quaternius' base bodies, with face sliders, expressions, cloth, swaying hair and private face scans.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
@@ -38,6 +39,8 @@ Entry points:
 | `@greiye/character-designer` | core: types, `PartRegistry`, `CharacterStore`, `importCharacter`, `serializeCharacter`, `CharacterRenderer` |
 | `@greiye/character-designer/renderer-2d` | `Layered2DRenderer`, `planLayers`, `Z` layer constants |
 | `@greiye/character-designer/renderer-three` | `ThreeRenderer` and pack types (needs `three` installed) |
+| `@greiye/character-designer/sprites` | `SpritePlayer`, directions and sheet types for games (no three.js) |
+| `@greiye/character-designer/renderer-sprites` | `SpriteBaker`, `SpriteRenderer`: draw the sheets (needs `three`) |
 | `@greiye/character-designer/ui` | `Designer` (injects its own CSS) |
 | `@greiye/character-designer/content/placeholder` | placeholder registry + 2D pack |
 | `@greiye/character-designer/content/placeholder/three` | placeholder 3D pack |
@@ -145,7 +148,7 @@ Import clamps out-of-range values, drops unknown stats and reports an over-budge
 
 ## Face: expressions and paint
 
-The eye, brow and mouth parts set the shapes; the expression picks the pose (`resolveFace` in `src/content/placeholder/face.ts`). 2D draws them as decals, the low-poly look as small shapes. Every expression (neutral, happy, laugh, angry, sad, surprised, smug, wink, shout, sleepy) has its own eyes, brows and mouth. The saved `face.expression` is the character's default; the Face tab also has a paint editor whose layer is drawn over the face.
+The eye, brow and mouth parts set the shapes; the expression picks the pose (`resolveFace` in `src/content/placeholder/face.ts`). Layered 2D draws them as decals, the low-poly look and the sprites as small shapes. Every expression (neutral, happy, laugh, angry, sad, surprised, smug, wink, shout, sleepy) has its own eyes, brows and mouth. The saved `face.expression` is the character's default; the Face tab also has a paint editor whose layer is drawn over the face.
 
 In a game, show a reaction without touching the profile:
 
@@ -223,10 +226,45 @@ Any piece goes with any other. Armor is looks only, like stats.
 - **Renaming or splitting parts:** list the old part id under `retired` with what replaces it. Old files then load without warnings. Slots the file already names win.
 - **Colors:** armor plates use the `armor` channel, straps, pouches and packs use `straps`.
 - **Low-poly 3D:** clothes and armor are shapes in the body's mesh, see [Low-poly 3D](#low-poly-3d).
-- **2D:** the canvas ends at the hips, so pants, shoes, gloves, arm and leg armor only show as thumbnails.
+- **2D sprites** show everything the low-poly look does. In layered 2D the canvas ends at the hips, so pants, shoes, gloves, arm and leg armor only show as thumbnails.
 - **Stylized 3D:** cloth garments, plates shaped to the body and stiff bags, see [Stylized look](#stylized-look). Layers make room for each other: folds lie flat under armor and belts, cargo pants tuck into boots, tops tuck into the robe skirt.
 
+## 2D sprites
+
+The **2D** view draws the low-poly character as sprites facing eight ways, so every part, color, expression, face paint, weapon, mount and clip works in 2D without drawing anything by hand. Drag, or press the arrow keys, to turn it. **Save sprite sheet** downloads a .zip with a PNG and a JSON file.
+
+- **Styles:** `pixel` (hard pixels, one-pixel outline) and `smooth` (soft edges, ink lines). `size` is the height of an average character in pixels. The camera looks from the side, three-quarter or top-down.
+- **Sheet:** each clip is a block with a row per direction, `S SW W NW N NE E SE` (`S` faces the viewer, `W` the left of the screen), and a column per frame. Clips have their own frame size; `origin` is where the feet are.
+- **JSON:** the TexturePacker "hash" layout that Phaser and PixiJS load. Frames are named `walk/SW/3`, animations `walk/SW`. Frame time, loops and what follows are in `meta.sprites.clips`.
+
+Play a sheet on any canvas:
+
+```ts
+import { SpritePlayer } from '@greiye/character-designer/sprites';
+
+const hero = new SpritePlayer(image, await (await fetch('wren.json')).json());
+// each frame, dx and dy being the movement on the screen:
+hero.play(dx || dy ? 'walk' : 'idle');
+hero.face(dx, dy);
+hero.update(dt); // seconds
+hero.draw(ctx, x, y, 2); // feet at x, y, twice the size
+```
+
+Or draw the sheet in the game, straight from a character file:
+
+```ts
+import { SpriteBaker } from '@greiye/character-designer/renderer-sprites';
+
+const baker = new SpriteBaker(registry, placeholderPackThree); // any 3D pack
+const { canvas, data } = await baker.bake(character, ['idle', 'walk', 'death'], { style: 'pixel', size: 64, angle: 'top' });
+const hero = new SpritePlayer(canvas, data);
+```
+
+How it works: `SpriteBaker` poses the 3D character, `ink.ts` turns each picture into flat colors with one shadow tone and draws the lines. Heads, eyes and hands are a little bigger than in 3D (`proportions`) so they read at sprite size.
+
 ## Art spec (your own 2D parts)
+
+This is for the layered 2D renderer: option thumbnails and flat portraits.
 
 Every layer is a full-canvas image, already in position. The renderer draws layers where they are, which is what keeps parts aligned. The only exception is face sliders: a pack's `adjust` can shift or scale the eyes, brows and mouth.
 
@@ -352,6 +390,8 @@ src/
   core/                 registry, character model, stats, face, checksum, personality tables, store, schema, renderer interface
   renderers/layered2d/  2D canvas renderer + pure layer planner
   renderers/three/      Three.js renderer + pack types
+  renderers/sprites/    draws eight-direction sprite sheets from a 3D pack, and the maker's 2D view
+  sprites/              directions, sheet format and player for games
   ui/                   Designer panel + CSS
   content/humanoid/     the 17-bone rig, clips, props, armor and female body shape
   content/lowpoly/      low-poly characters: body, clothes, hair, faces, atlases, merged mesh

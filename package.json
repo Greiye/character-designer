@@ -2,7 +2,7 @@
   "name": "@greiye/character-designer",
   "version": "0.1.0",
   "private": true,
-  "description": "One character profile, three looks: stylized 3D, low-poly 3D and layered 2D. Renderer-agnostic core, renderers and designer UI.",
+  "description": "One character profile, three looks: stylized 3D, low-poly 3D and eight-direction 2D sprites. Renderer-agnostic core, renderers and designer UI.",
   "type": "module",
   "license": "UNLICENSED",
   "exports": {
@@ -17,6 +17,14 @@
     "./renderer-three": {
       "types": "./dist/types/renderers/three/index.d.ts",
       "import": "./dist/lib/renderer-three.js"
+    },
+    "./renderer-sprites": {
+      "types": "./dist/types/renderers/sprites/index.d.ts",
+      "import": "./dist/lib/renderer-sprites.js"
+    },
+    "./sprites": {
+      "types": "./dist/types/sprites/index.d.ts",
+      "import": "./dist/lib/sprites.js"
     },
     "./ui": {
       "types": "./dist/types/ui/index.d.ts",

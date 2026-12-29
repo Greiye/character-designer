@@ -13,6 +13,8 @@ export default defineConfig({
         core: 'src/core/index.ts',
         'renderer-2d': 'src/renderers/layered2d/index.ts',
         'renderer-three': 'src/renderers/three/index.ts',
+        'renderer-sprites': 'src/renderers/sprites/index.ts',
+        sprites: 'src/sprites/index.ts',
         ui: 'src/ui/index.ts',
         'content-placeholder': 'src/content/placeholder/index.ts',
         'content-stylized': 'src/content/stylized/index.ts',
