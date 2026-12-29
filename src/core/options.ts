@@ -31,6 +31,8 @@ export interface ViewOptions {
   clothLooseness: number;
   /** Pulling hair, accessories and clothes with the mouse or a finger. */
   drag: boolean;
+  /** Eyes and head follow the mouse, in views that can. */
+  lookAtPointer: boolean;
   /** Soft weight on the chest and hips of bodies that have it. */
   bodyPhysics: boolean;
   /** 1 as designed; higher swings further and slower. */
@@ -73,7 +75,7 @@ export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
   idle: true, blink: true, tPose: false, speed: 1,
   hairPhysics: true, hairBounce: 1,
   clothPhysics: true, clothLooseness: 1,
-  drag: true,
+  drag: true, lookAtPointer: true,
   bodyPhysics: true, bodySoftness: 1,
   wind: false, windStrength: 0.5, windDirection: 45,
   hidden: [],

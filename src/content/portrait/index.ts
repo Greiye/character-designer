@@ -1,17 +1,18 @@
 /**
  * Portraits: an anime bust drawn in code from the character's own parts and
- * colors. `drawPortrait` is one frame; `PortraitRenderer` moves it.
+ * colors, from any side (see `space.ts`). `drawPortrait` is one frame; `PortraitRenderer` moves it.
  */
 import type { CharacterData } from '../../core/types';
 import { OPTION_SHOTS } from '../placeholder/icons';
-import type { PortraitArt, PortraitCrop, PortraitFrame } from '../../renderers/portrait/types';
-import { withRaceShape } from '../placeholder/races';
-import { bodyLook, drawBody } from './body';
+import { TURN, type PortraitArt, type PortraitCrop, type PortraitFrame } from '../../renderers/portrait/types';
+import { raceOf, withRaceShape } from '../placeholder/races';
+import { bodyLook, drawBody, drawNape } from './body';
 import { drawArmor, drawBackItem, drawTop } from './clothes';
 import { drawEarrings, drawGlasses, drawHat, drawNeckwear } from './extras';
 import { castHair, drawHairBack, drawHairFront, drawHairTies } from './hair';
-import { drawBeard, drawBlush, drawBrows, drawEars, drawEyes, drawHead, drawMouth, drawNose, drawRacePieces, facePose, mixPose, type FacePose } from './face';
-import { CX, PORTRAIT_SIZE, type Ctx } from './kit';
+import { drawBeard, drawBlush, drawBrows, drawEars, drawEyes, drawHead, drawMouth, drawNose, drawRacePieces, facePose, mixPose, seeFace, seeHead, type FacePose } from './face';
+import { CX, PORTRAIT_SIZE, inside, poly, type Ctx } from './kit';
+import { onto, viewAt } from './space';
 
 export { facePose, mixPose, type FacePose } from './face';
 export { PORTRAIT_SIZE } from './kit';
@@ -25,7 +26,7 @@ const PIVOT = 540;
 export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFrame<FacePose>): void {
   const c = withRaceShape(character);
   const body = bodyLook(c);
-  const hair = { x: f.hair, tip: f.hairTip, wave: f.wave, clock: f.clock };
+  const hair = { x: f.hair, tip: f.hairTip, wave: f.wave, clock: f.clock, spin: f.spin ?? 0 };
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -41,39 +42,75 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
     ctx.scale(1 + 0.004 * f.breath, 1 + 0.009 * f.breath);
     ctx.translate(-CX, -PORTRAIT_SIZE.height - LIFT);
   };
-  /** Follows the head; `depth` slides nearer layers further when it turns. */
-  const onHead = (depth: number) => {
+  const onHead = () => {
     ctx.translate(CX, PIVOT - (PORTRAIT_SIZE.height - PIVOT) * 0.009 * f.breath);
     ctx.rotate(f.tilt);
-    ctx.translate(-CX + f.turn * depth, -PIVOT + f.nod);
+    ctx.translate(-CX, -PIVOT + f.nod);
   };
+  const head = (draw: () => void) => part(() => { onHead(); draw(); });
+  const trunk = (draw: () => void) => part(() => { breathing(); draw(); });
 
-  part(() => { breathing(); drawBackItem(ctx, c, body); });
-  part(() => { onHead(-5); drawHairBack(ctx, c, hair); });
-  part(() => {
-    breathing();
-    drawBody(ctx, c, body);
-    drawTop(ctx, c, body);
-    drawArmor(ctx, c, body);
-    drawNeckwear(ctx, c, body, hair);
+  const yaw = f.yaw ?? 0;
+  const at = viewAt(yaw);
+  const view = viewAt(yaw + f.turn * TURN, f.pitch ?? 0);
+  const packBehind = at.cos > -0.15;
+
+  if (packBehind) trunk(() => drawBackItem(ctx, c, body, at));
+  head(() => {
+    drawRacePieces(ctx, c, view, true, false);
+    drawHairTies(ctx, c, view, false);
+    drawHairBack(ctx, c, hair, view);
   });
-  part(() => { onHead(-2); drawEars(ctx, c); drawEarrings(ctx, c, hair); });
-  part(() => { onHead(3); drawHead(ctx, c, body, (color) => castHair(ctx, c, hair, color)); drawBeard(ctx, c, body); });
-  const eyes = { face: f.face, blink: f.blink, lookX: f.lookX, lookY: f.lookY };
-  part(() => {
-    onHead(9);
-    drawBlush(ctx, c, f.face.blush * (1 - 0.7 * Math.min(1, body.masc)));
-    drawNose(ctx, c, body);
-    drawMouth(ctx, c, body, f.face);
-    drawRacePieces(ctx, c, false);
-    drawEyes(ctx, c, body, eyes);
-    drawBrows(ctx, c, body, f.face);
-    drawGlasses(ctx, c);
+  trunk(() => {
+    drawBody(ctx, c, body, at);
+    drawTop(ctx, c, body, at);
+    drawArmor(ctx, c, body, at);
+    drawNeckwear(ctx, c, body, hair, at);
   });
-  part(() => { onHead(6); drawHairTies(ctx, c); drawHairFront(ctx, c, hair); });
-  // Brows show faintly through the bangs, the way anime portraits draw them.
-  part(() => { onHead(9); ctx.globalAlpha = 0.35; drawBrows(ctx, c, body, f.face); });
-  part(() => { onHead(5); drawRacePieces(ctx, c, true); drawHat(ctx, c); });
+  head(() => {
+    drawEars(ctx, c, view, false);
+    drawEarrings(ctx, c, hair, view, false);
+    const seen = seeHead(c, body, view);
+    drawHead(ctx, seen, c, (color) => castHair(ctx, c, hair, view, color));
+    drawBeard(ctx, c, body, view);
+    const face = onto(ctx, seen, 'front');
+    const flat = onto(ctx, seeFace(c, body, view), 'front');
+    drawBlush(face, c, f.face.blush * (1 - 0.7 * Math.min(1, body.masc)));
+    drawNose(face, c, body);
+    drawMouth(face, c, body, f.face);
+    drawRacePieces(ctx, c, view, false, true);
+    // The far eye ends at the edge of the face.
+    const edge = seeHead(c, body, view, Math.round(9 * Math.max(0, view.cos) ** 8));
+    if (view.cos > -0.2) inside(ctx, poly(edge.outline(118, 520)), () => {
+      drawEyes(flat, c, body, { face: f.face, blink: f.blink, lookX: f.lookX, lookY: f.lookY });
+      drawBrows(flat, c, body, f.face);
+    });
+    drawGlasses(ctx, c, body, view);
+    drawEars(ctx, c, view, true);
+    drawEarrings(ctx, c, hair, view, true);
+  });
+  // From behind, the neck is nearer than the jaw.
+  if (view.cos < -0.25) trunk(() => drawNape(ctx, c, body, at));
+  if (!packBehind) trunk(() => drawBackItem(ctx, c, body, at));
+  head(() => {
+    drawHairFront(ctx, c, hair, view, (tucked) => {
+      const pointed = !!raceOf(c).ears;
+      if (!tucked && !pointed) return;
+      ctx.save();
+      // Hair slips behind the ear as the head turns.
+      if (!pointed) ctx.globalAlpha = Math.min(1, Math.max(0, (Math.abs(view.sin) - 0.3) / 0.25));
+      drawEars(ctx, c, view, true);
+      drawEarrings(ctx, c, hair, view, true);
+      ctx.restore();
+    });
+    drawHairTies(ctx, c, view, true);
+    // Brows show faintly through the bangs, the way anime portraits draw them.
+    ctx.globalAlpha = 0.4;
+    drawBrows(onto(ctx, seeFace(c, body, view), 'front'), c, body, f.face);
+    ctx.globalAlpha = 1;
+    drawRacePieces(ctx, c, view, true, true);
+    drawHat(ctx, c, body, view);
+  });
   ctx.restore();
 }
 
