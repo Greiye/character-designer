@@ -83,6 +83,8 @@ const FINGERS = 'M 196 330 V 236 Q 212 212 228 236 V 200 Q 246 176 264 200 V 196
 /** Pictures of the parts that are out of frame on the bust. */
 export const ICONS_2D: Record<string, LayerDef[]> = {
   'bottom.pants': icon([PANTS, 'pants']),
+  'bottom.fitted': icon([shape('M 162 172 H 350 L 356 380 L 332 600 H 278 L 256 300 L 234 600 H 180 L 156 380 Z') + line('M 256 178 V 300') + line('M 166 208 H 346'), 'pants']),
+  'bottom.shorts': icon([shape('M 156 192 H 356 L 392 500 H 272 L 256 330 L 240 500 H 120 Z') + line('M 256 198 V 330') + mirrored(line('M 160 226 Q 190 246 202 198') + line('M 124 478 H 238')), 'pants']),
   'bottom.cargo': icon(
     [PANTS + mirrored(shape('M 128 372 h 62 v 84 h -66 Z', LIGHT) + shape('M 126 364 h 66 v 26 h -67 Z')), 'pants'],
     [mirrored(shape('M 146 320 L 244 314 L 242 336 L 145 342 Z')), 'straps'],

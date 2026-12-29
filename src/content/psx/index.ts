@@ -1,24 +1,32 @@
 /**
- * The PSX look: one original heroine on a budget of about 1,350 triangles, a
- * 512 px texture for body and face and a 256 px one for the hair, all painted
- * in code. She takes the character's colors, face parts, expression and face
- * paint, and plays every clip of the Humanoid rig. She wears her own outfit
- * and hair, so clothes, armor and hairstyles don't change her.
+ * The PSX look: low-poly characters in the style of late-1990s games, on a
+ * budget of 1,357 triangles, a 512 px texture for body and clothes and a
+ * 256 px one for the hair, all painted in code. Two bodies share one texture
+ * layout, so every garment and hairstyle fits both. They take the character's
+ * colors, face parts, expression and face paint, and play every clip of the
+ * Humanoid rig. Armor, hats, glasses and jewelry don't show here yet.
  */
 import * as THREE from 'three';
 import type { CharacterData } from '../../core';
 import type { BuildContext, ThreeBinding, ThreePack } from '../../renderers/three/types';
 import { HUMANOID_ANIMATIONS, HUMANOID_CLIP_SHOULDERS, humanoidAnimations } from '../humanoid/animations';
-import { reshapeFemaleCm } from '../humanoid/female';
 import { HUMANOID_PROPS } from '../humanoid/props';
 import { buildHumanoidSkeleton, humanoidJoints } from '../humanoid/rig';
+import type { Reshape } from '../lowpoly/body';
 import { drawFace } from '../placeholder/face';
+import { raceStature } from '../placeholder/races';
 import { placeholderRegistry } from '../placeholder/registry';
-import { psxModel } from './model';
-import { PSX_FACE_LAYOUT, PSX_TINTS, paintBody, paintHair, placeFace, psxColors } from './paint';
+import { reshapeCm } from '../lowpoly/figure';
+import { PSX_TINTS, psxColors } from './colors';
+import { figureOf } from './figures';
+import { SHAPE_SLOTS, psxModel } from './model';
+import { PSX_FACE_LAYOUT, PSX_MAN_LAYOUT, paintBody, paintHair, paintScalp, placeFace } from './paint';
 import { BODY_SIZE, HAIR_SIZE } from './regions';
+import { outfitOf } from './wear';
 
 export { psxModel } from './model';
+export { PSX_HAIR } from './hair';
+export { PSX_CLOTHES } from './wear';
 
 const canvas = (size: number): HTMLCanvasElement | null => {
   if (typeof document === 'undefined') return null;
@@ -41,28 +49,41 @@ const lit = (map: THREE.Texture | null) => new THREE.MeshLambertMaterial({ map, 
 class HairPaint {
   private readonly canvas = canvas(HAIR_SIZE);
   readonly texture = this.canvas ? pixelated(new THREE.CanvasTexture(this.canvas)) : null;
-  private color = '';
+  private key = '';
 
   update(character: CharacterData): void {
     const colors = psxColors(character.tints);
-    if (colors.hair === this.color) return;
-    this.color = colors.hair;
+    const { hair } = character.parts;
+    const key = `${!!hair} ${hair ? colors.hair : colors.skin}`;
+    if (key === this.key) return;
+    this.key = key;
     const ctx = this.canvas?.getContext('2d');
     if (!ctx || !this.texture) return;
-    paintHair(ctx, colors);
+    if (hair) paintHair(ctx, colors);
+    else paintScalp(ctx, colors);
     this.texture.needsUpdate = true;
   }
+}
+
+function widen(g: THREE.BufferGeometry, reshape: Reshape): THREE.BufferGeometry {
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, ...(reshape(p.getX(i) * 100, p.getY(i) * 100, p.getZ(i) * 100).map((v) => v / 100) as THREE.Vector3Tuple));
+  return g;
 }
 
 const HEAD_SCALE = 1.08;
 /** The Humanoid's neck is long for her: her head sits this much lower than the rig's, meters. */
 const HEAD_DROP = 0.06;
 
-function build(ctx: BuildContext): THREE.Object3D {
-  const model = psxModel();
-  const { root, skeleton: own } = buildHumanoidSkeleton(reshapeFemaleCm);
+function build(ctx: BuildContext, id: string): THREE.Object3D {
+  const figure = figureOf(id);
+  const model = psxModel(ctx.character.parts);
+  const reshape = reshapeCm(id);
+  /** The heroine is modeled on her own joints; the man takes the body type's build. */
+  const shaped = (g: THREE.BufferGeometry) => (figure === 'man' ? widen(g, reshape) : g);
+  const { root, skeleton: own } = buildHumanoidSkeleton(reshape);
   const byName = new Map(own.bones.map((b) => [b.name, b]));
-  const at = new Map<string, THREE.Vector3>(Object.entries(humanoidJoints(reshapeFemaleCm)));
+  const at = new Map<string, THREE.Vector3>(Object.entries(humanoidJoints(reshape)));
   const springs = model.joints.map(({ name, parent, at: point, spring }) => {
     const bone = new THREE.Bone();
     bone.name = name;
@@ -86,8 +107,8 @@ function build(ctx: BuildContext): THREE.Object3D {
   const map = (ctx.textureMaterial() as THREE.MeshToonMaterial).map;
   const hair = new HairPaint();
   hair.update(ctx.character);
-  const body = new THREE.SkinnedMesh(model.body.geometry(names), lit(map && pixelated(map)));
-  const locks = new THREE.SkinnedMesh(model.hair.geometry(names), lit(hair.texture));
+  const body = new THREE.SkinnedMesh(shaped(model.body.geometry(names)), lit(map && pixelated(map)));
+  const locks = new THREE.SkinnedMesh(shaped(model.hair.geometry(names)), lit(hair.texture));
   locks.material.addEventListener('dispose', () => hair.texture?.dispose());
   body.name = 'psx';
   locks.name = 'psxHair';
@@ -105,7 +126,7 @@ const bare = new WeakMap<HTMLCanvasElement, { canvas: HTMLCanvasElement; key: st
 
 const parts: Record<string, ThreeBinding> = {};
 for (const { id, slot } of placeholderRegistry.parts) {
-  if (slot === 'body') parts[id] = { kind: 'procedural', build };
+  if (slot === 'body') parts[id] = { kind: 'procedural', variantsBy: [...SHAPE_SLOTS], build: (ctx) => build(ctx, id) };
   else if (slot === 'eyes' || slot === 'brows' || slot === 'mouth') parts[id] = { kind: 'face' };
 }
 
@@ -121,6 +142,7 @@ export const psxPack: ThreePack = {
     earR: { position: [-0.078, 1.665 - HEAD_DROP, 0], bone: 'head' },
     neck: { position: [0, 1.5, 0.01], bone: 'neck' },
   },
+  stature: raceStature,
   animations: humanoidAnimations(),
   animationInfo: HUMANOID_ANIMATIONS,
   props: HUMANOID_PROPS,
@@ -129,21 +151,22 @@ export const psxPack: ThreePack = {
   tPoseAnimation: 'tPose',
   face: {
     size: 512,
-    draw: (ctx, character, options) => drawFace(ctx, character, { ...options, layout: PSX_FACE_LAYOUT, features: ['eyes', 'brows', 'mouth'] }),
+    draw: (ctx, character, options) => drawFace(ctx, character, { ...options, layout: figureOf(character.parts.body) === 'man' ? PSX_MAN_LAYOUT : PSX_FACE_LAYOUT, features: ['eyes', 'brows', 'mouth'] }),
   },
   texture: {
     size: BODY_SIZE,
     tintChannels: [...PSX_TINTS],
     draw: (ctx, character, { face }) => {
       const colors = psxColors(character.tints);
-      const key = JSON.stringify(colors);
+      const outfit = outfitOf(character.parts);
+      const key = JSON.stringify([outfit, colors]);
       let kept = bare.get(ctx.canvas);
       if (!kept) bare.set(ctx.canvas, (kept = { canvas: canvas(BODY_SIZE)!, key: '' }));
       const under = kept.canvas.getContext('2d');
       if (!under) return;
       if (kept.key !== key) {
         kept.key = key;
-        paintBody(under, colors);
+        paintBody(under, colors, outfit);
       }
       ctx.clearRect(0, 0, BODY_SIZE, BODY_SIZE);
       ctx.drawImage(kept.canvas, 0, 0);
@@ -154,6 +177,7 @@ export const psxPack: ThreePack = {
   springColliders: [
     { position: [0, 1.705 - HEAD_DROP, 0.006], radius: 0.095, bone: 'head' },
     { position: [0, 1.3, -0.005], radius: 0.1, bone: 'chest' },
+    { position: [0, 1.36, -0.035], radius: 0.09, bone: 'chest' },
     { position: [0.08, 1.38, -0.01], radius: 0.075, bone: 'chest' },
     { position: [-0.08, 1.38, -0.01], radius: 0.075, bone: 'chest' },
   ],
