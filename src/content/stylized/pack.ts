@@ -23,6 +23,7 @@ import { BUILDS, DEFAULT_BODY, bodyKey, buildOf, isFemale, physiqueOf, type Phys
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { OPTION_SHOTS } from '../placeholder/icons';
 import { headAccessories } from './accessories';
+import { CutGarments, cutFrom } from './cuts';
 import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './cloth';
 import {
   HumanAsset,
@@ -47,7 +48,7 @@ import type { FaceFit } from '../skin/face';
 import { SkinLayer } from '../skin/layer';
 import { bareSkin, paintSkin } from './skin';
 import { FEMALE_SOFT_BODIES, SoftCage } from './soft';
-import { WORN_PARTS, WORN_SLOTS, dress, ramp, type BodySpot, type Outfit } from './wear';
+import { WORN_PARTS, WORN_SLOTS, dress, ramp, showsSkin, type BodySpot, type Outfit } from './wear';
 
 /** Hair and beard parts, and the models they wear. */
 const HAIR: Record<string, string> = {
@@ -152,6 +153,9 @@ function shapedBody(human: HumanAsset, character: CharacterData): Shaped {
     };
   });
 }
+/** Under swimwear the skin image has no underwear, so all of it can carry tattoos. */
+const allSkin = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+allSkin.needsUpdate = true;
 const v3 = (p: [number, number, number]) => new THREE.Vector3(...p);
 
 interface BoundMesh {
@@ -274,6 +278,9 @@ class Figure {
   private readonly animeHead: AnimeHead | null = null;
   /** Tattoos and the like, makeup and face paint. The anime face has its own texture for what is on it. */
   private readonly details: SkinLayer;
+  /** Where its skin image shows skin: read by `details`. */
+  private readonly bare: { value: THREE.Texture } | null;
+  private readonly underwear: THREE.Texture | null;
   /** Face paint, decoded. The anime head has its own. */
   private paint: HTMLImageElement | null = null;
   private paintKey: string | null = null;
@@ -284,7 +291,7 @@ class Figure {
 
   constructor(
     private readonly assets: StylizedAssets,
-    private readonly shared: { spots: BodySpot[] },
+    private readonly shared: { spots: BodySpot[]; cuts: CutGarments },
     character: CharacterData,
     private readonly anime?: AnimeOptions,
   ) {
@@ -340,7 +347,9 @@ class Figure {
     this.skinIndex = human.raw(`skin.${this.sex}.idx`) as Uint16Array;
     const bare = anime ? null : new THREE.CanvasTexture(bareSkin(assets.images[`skin.${this.sex}`]));
     if (bare) bare.flipY = false;
-    this.details = new SkinLayer(this.info.joints, { ...(bare ? { bare: { value: bare }, drawFace: { fit: () => this.faceFit, from: this.info.eye[2] - 0.06 } } : {}), face: anime ? facePlace(headFrame(this.info)) : { unit: [this.paintUnit, this.paintUnit], at: [this.info.eye[1], 104] } });
+    this.underwear = bare;
+    this.bare = bare ? { value: bare } : null;
+    this.details = new SkinLayer(this.info.joints, { ...(this.bare ? { bare: this.bare, drawFace: { fit: () => this.faceFit, from: this.info.eye[2] - 0.06 } } : {}), face: anime ? facePlace(headFrame(this.info)) : { unit: [this.paintUnit, this.paintUnit], at: [this.info.eye[1], 104] } });
     this.addSkin();
     if (anime) {
       this.animeHead = new AnimeHead(this.info, (...mesh) => this.skinned(...mesh), this.hairSway, this.hairPinch, anime, this.details);
@@ -645,18 +654,19 @@ class Figure {
     if (name.startsWith('q.')) return this.addOutfitPiece(name);
     const { human } = this.assets;
     const id = `g.${name}`;
-    const info = human.garment(id)!;
+    const made = this.shared.cuts.get(name, this.sex);
+    const info = made ?? human.garment(id)!;
     const seen = outfit.seen[name];
     const kept = outfit.kept[name];
     const inset = outfit.inset[name];
     const cap = outfit.cap[name];
     const back = outfit.back[name] ?? 0;
-    const ref = human.raw(`${id}.ref`);
-    const w = human.raw(`${id}.w`);
-    const h = human.floats(`${id}.h`);
-    const off = human.floats(`${id}.off`);
+    const ref = made?.ref ?? human.raw(`${id}.ref`);
+    const w = made?.w ?? human.raw(`${id}.w`);
+    const h = made?.h.slice() ?? human.floats(`${id}.h`);
+    const off = made?.off.slice() ?? human.floats(`${id}.off`);
     const count = h.length;
-    const pressed = PRESSED.has(name);
+    const pressed = PRESSED.has(cutFrom(name) ?? name);
     if (inset || cap || pressed) {
       const { spots } = this.shared;
       for (let i = 0; i < count; i++) {
@@ -684,11 +694,11 @@ class Figure {
     const geometry = new THREE.BufferGeometry();
     const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
     geometry.setAttribute('position', position);
-    geometry.setAttribute('uv', new THREE.BufferAttribute(human.floats(`${id}.uv`), 2));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(made?.uv ?? human.floats(`${id}.uv`), 2));
     // Baked in the builder: fold shading, and distances to the hem and seams for stitching.
-    geometry.setAttribute('shade', new THREE.BufferAttribute(human.raw(`${id}.ao`) as Uint8Array, 1, true));
-    geometry.setAttribute('stitch', new THREE.BufferAttribute(pad4(human.raw(`${id}.st`) as Int8Array), 4, true));
-    let triangles = human.raw(`${id}.idx`) as Uint16Array;
+    geometry.setAttribute('shade', new THREE.BufferAttribute(made?.ao ?? (human.raw(`${id}.ao`) as Uint8Array), 1, true));
+    geometry.setAttribute('stitch', new THREE.BufferAttribute(pad4(made?.st ?? (human.raw(`${id}.st`) as Int8Array)), 4, true));
+    let triangles = made?.idx ?? (human.raw(`${id}.idx`) as Uint16Array);
     if (seen) {
       triangles = triangles.filter((_, i, all) => seen(this.shared.spots[ref[all[i - (i % 3)]! * 4]!]!));
     }
@@ -760,7 +770,7 @@ class Figure {
     const weight = human.raw('skinWeight');
     const isArm = HUMANOID_BONES.map((b) => /Arm|Hand/.test(b));
     for (const def of CLOTH) {
-      const parts = def.parts.filter((n) => names.includes(n)).map((n) => this.garments.get(n)!);
+      const parts = names.filter((n) => def.parts.includes(cutFrom(n) ?? n)).map((n) => this.garments.get(n)!);
       if (!parts.length) continue;
       const used = new Set<number>();
       for (const { ref, w } of parts) for (let i = 0; i < ref.length; i++) if (w[i]) used.add(ref[i]!);
@@ -1101,7 +1111,8 @@ class Figure {
     const hairTint = character.tints.hair ?? '#3b2a2a';
     const paint = character.face?.paint ?? null;
     const { images } = this.assets;
-    const skinKey = JSON.stringify([skinTint, hairTint, parts.beard, !!parts.hair]);
+    const swim = showsSkin(parts);
+    const skinKey = JSON.stringify([skinTint, hairTint, swim, parts.beard, !!parts.hair]);
     if (this.anime) {
       if (skinTint !== this.skinKey) {
         this.skinKey = skinTint;
@@ -1112,11 +1123,13 @@ class Figure {
       }
     } else if (skinKey !== this.skinKey) {
       this.skinKey = skinKey;
+      this.bare!.value = swim ? allSkin : this.underwear!;
       paintSkin(this.skinCanvas, images[`skin.${this.sex}`], images[`mask.${this.sex}`], {
         skin: skinTint,
         hair: hairTint,
         beard: parts.beard ?? null,
         scalp: !!parts.hair,
+        swim,
         mean: this.assets.human.meta.skinMean[this.sex],
       });
       this.skinMap.needsUpdate = true;
@@ -1162,6 +1175,7 @@ class Figure {
       // A garment that is partly left out doesn't cover all it could.
       if (!seen[name] && !kept[name] && human.has(mask)) human.raw(mask).forEach((bits, i) => (covered[i] = covered[i]! | bits));
     }
+    this.shared.cuts.covered(garments.filter((name) => !kept[name]), this.sex, seen)?.forEach((bits, i) => (covered[i] = covered[i]! | bits));
     if (this.anime) {
       const src = human.raw(`skin.${this.sex}.src`);
       const rest = this.body.skin;
@@ -1423,6 +1437,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     return { x: base[v * 3]!, y: spotY[v]!, z: spotZ[v]!, along: arm > 0.4 ? Math.max(0, ((x - shoulder[0]) * reachX + (y - shoulder[1]) * reachY) / (reachX ** 2 + reachY ** 2)) : -1 };
   });
 
+  const cuts = new CutGarments(human, spots);
   const figures = new WeakMap<THREE.Object3D, Figure>();
   const scanCache = new Map<string, Promise<ScanData | null>>();
   const scanFor = (character: CharacterData): Promise<ScanData | null> => {
@@ -1464,7 +1479,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       kind: 'procedural',
       variantKey: bodyKey,
       build: (ctx) => {
-        const figure = new Figure(assets, { spots }, ctx.character, options.anime);
+        const figure = new Figure(assets, { spots, cuts }, ctx.character, options.anime);
         figure.group.name = 'human';
         figures.set(figure.group, figure);
         return new THREE.Group().add(figure.group); // the renderer renames what it gets

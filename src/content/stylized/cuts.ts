@@ -1,0 +1,541 @@
+/**
+ * Garments that aren't in the asset files: cut in the browser, out of the
+ * clothing base every garment lies on or out of a garment that has its folds
+ * already. An outline says what to keep, as metres to the nearest edge, so
+ * hems and necklines come out smooth on any body.
+ */
+import { MODELED_ON, type HumanAsset, type Sex } from './human';
+import { ramp, type BodySpot } from './wear';
+
+/** What `Figure.addGarment` needs of a garment, from the asset or from here. */
+export interface GarmentData {
+  /** Four base vertices per vertex, and how much each counts (of 255). */
+  ref: Uint16Array;
+  w: Uint8Array;
+  /** Metres off the base along its normal, and any other way. */
+  h: Float32Array;
+  off: Float32Array;
+  uv: Float32Array;
+  /** Fold shading, 255 is none. */
+  ao: Uint8Array;
+  /** Distance to the hem and to two seams, 127 is 63.5 mm. */
+  st: Int8Array;
+  idx: Uint16Array | Uint32Array;
+  tint: string;
+  mat: string;
+  shade: number;
+}
+
+interface Cloth {
+  tint: string;
+  mat: string;
+  shade?: number;
+}
+interface CutDef extends Cloth {
+  /** `drape` is the skin-tight clothing base, `skirt` one skirt around both legs; else a garment of the asset. */
+  from: string;
+  /** Metres to the nearest edge, negative outside. */
+  keep(s: BodySpot): number;
+  /** Metres off the base; on top of the garment it is cut from. */
+  lift: number | ((s: BodySpot) => number);
+  /** Metres to move, for shapes the base doesn't have. */
+  push?(s: BodySpot): readonly [number, number, number];
+  /** How often triangles are split for round edges: all of a coarse base, or the ones along the outline. */
+  fine?: number;
+  /** The skin under it is left out, up to this far inside the edge (meters; true: 7 mm). */
+  hides?: boolean | number;
+}
+/** Soles, under the whole foot. */
+interface SoleDef extends Cloth {
+  thick: number;
+  /** Metres it stands out around the foot. */
+  wide: number;
+}
+/** Small solid shapes at a place on the body: knots and cords. */
+interface KnotDef extends Cloth {
+  at: { x: number; y: number; z: number };
+  lift: number;
+  /** Tubes: points in metres from the place, with their half-widths across and through. */
+  tubes: readonly (readonly (readonly [x: number, y: number, z: number, wide: number, thick: number])[])[];
+}
+
+const min = Math.min;
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const linear = (x: number, from: number, to: number) => Math.min(1, Math.max(0, (x - from) / (to - from)));
+/** Nothing on the arms. */
+const noArms = (keep: (s: BodySpot) => number) => (s: BodySpot) => (s.along >= 0 ? min(-0.004 - s.along * 0.4, 0.152 - Math.abs(s.x)) : keep(s));
+const ARM = 0.49;
+/** Sleeves up to a share of the arm. */
+const sleeve = (to: number) => ({ along }: BodySpot) => (along >= 0 ? (to - along) * ARM : 1);
+
+// Outlines of swimwear. The chest is at (0.07, 1.30), the arms start at 1.36, the crotch is at 0.83.
+const band = noArms(({ x, y }) => min(y - 1.222, 1.372 - 0.03 * linear(Math.abs(x), 0.07, 0.16) - y));
+const bikini = noArms(({ x, y, z }) => {
+  const under = min(y - 1.212, 1.238 - y);
+  if (z < 0) return under;
+  const cup = min(y - 1.212, lerp(0.083, 0.012, linear(y, 1.235, 1.4)) - Math.abs(Math.abs(x) - 0.08), 1.402 - y);
+  return Math.max(under, cup);
+});
+const halter = noArms(({ x, y, z }) => (z < -0.045 ? -1 : y > 1.474 && z < 0.045 ? min(y - 1.488, 1.505 - y) : min(y - 1.385, 1.5 - y, 0.006 - Math.abs(Math.abs(x) - lerp(0.082, 0.07, linear(y, 1.4, 1.49))))));
+const suitTop = noArms(({ x, y, z }) => {
+  const ax = Math.abs(x);
+  const neck = (z > 0.01 ? 1.345 + (ax / 0.09) ** 2 * 0.07 : 1.2 + (ax / 0.09) ** 2 * 0.09) - y;
+  const side = 1.352 + Math.max(0, 0.135 - ax) * 1.6 - 0.04 * linear(ax, 0.12, 0.165) - y;
+  const strap = min(y - 1.2, 0.0145 - Math.abs(ax - lerp(0.112, 0.092, linear(y, 1.33, 1.47))));
+  return Math.max(min(neck, side), strap);
+});
+const tank = noArms(({ x, y, z }) => {
+  const ax = Math.abs(x);
+  const neck = (z > 0.01 ? 1.385 : 1.44) + (ax / 0.08) ** 2 * (z > 0.01 ? 0.09 : 0.04) - y;
+  return min(neck, y < 1.29 ? 0.1 : lerp(0.2, 0.128, linear(y, 1.29, 1.4)) - ax);
+});
+/** The opening of a leg, from the crotch up over the hip. */
+const leg = ({ x, z }: BodySpot, hip: number) => lerp(0.812, hip, linear(Math.abs(x), 0.022, 0.16) ** 0.85) - (z < 0 ? 0.03 * linear(Math.abs(x), 0, 0.05) * (1 - linear(Math.abs(x), 0.1, 0.16)) : 0);
+const briefs = (waist: number) => (s: BodySpot) => (s.along >= 0 ? -1 : min(waist + (s.z < 0.02 ? 0.018 : 0) - s.y, s.y - leg(s, 0.905)));
+
+/** The jacket's front opening, wider. */
+const tiedFront = ({ x, y, z }: BodySpot) => (z < 0.02 ? 1 : Math.abs(x) - lerp(0, 0.075, linear(y, 1.25, 1.48)));
+const tied = (s: BodySpot) => (s.along >= 0 ? (0.3 - s.along) * ARM : min(s.y - lerp(1.205, 1.222, linear(Math.abs(s.x), 0, 0.14)), tiedFront(s)));
+const foot = (keep: (s: BodySpot) => number) => (s: BodySpot) => min(keep(s), 0.2 - s.y);
+/** Middle of the foot, and how far out from it: -1 to 1. */
+const across = ({ x }: BodySpot) => (Math.abs(x) - 0.109) / 0.058;
+/** Left hip, where a sarong is tied, around the body in turns. */
+const TIE = 0.125;
+const slit = ({ x, y, z }: BodySpot) => {
+  const turn = Math.atan2(x, z - 0.02) / (Math.PI * 2);
+  return (Math.abs(turn - TIE) - 0.006 - 0.075 * linear(0.98 - y, 0.01, 0.55)) * 1.0;
+};
+
+/** Stretches over the crease between the legs instead of following it. */
+const smooth = ({ x, y }: BodySpot) => 0.0045 + 0.008 * (1 - linear(Math.abs(x), 0, 0.035)) * (1 - linear(y, 0.85, 0.94));
+/** Skirts are wide at the waist; these ones hold on by themselves. */
+const close = ({ x, y }: BodySpot) => 0.02 * linear(y, 0.9, 0.98) * linear(Math.abs(x), 0.03, 0.12);
+
+const CUTS: Record<string, CutDef> = {
+  swimBand: { from: 'drape', keep: band, lift: 0.0045, tint: 'outfitPrimary', mat: 'cloth', hides: true },
+  swimBandTrim: { from: 'drape', keep: band, lift: 0.0035, tint: 'outfitSecondary', mat: 'cloth', hides: true },
+  bikini: { from: 'drape', keep: bikini, lift: 0.0045, tint: 'outfitPrimary', mat: 'cloth', hides: 0.022 },
+  bikiniCord: { from: 'drape', keep: halter, lift: 0.0042, tint: 'outfitSecondary', mat: 'webbing', fine: 3 },
+  suitTop: { from: 'drape', keep: (s) => min(suitTop(s), s.y - 0.9), lift: 0.0045, tint: 'outfitPrimary', mat: 'cloth', hides: true },
+  suit: { from: 'drape', keep: (s) => min(suitTop(s), briefs(2)(s)), lift: smooth, tint: 'outfitPrimary', mat: 'cloth', hides: 0.04 },
+  briefs: { from: 'drape', keep: briefs(0.975), lift: smooth, tint: 'pants', mat: 'cloth', hides: true },
+  tank: { from: 'tee', keep: tank, lift: 0, tint: 'outfitPrimary', mat: 'cloth', fine: 1, hides: true },
+  tankMark: { from: 'tee', keep: ({ x, y, z }) => (z < 0.03 ? -1 : (0.05 - Math.abs(x) - Math.abs(y - 1.17) * 0.95) * 0.8), lift: 0.0012, tint: 'outfitSecondary', mat: 'cloth', fine: 1 },
+  openShirt: { from: 'jacket', keep: sleeve(0.42), lift: 0.002, tint: 'outfitPrimary', mat: 'linen', fine: 1 },
+  openShirtTrim: { from: 'jacketTrim', keep: () => 1, lift: 0.002, tint: 'outfitPrimary', mat: 'linen', shade: 0.93, fine: 0 },
+  tied: { from: 'tee', keep: tied, lift: 0.001, tint: 'outfitPrimary', mat: 'linen', fine: 1 },
+  tiedEdge: { from: 'tee', keep: (s) => min(tied(s), s.z < 0.02 || s.along >= 0 ? -1 : 0.016 - tiedFront(s)), lift: 0.003, tint: 'outfitPrimary', mat: 'linen', shade: 0.93, fine: 1 },
+  shirt: { from: 'field', keep: sleeve(0.4), lift: -0.003, tint: 'outfitPrimary', mat: 'linen', fine: 1, hides: true },
+  shirtTrim: { from: 'fieldTrim', keep: () => 1, lift: -0.003, tint: 'outfitPrimary', mat: 'linen', shade: 0.95, fine: 0 },
+  shirtCollar: { from: 'fieldCollar', keep: () => 1, lift: -0.003, tint: 'outfitPrimary', mat: 'linen', shade: 0.95, fine: 0 },
+  sweater: { from: 'under', keep: (s) => (s.along >= 0 ? 1 : s.y - 0.895), lift: 0.004, tint: 'outfitPrimary', mat: 'rib', fine: 1, hides: true },
+  sweaterNeck: {
+    from: 'drape', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 1.462 - 0.03 * linear(-s.z, -0.05, 0.03), 0.118 - Math.abs(s.x))), tint: 'outfitPrimary', mat: 'rib', shade: 0.96,
+    // Stands up along the neck, past the end of the base.
+    lift: ({ y }) => 0.0115 - 0.003 * ramp(y, 1.47, 1.54), push: ({ y, z }) => [0, 0.034 * ramp(y, 1.475 + 0.25 * Math.max(0, -z - 0.01), 1.535), 0],
+  },
+  hoodie: { from: 'field', keep: (s) => (s.along >= 0 ? 1 : s.y - 0.872), lift: 0.001, tint: 'outfitPrimary', mat: 'cloth', fine: 0, hides: true },
+  hoodieHem: { from: 'field', keep: (s) => (s.along >= 0 ? -1 : min(0.91 - s.y, s.y - 0.87)), lift: 0.003, tint: 'outfitPrimary', mat: 'rib', shade: 0.86, fine: 1 },
+  hoodieCuff: { from: 'fieldCuff', keep: () => 1, lift: 0.001, tint: 'outfitPrimary', mat: 'rib', shade: 0.86, fine: 0 },
+  hoodiePouch: { from: 'field', keep: ({ x, y, z, along }) => (z < 0.03 || along >= 0 ? -1 : min(y - 0.915, 1.1 - y, 0.115 - Math.abs(x), 0.158 - Math.abs(x) - (y - 0.98) * 0.72)), lift: 0.004, tint: 'outfitPrimary', mat: 'cloth', shade: 0.95, fine: 1 },
+  // The hood lies folded over the shoulders and down the back.
+  hood: {
+    from: 'drape', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 1.452 + 0.09 * linear(-s.z, -0.03, 0.045), 0.128 - Math.abs(s.x), 1.522 - s.y)), tint: 'outfitPrimary', mat: 'cloth', shade: 0.97,
+    lift: ({ y, z }) => 0.017 + (0.012 + 0.032 * linear(-z, -0.03, 0.035)) * Math.sin(Math.PI * linear(y, lerp(1.45, 1.36, linear(-z, -0.03, 0.045)), 1.522)) ** 0.7,
+    push: ({ y, z }) => [0, 0.018 * ramp(y, 1.46, 1.51) + 0.012 * linear(-z, -0.02, 0.03), 0],
+  },
+  hoodCord: { from: 'field', keep: ({ x, y, z }) => (z < 0.03 ? -1 : min(0.0045 - Math.abs(Math.abs(x) - 0.036), y - 1.29, 1.45 - y)), lift: 0.0055, tint: 'outfitSecondary', mat: 'webbing', fine: 2 },
+
+  trunks: { from: 'cargo', keep: ({ y }) => y - 0.6, lift: 0.001, tint: 'pants', mat: 'cloth', fine: 1, hides: 0.05 },
+  trunksWaist: { from: 'drape', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 0.85, 0.978 - s.y)), lift: 0.0055, tint: 'pants', mat: 'rib', shade: 0.92 },
+  trunksStripe: { from: 'cargo', keep: ({ x, y, z }) => min(y - 0.6, 0.93 - y, Math.abs(x) < 0.12 ? -1 : 0.011 - Math.abs(z - 0.02)), lift: 0.0025, tint: 'outfitSecondary', mat: 'cloth', fine: 1 },
+  denim: { from: 'pants', keep: ({ y }) => y - 0.735, lift: 0.001, tint: 'pants', mat: 'canvas', fine: 1, hides: 0.04 },
+  denimCuff: { from: 'pants', keep: ({ y }) => min(y - 0.73, 0.758 - y), lift: 0.0035, tint: 'pants', mat: 'canvas', shade: 1.3, fine: 1 },
+  denimWaist: { from: 'drape', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 0.85, 0.974 - s.y)), lift: 0.0055, tint: 'pants', mat: 'canvas', shade: 0.86 },
+  skirt: { from: 'robeSkirt', keep: ({ y }) => min(y - 0.56, 0.992 - y), lift: (s) => 0.022 * ramp(0.95 - s.y, 0, 0.36) - close(s), tint: 'pants', mat: 'canvas', fine: 1 },
+  skirtWaist: { from: 'robeSkirt', keep: ({ y }) => min(y - 0.958, 0.996 - y), lift: (s) => 0.003 - close(s), tint: 'pants', mat: 'canvas', shade: 0.86, fine: 1 },
+  sarong: { from: 'robeSkirt', keep: (s) => min(s.y - 0.36, 0.985 - s.y, slit(s)), lift: (s) => -close(s), tint: 'pants', mat: 'linen', fine: 1 },
+  sarongHem: { from: 'robeSkirt', keep: (s) => min(s.y - 0.36, 0.385 - s.y, slit(s)), lift: 0.0015, tint: 'outfitSecondary', mat: 'linen', fine: 1 },
+
+  sandalStraps: { from: 'drape', keep: foot((s) => min(s.y - 0.012, Math.max(0.017 - Math.abs(s.z - 0.128), min(0.013 - Math.abs(s.z - 0.065), 0.1 - s.y), 0.0085 - Math.abs(s.y - 0.132 - s.z * 0.1)))), lift: 0.004, tint: 'shoes', mat: 'leather', fine: 3 },
+  flipStraps: { from: 'drape', keep: foot((s) => min(s.y - 0.012, 0.0075 - Math.abs(s.z - lerp(0.182, 0.085, Math.min(1, Math.abs(across(s) + 0.3) / 0.75) ** 0.85)) * 0.72)), lift: 0.004, tint: 'shoes', mat: 'rubber', fine: 3 },
+};
+
+const cord = (side: number, long: number) => [[0, 0, 0, 0.0028, 0.0028], [side * 0.008, -0.02, 0.004, 0.0028, 0.0028], [side * 0.012, -long, 0.002, 0.0028, 0.0028], [side * 0.012, -long - 0.008, 0.002, 0.004, 0.004]] as const;
+const lump = (r: number) => [[-r, 0, 0, r * 0.35, r * 0.35], [-r * 0.6, 0, 0, r * 0.75, r * 0.7], [0, 0, 0, r * 0.95, r * 0.8], [r * 0.6, 0, 0, r * 0.75, r * 0.7], [r, 0, 0, r * 0.35, r * 0.35]] as const;
+const end = (side: number, x: number, y: number, wide: number) => [[0, 0, 0, wide * 0.4, 0.004], [side * x * 0.45, y * 0.4, 0.007, wide * 0.9, 0.004], [side * x, y, 0.003, wide, 0.0025]] as const;
+const KNOTS: Record<string, KnotDef> = {
+  trunksCord: { at: { x: 0, y: 0.95, z: 0.13 }, lift: 0.011, tint: 'outfitSecondary', mat: 'webbing', tubes: [lump(0.007), cord(1, 0.075), cord(-1, 0.085)] },
+  tiedKnot: { at: { x: 0, y: 1.22, z: 0.14 }, lift: 0.018, tint: 'outfitPrimary', mat: 'linen', shade: 0.97, tubes: [lump(0.019), end(1, 0.045, -0.085, 0.015), end(-1, 0.038, -0.095, 0.015)] },
+  bikiniKnot: { at: { x: 0, y: 1.225, z: -0.07 }, lift: 0.008, tint: 'outfitSecondary', mat: 'webbing', tubes: [lump(0.0085), [[0, 0, 0, 0.004, 0.002], [0.018, -0.04, -0.004, 0.005, 0.002], [0.024, -0.085, -0.002, 0.005, 0.002]], [[0, 0, 0, 0.004, 0.002], [-0.016, -0.045, -0.004, 0.005, 0.002], [-0.02, -0.095, -0.002, 0.005, 0.002]]] },
+  sarongKnot: { at: { x: 0.1, y: 0.965, z: 0.1 }, lift: 0.022, tint: 'pants', mat: 'linen', shade: 0.97, tubes: [lump(0.02), end(1, 0.035, -0.13, 0.02), end(-1, 0.02, -0.15, 0.018)] },
+};
+
+const SOLES: Record<string, SoleDef> = {
+  sandalSole: { thick: 0.013, wide: 0.006, tint: 'shoes', mat: 'leather', shade: 0.62 },
+};
+
+/** Every garment that is made here. */
+export const CUT_GARMENTS: readonly string[] = [...Object.keys(CUTS), ...Object.keys(KNOTS), ...Object.keys(SOLES)];
+
+/** The asset garment one is cut from, whose cloth it moves like. */
+export const cutFrom = (name: string): string | undefined => CUTS[name]?.from;
+
+/** Pairs of [this body, the average one], ascending. */
+const through = (pairs: readonly (readonly [number, number])[], v: number) => {
+  let i = 1;
+  while (i < pairs.length - 1 && v > pairs[i]![0]) i++;
+  const [a, b] = [pairs[i - 1]!, pairs[i]!];
+  return lerp(a[1], b[1], (v - a[0]) / (b[0] - a[0]));
+};
+type Pairs = readonly (readonly [number, number])[];
+/**
+ * From the bodies' own heights to the ones outlines are written in, at knees,
+ * crotch, hips, waist, under the chest, chest, armpits, collarbones and neck;
+ * and what depth and width need there to match.
+ */
+const MEASURES: Record<Sex, { y: Pairs; z: Pairs; x: Pairs }> = {
+  m: {
+    y: [[0, 0], [0.552, 0.51], [0.883, 0.838], [1.054, 0.955], [1.217, 1.093], [1.289, 1.212], [1.388, 1.297], [1.453, 1.36], [1.491, 1.409], [1.541, 1.485], [1.566, 1.51]],
+    z: [[0.88, 0.035], [1.2, 0.03], [1.39, 0.045], [1.49, 0.05], [1.55, 0.09]],
+    x: [[0, 1], [2, 1]],
+  },
+  f: {
+    y: [[0, 0], [0.543, 0.51], [0.846, 0.838], [1, 0.955], [1.16, 1.09], [1.245, 1.212], [1.335, 1.297], [1.4, 1.36], [1.441, 1.409], [1.494, 1.485], [1.515, 1.51]],
+    z: [[0.85, 0.042], [1.2, 0.022], [1.335, 0], [1.41, 0.045], [1.5, 0.09]],
+    x: [[0.9, 0.82], [1, 0.85], [1.09, 1.1], [1.24, 0.95], [1.3, 0.92], [1.4, 1.18], [1.5, 1.3]],
+  },
+};
+/** The places outlines are measured in, taken from the body itself: a level hem comes out level on it. */
+export function ownSpots(human: HumanAsset, sex: Sex, spots: readonly BodySpot[]): BodySpot[] {
+  const at = human.floats(`pos.${MODELED_ON[sex]}`);
+  const own = MEASURES[sex];
+  const within = (pairs: Pairs, v: number) => through(pairs, Math.min(pairs[pairs.length - 1]![0], Math.max(pairs[0]![0], v)));
+  return spots.map((s, v) => {
+    if (s.along >= 0) return s;
+    // Feet as they are, from the heel at 0.
+    if (s.y < 0.17) return { x: s.x, y: at[v * 3 + 1]!, z: at[v * 3 + 2]! + 0.087, along: -1 };
+    const y = through(own.y, at[v * 3 + 1]!);
+    return { x: at[v * 3]! * within(own.x, y), y, z: at[v * 3 + 2]! + within(own.z, at[v * 3 + 1]!), along: s.along };
+  });
+}
+
+interface Vertex {
+  /** Base vertices and their shares, together 1. */
+  mix: Map<number, number>;
+  h: number;
+  off: number[];
+  uv: number[];
+  ao: number;
+  seams: [number, number];
+  keep: number;
+}
+
+const spotOf = (mix: Map<number, number>, spots: readonly BodySpot[]): BodySpot => {
+  const s = { x: 0, y: 0, z: 0, along: 0 };
+  let arm = 0;
+  for (const [v, k] of mix) {
+    const at = spots[v]!;
+    s.x += at.x * k;
+    s.y += at.y * k;
+    s.z += at.z * k;
+    if (at.along >= 0) {
+      arm += k;
+      s.along += at.along * k;
+    }
+  }
+  s.along = arm > 0.5 ? s.along / arm : -1;
+  return s;
+};
+
+function between(a: Vertex, b: Vertex, t: number, keep: number): Vertex {
+  const mix = new Map<number, number>();
+  for (const [v, k] of a.mix) mix.set(v, k * (1 - t));
+  for (const [v, k] of b.mix) mix.set(v, (mix.get(v) ?? 0) + k * t);
+  const m = (p: number, q: number) => lerp(p, q, t);
+  return { mix, h: m(a.h, b.h), off: a.off.map((v, i) => m(v, b.off[i]!)), uv: a.uv.map((v, i) => m(v, b.uv[i]!)), ao: m(a.ao, b.ao), seams: [m(a.seams[0], b.seams[0]), m(a.seams[1], b.seams[1])], keep };
+}
+
+function source(human: HumanAsset, from: string, spots: readonly BodySpot[]): { vertices: Vertex[]; triangles: ArrayLike<number> } {
+  if (from === 'drape' || from === 'skirt') {
+    const triangles = human.raw(`${from}.idx`);
+    const vertices: Vertex[] = [];
+    for (const v of triangles) {
+      const { x, y, z, along } = spots[v]!;
+      vertices[v] ??= { mix: new Map([[v, 1]]), h: 0, off: [0, 0, 0], uv: along >= 0 ? [Math.atan2(z, y - 1.2) * 0.06, Math.abs(x)] : [Math.atan2(x, z + 0.02) * 0.15, y], ao: 235, seams: [127, 127], keep: 0 };
+    }
+    return { vertices, triangles };
+  }
+  const id = `g.${from}`;
+  const [ref, w, ao, st] = ['ref', 'w', 'ao', 'st'].map((k) => human.raw(`${id}.${k}`)) as [Uint16Array, Uint8Array, Uint8Array, Int8Array];
+  const [h, off, uv] = ['h', 'off', 'uv'].map((k) => human.floats(`${id}.${k}`)) as [Float32Array, Float32Array, Float32Array];
+  const vertices = Array.from(h, (height, i): Vertex => {
+    const mix = new Map<number, number>();
+    for (let r = i * 4; r < i * 4 + 4; r++) if (w[r]) mix.set(ref[r]!, (mix.get(ref[r]!) ?? 0) + w[r]! / 255);
+    return { mix, h: height, off: [off[i * 3]!, off[i * 3 + 1]!, off[i * 3 + 2]!], uv: [uv[i * 2]!, uv[i * 2 + 1]!], ao: ao[i]!, seams: [st[i * 3 + 1]!, st[i * 3 + 2]!], keep: st[i * 3]! / 2000 };
+  });
+  return { vertices, triangles: human.raw(`${id}.idx`) };
+}
+
+/** Vertices to typed arrays. Four base vertices each: a fifth hardly ever counts for much. */
+function pack(vertices: readonly Vertex[], idx: readonly number[], def: Cloth): GarmentData {
+  const n = vertices.length;
+  const data: GarmentData = {
+    ref: new Uint16Array(n * 4), w: new Uint8Array(n * 4), h: new Float32Array(n), off: new Float32Array(n * 3), uv: new Float32Array(n * 2), ao: new Uint8Array(n), st: new Int8Array(n * 3),
+    idx: n > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), tint: def.tint, mat: def.mat, shade: def.shade ?? 1,
+  };
+  vertices.forEach((v, i) => {
+    const top = [...v.mix].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const total = top.reduce((sum, [, k]) => sum + k, 0);
+    let left = 255;
+    top.forEach(([ref, k], r) => {
+      const share = r === top.length - 1 ? left : Math.min(left, Math.round((k / total) * 255));
+      data.ref[i * 4 + r] = ref;
+      data.w[i * 4 + r] = share;
+      left -= share;
+    });
+    for (let r = top.length; r < 4; r++) data.ref[i * 4 + r] = top[0]![0];
+    data.h[i] = v.h;
+    data.off.set(v.off, i * 3);
+    data.uv.set(v.uv, i * 2);
+    data.ao[i] = v.ao;
+    data.st.set([Math.min(127, Math.max(0, v.keep * 2000)), v.seams[0], v.seams[1]], i * 3);
+  });
+  return data;
+}
+
+function tailor(human: HumanAsset, def: CutDef, spots: readonly BodySpot[]): GarmentData {
+  const base = source(human, def.from, spots);
+  const net = def.from === 'drape' || def.from === 'skirt';
+  const vertices = base.vertices;
+  /** Metres to the edge of what it is cut from. */
+  const own = vertices.map((v) => (net ? 1 : v.keep));
+  const measure = (v: Vertex) => def.keep(spotOf(v.mix, spots));
+  vertices.forEach((v) => (v.keep = measure(v)));
+  let triangles: number[] = [];
+  for (let t = 0; t < base.triangles.length; t += 3) {
+    const [a, b, c] = [base.triangles[t]!, base.triangles[t + 1]!, base.triangles[t + 2]!];
+    // Outlines bend, so triangles just outside may still hold a bit of one.
+    if (Math.max(vertices[a]!.keep, vertices[b]!.keep, vertices[c]!.keep) > (net ? -0.09 : -0.03)) triangles.push(a, b, c);
+  }
+  const middles = new Map<number, number>();
+  const edge = (a: number, b: number) => Math.min(a, b) * 1e6 + Math.max(a, b);
+  for (let level = 0; level < (def.fine ?? 2); level++) {
+    middles.clear();
+    const middle = (a: number, b: number) => {
+      const key = edge(a, b);
+      let m = middles.get(key);
+      if (m === undefined) {
+        const v = between(vertices[a]!, vertices[b]!, 0.5, 0);
+        v.keep = measure(v);
+        m = vertices.push(v) - 1;
+        own[m] = (own[a]! + own[b]!) / 2;
+        middles.set(key, m);
+      }
+      return m;
+    };
+    // The garments of the asset are fine enough away from the outline.
+    const near = (a: number, b: number) => net || Math.min(Math.abs(vertices[a]!.keep), Math.abs(vertices[b]!.keep)) < 0.016 / 2 ** level;
+    const next: number[] = [];
+    for (let t = 0; t < triangles.length; t += 3) {
+      const [a, b, c] = [triangles[t]!, triangles[t + 1]!, triangles[t + 2]!];
+      const corners = [a, b, c];
+      const split = corners.map((v, k) => near(v, corners[(k + 1) % 3]!));
+      const count = split.filter(Boolean).length;
+      if (count === 3) {
+        const [ab, bc, ca] = [middle(a, b), middle(b, c), middle(c, a)];
+        next.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+      } else if (count) {
+        // Turned so that the first edge is split, and the last one isn't.
+        const k = [0, 1, 2].find((i) => split[i] && !split[(i + 2) % 3])!;
+        const [p, q, o] = [corners[k]!, corners[(k + 1) % 3]!, corners[(k + 2) % 3]!];
+        const pq = middle(p, q);
+        if (count === 1) next.push(p, pq, o, pq, q, o);
+        else {
+          const qo = middle(q, o);
+          next.push(p, pq, o, pq, q, qo, pq, qo, o);
+        }
+      } else next.push(a, b, c);
+    }
+    triangles = [];
+    const far = (net ? -0.09 : -0.03) / 2 ** (level + 1);
+    for (let t = 0; t < next.length; t += 3) if (Math.max(vertices[next[t]!]!.keep, vertices[next[t + 1]!]!.keep, vertices[next[t + 2]!]!.keep) > far) triangles.push(next[t]!, next[t + 1]!, next[t + 2]!);
+  }
+  // Clip, sharing the new vertices between neighbours.
+  const out: number[] = [];
+  const cuts = new Map<number, number>();
+  const rims: [number, number][] = [];
+  for (let t = 0; t < triangles.length; t += 3) {
+    const ring: number[] = [];
+    const ends: number[] = [];
+    let leaving = false;
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [triangles[t + k]!, triangles[t + ((k + 1) % 3)]!];
+      const [ka, kb] = [vertices[a]!.keep, vertices[b]!.keep];
+      if (ka > 0) ring.push(a);
+      if (ka > 0 === kb > 0) continue;
+      const key = edge(a, b);
+      let m = cuts.get(key);
+      if (m === undefined) {
+        const q = ka / (ka - kb);
+        m = vertices.push(between(vertices[a]!, vertices[b]!, q, 0)) - 1;
+        own[m] = lerp(own[a]!, own[b]!, q);
+        cuts.set(key, m);
+      }
+      ring.push(m);
+      ends.push(m);
+      if (ka > 0) leaving = ends.length === 1;
+    }
+    for (let k = 2; k < ring.length; k++) out.push(ring[0]!, ring[k - 1]!, ring[k]!);
+    if (ends.length === 2) rims.push(leaving ? [ends[0]!, ends[1]!] : [ends[1]!, ends[0]!]);
+  }
+  const used = [...new Set(out)];
+  const at = new Map(used.map((v, i) => [v, i]));
+  const worn = used.map((v): Vertex => {
+    const vertex = vertices[v]!;
+    const spot = spotOf(vertex.mix, spots);
+    const [x, y, z] = def.push?.(spot) ?? [0, 0, 0];
+    const lift = typeof def.lift === 'number' ? def.lift : def.lift(spot);
+    return { ...vertex, h: vertex.h + lift, off: [vertex.off[0]! + x, vertex.off[1]! + y, vertex.off[2]! + z], keep: Math.min(Math.max(0, vertex.keep), own[v]!) };
+  });
+  const idx = out.map((v) => at.get(v)!);
+  // The edge folds in, so the cloth has a thickness.
+  const inner = new Map<number, [number, number]>();
+  const fold = (v: number): [number, number] => {
+    let pair = inner.get(v);
+    if (!pair) {
+      const top = worn[at.get(v)!]!;
+      pair = [worn.push({ ...top }) - 1, worn.push({ ...top, h: top.h - (net ? 0.006 : 0.004), ao: top.ao * 0.7 }) - 1];
+      inner.set(v, pair);
+    }
+    return pair;
+  };
+  for (const [a, b] of rims) {
+    if (!at.has(a) || !at.has(b)) continue;
+    const [[a0, a1], [b0, b1]] = [fold(a), fold(b)];
+    idx.push(a0, a1, b1, a0, b1, b0);
+  }
+  return pack(worn, idx, def);
+}
+
+/** A slab in the outline of the foot, from the floor up to its skin. */
+function sole(def: SoleDef, spots: readonly BodySpot[], verts: Iterable<number>, at: Float32Array): GarmentData {
+  const vertices: Vertex[] = [];
+  const idx: number[] = [];
+  for (const side of [1, -1]) {
+    const foot = [...verts].filter((v) => spots[v]!.x * side > 0 && spots[v]!.y < 0.045).map((v) => ({ v, p: [at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!] as const }));
+    const [back, front] = [Math.min(...foot.map(({ p }) => p[2])), Math.max(...foot.map(({ p }) => p[2]))];
+    const middle = foot.reduce((sum, { p }) => sum + p[0], 0) / foot.length;
+    const rows = 13;
+    // Half the outline each: the inner and outer edge from heel to toe, rounded at both ends.
+    const edges = Array.from({ length: rows }, (_, i) => {
+      const t = -Math.cos((i / (rows - 1)) * Math.PI);
+      const z = lerp(back - def.wide, front + def.wide, (t + 1) / 2);
+      const near = foot.filter(({ p }) => Math.abs(p[2] - Math.min(front - 0.03, Math.max(back + 0.02, z))) < 0.022).map(({ p }) => p[0]);
+      const round = Math.sqrt(Math.max(0, 1 - Math.max(0, Math.abs(t) - 0.55) ** 2 / 0.2026));
+      return [Math.min(...near) - def.wide, Math.max(...near) + def.wide].map((x) => [lerp(middle, x, round), z] as const);
+    });
+    const ring = [...edges.map((e) => e[0]!), ...edges.slice(1, -1).reverse().map((e) => e[1]!)];
+    const add = (x: number, y: number, z: number, ao: number) => {
+      const near = foot.reduce((a, b) => (Math.hypot(a.p[0] - x, a.p[2] - z) < Math.hypot(b.p[0] - x, b.p[2] - z) ? a : b));
+      return vertices.push({ mix: new Map([[near.v, 1]]), h: 0, off: [x - near.p[0], y - near.p[1], z - near.p[2]], uv: [x, z], ao, seams: [127, 127], keep: 0.06 }) - 1;
+    };
+    const [upper, wall0, wall1] = [ring.map(([x, z]) => add(x, def.thick, z, 235)), ring.map(([x, z]) => add(x, def.thick, z, 200)), ring.map(([x, z]) => add(x, 0.001, z, 150))];
+    const center = add(middle, def.thick, (back + front) / 2, 235);
+    ring.forEach((_, i) => {
+      const j = (i + 1) % ring.length;
+      idx.push(center, upper[i]!, upper[j]!, wall0[i]!, wall1[i]!, wall1[j]!, wall0[i]!, wall1[j]!, wall0[j]!);
+    });
+  }
+  return pack(vertices, idx, def);
+}
+
+function tie(def: KnotDef, spots: readonly BodySpot[], verts: Iterable<number>): GarmentData {
+  let [near, best] = [0, Infinity];
+  for (const v of verts) {
+    const { x, y, z, along } = spots[v]!;
+    const d = (x - def.at.x) ** 2 + (y - def.at.y) ** 2 + (z - def.at.z) ** 2 + (along >= 0 ? 1 : 0);
+    if (d < best) [near, best] = [v, d];
+  }
+  const vertices: Vertex[] = [];
+  const idx: number[] = [];
+  const sides = 8;
+  for (const tube of def.tubes) {
+    const first = vertices.length;
+    tube.forEach(([x, y, z, wide, thick], i) => {
+      const [p, q] = [tube[Math.max(0, i - 1)]!, tube[Math.min(tube.length - 1, i + 1)]!];
+      const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
+      const l = Math.hypot(dx, dy) || 1;
+      for (let s = 0; s < sides; s++) {
+        const a = (s / sides) * Math.PI * 2;
+        const [u, v] = [Math.cos(a) * wide, Math.sin(a) * thick];
+        // Across the tube, in the plane of the body.
+        vertices.push({ mix: new Map([[near, 1]]), h: def.lift, off: [x - (dy / l) * u, y + (dx / l) * u, z + v], uv: [x + s * 0.004, y], ao: 225 - 40 * Math.max(0, -Math.sin(a)), seams: [127, 127], keep: 0.06 });
+      }
+      if (i) for (let s = 0; s < sides; s++) {
+        const [a, b] = [first + (i - 1) * sides + s, first + (i - 1) * sides + ((s + 1) % sides)];
+        idx.push(a, a + sides, b, b, a + sides, b + sides);
+      }
+    });
+    for (const ring of [first, vertices.length - sides]) for (let s = 2; s < sides; s++) idx.push(ring, ring + s - 1, ring + s);
+  }
+  return pack(vertices, idx, def);
+}
+
+/** Makes garments once for each sex; every character wears the same ones. */
+export class CutGarments {
+  private readonly made = new Map<string, GarmentData>();
+  private readonly spots: Record<Sex, readonly BodySpot[]>;
+  constructor(
+    private readonly human: HumanAsset,
+    private readonly shared: readonly BodySpot[],
+  ) {
+    const spots = this.shared;
+    this.spots = { m: ownSpots(human, 'm', spots), f: ownSpots(human, 'f', spots) };
+  }
+
+  get(name: string, sex: Sex): GarmentData | null {
+    const key = `${name}.${sex}`;
+    let data = this.made.get(key);
+    if (!data) {
+      const spots = this.spots[sex];
+      const skin = () => new Set(this.human.raw('drape.idx'));
+      if (CUTS[name]) data = tailor(this.human, CUTS[name], spots);
+      else if (KNOTS[name]) data = tie(KNOTS[name], spots, skin());
+      else if (SOLES[name]) data = sole(SOLES[name], spots, skin(), this.human.floats(`pos.${MODELED_ON[sex]}`));
+      else return null;
+      this.made.set(key, data);
+    }
+    return data;
+  }
+
+  /** Which triangles of the skin these garments cover, bit by bit. `seen` says where one shows, if not everywhere. */
+  covered(names: readonly string[], sex: Sex, seen: Partial<Record<string, (s: BodySpot) => boolean>> = {}): Uint8Array | null {
+    const hiding = names.filter((name) => CUTS[name]?.hides);
+    const defs = hiding.map((name) => CUTS[name]);
+    if (!defs.length) return null;
+    const [src, ref, bary, idx] = ['src', 'ref', 'b', 'idx'].map((n) => this.human.raw(`skin.${sex}.${n}`)) as [Uint16Array, Uint16Array, Uint8Array, Uint16Array];
+    // One cut from a garment covers no more than that one does.
+    const masks = defs.map((def) => (this.human.has(`hide.${sex}.g.${def!.from}`) ? this.human.raw(`hide.${sex}.g.${def!.from}`) : null));
+    const out = new Uint8Array(Math.ceil(idx.length / 24));
+    for (let t = 0; t < idx.length / 3; t++) {
+      const shown: BodySpot[] = [];
+      const corners = [0, 1, 2].map((k) => {
+        const mix = new Map<number, number>();
+        const v = src[idx[t * 3 + k]!]! * 3;
+        for (let r = v; r < v + 3; r++) if (bary[r]) mix.set(ref[r]!, (mix.get(ref[r]!) ?? 0) + bary[r]! / 255);
+        shown.push(spotOf(mix, this.shared));
+        return spotOf(mix, this.spots[sex]);
+      });
+      const mean = (...s: BodySpot[]): BodySpot => {
+        const of = (get: (at: BodySpot) => number) => s.reduce((sum, at) => sum + get(at), 0) / s.length;
+        return { x: of((at) => at.x), y: of((at) => at.y), z: of((at) => at.z), along: s.some((at) => at.along < 0) ? -1 : of((at) => at.along) };
+      };
+      // Outlines bend, so the middle is checked too.
+      const [a, b, c] = corners as [BodySpot, BodySpot, BodySpot];
+      const places = [a, b, c, mean(a, b), mean(b, c), mean(c, a), mean(a, b, c)];
+      if (defs.some((def, i) => shown.every((s) => seen[hiding[i]!]?.(s) ?? true) && (!masks[i] || (masks[i][t >> 3]! >> (t & 7)) & 1) && places.every((at) => def!.keep(at) > (typeof def!.hides === 'number' ? def!.hides : 0.007)))) out[t >> 3]! |= 1 << (t & 7);
+    }
+    return out;
+  }
+}

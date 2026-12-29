@@ -26,6 +26,25 @@ function ribs(b: Brush, x: number, y: number, w: number, h: number, color: strin
   b.line([[x, y], [x + w, y]], 1.6, dark(color, 0.75), 0.8);
 }
 
+type Points = readonly (readonly [number, number])[];
+
+/** Paints only inside an outline: necklines, armholes and leg openings. */
+function within(b: Brush, points: Points, draw: () => void): void {
+  const { ctx } = b;
+  ctx.save();
+  ctx.beginPath();
+  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+  ctx.clip();
+  draw();
+  ctx.restore();
+}
+/** The same, in the torso strip's pixels across and centimeters up. */
+const torsoLine = (...points: [x: number, cm: number][]) => points.map(([x, cm]) => [x, torsoY(cm)] as const);
+
+const SWIM_TOPS = ['top.bikini', 'top.swimsuit'];
+const SWIM_BOTTOMS = ['bottom.briefs', 'bottom.sarong'];
+
 /** Skin and plain underwear: what every garment is painted over. */
 export const paintSkin: Draw = (ctx, c, o) => {
   const shadow = mix(flush(c.skin, 0.3), '#3a1a24', 0.5);
@@ -39,12 +58,14 @@ export const paintSkin: Draw = (ctx, c, o) => {
   b.line([[0, torsoY(121)], [0, torsoY(106)]], 4, shadow, 0.35).line([[w, torsoY(142)], [w, torsoY(98)]], 5, shadow, 0.4);
   b.spot(0, torsoY(106), 3, 4, shadow, 0.8).spot(206, torsoY(133), 22, 22, light(c.skin, 0.4), 0.3);
   const cotton = '#d9d5cb';
-  if (o.figure === 'heroine') {
+  if (o.figure === 'heroine' && ![...SWIM_TOPS, 'top.tank'].includes(o.top?.id ?? '')) {
     // A sports top.
+    const cotton = o.top?.id === 'top.tied' ? c.outfitSecondary : '#d9d5cb';
     b.shape([[0, torsoY(133)], [44, torsoY(137)], [56, torsoY(147)], [78, torsoY(147)], [92, torsoY(134)], [150, torsoY(133)], [186, torsoY(147)], [206, torsoY(147)], [214, torsoY(137)], [w, torsoY(135)], [w, torsoY(118)], [0, torsoY(118)]], cotton);
     b.box(0, torsoY(120), w, 7, dark(cotton, 0.3)).spot(44, torsoY(123), 46, 9, '#170f1e', 0.3);
   }
-  b.box(0, torsoY(98), w, h, cotton).box(0, torsoY(98), w, 8, dark(cotton, 0.3)).shade([[0, 0], [1, -0.4]], false, [0, torsoY(98), w, h - torsoY(98)]);
+  const swim = o.top?.id === 'top.swimsuit' || SWIM_BOTTOMS.includes(o.bottom?.id ?? '');
+  if (!swim) b.box(0, torsoY(98), w, h, cotton).box(0, torsoY(98), w, 8, dark(cotton, 0.3)).shade([[0, 0], [1, -0.4]], false, [0, torsoY(98), w, h - torsoY(98)]);
   b.done();
 
   const a = new Brush(ctx, BODY.arm, 21);
@@ -55,7 +76,8 @@ export const paintSkin: Draw = (ctx, c, o) => {
   l.darkTone = '#4a1c20';
   l.box(0, 0, l.w, l.h, c.skin).strokes(flush(c.skin, 0.2), 160, 16, 1.5, undefined, 0.09);
   for (const x of [0, l.w]) l.spot(x, legY(51.5), 15, 14, flush(c.skin, 0.5), 0.35).spot(x, legY(53), 8, 6, light(c.skin, 0.6), 0.4).spot(x, legY(34), 8, 50, light(c.skin, 0.5), 0.3);
-  l.shade(ROUND_LEG, true).box(0, 0, l.w, legY(84), cotton).line([[0, legY(84)], [l.w, legY(84)]], 2, dark(cotton, 0.6));
+  l.shade(ROUND_LEG, true);
+  if (!swim) l.box(0, 0, l.w, legY(84), cotton).line([[0, legY(84)], [l.w, legY(84)]], 2, dark(cotton, 0.6));
   l.done();
   const f = new Brush(ctx, BODY.foot, 23);
   f.box(0, 0, f.w, f.h, c.skin).shade([[0, 0.1], [1, -0.4]]);
@@ -239,7 +261,178 @@ const TOPS: Record<string, Draw> = {
     a.shade(ROUND_ARM, true);
     a.done();
   },
+  'top.shirt': (ctx, c) => {
+    const cloth = c.outfitPrimary;
+    const b = onTorso(ctx, 89, 50);
+    const { w, h } = b;
+    b.box(0, 0, w, h, cloth).strokes(cloth, 280, 20, 1.4).shade([[0, 0.14], [0.4, 0], [0.95, -0.24]]);
+    creases(b);
+    // Buttoned front, a pocket and the yoke.
+    b.box(0, 0, 9, h, light(cloth, 0.12)).line([[9, 0], [9, h]], 1.8, dark(cloth, 0.6), 0.85);
+    for (const cm of [140, 131, 122, 113, 104, 95]) b.spot(3, torsoY(cm), 3, 3, dark(c.outfitSecondary, 0.2), 1);
+    b.box(32, torsoY(133), 36, 34, light(cloth, 0.08)).line([[32, torsoY(133)], [32, torsoY(133) + 30], [50, torsoY(133) + 36], [68, torsoY(133) + 30], [68, torsoY(133)]], 1.6, dark(cloth, 0.55), 0.8).line([[32, torsoY(133)], [68, torsoY(133)]], 2.4, dark(cloth, 0.6), 0.85);
+    b.line(torsoLine([62, 141], [128, 138], [w, 137]), 1.8, dark(cloth, 0.55), 0.8).line(torsoLine([0, 90.6], [w, 90.6]), 2, dark(cloth, 0.6), 0.85);
+    b.done();
+    shortSleeve(ctx, c, 16, cloth);
+  },
+  'top.sweater': (ctx, c) => {
+    const cloth = c.outfitPrimary;
+    const b = onTorso(ctx, 90, 51);
+    const { w, h } = b;
+    b.box(0, 0, w, h, cloth).strokes(cloth, 200, 14, 1.5);
+    for (let x = 3; x < w; x += 7) b.line([[x, 0], [x, h]], 1.6, dark(cloth, 0.5), 0.35).line([[x + 2.4, 0], [x + 2.4, h]], 1.2, light(cloth, 0.5), 0.3);
+    b.shade([[0, 0.14], [0.4, 0], [0.95, -0.28]]);
+    creases(b);
+    ribs(b, 0, torsoY(94), w, 40, cloth);
+    b.done();
+    const a = onArm(ctx, 50, 52);
+    a.box(0, 0, a.w, a.h, cloth).strokes(cloth, 160, 14, 1.5);
+    for (let x = 3; x < a.w; x += 7) a.line([[x, 0], [x, a.h]], 1.6, dark(cloth, 0.5), 0.35);
+    for (const [at, k] of [[20, 0.2], [24, 0.28], [28, 0.24], [40, 0.16]] as const) a.fold([6, armY(at)], [a.w / 2, armY(at + 2.2)], [a.w - 6, armY(at - 1)], 7, k);
+    ribs(a, 0, armY(46), a.w, 40, cloth);
+    a.shade(ROUND_ARM, true).done();
+  },
+  'top.hoodie': (ctx, c) => {
+    const cloth = c.outfitPrimary;
+    const b = onTorso(ctx, 88, 53);
+    const { w, h } = b;
+    b.box(0, 0, w, h, cloth).strokes(cloth, 300, 20, 1.4).shade([[0, 0.14], [0.35, 0.02], [0.95, -0.3]]);
+    creases(b);
+    // The pouch in front, and the cords.
+    const pouch = torsoLine([0, 109], [34, 109], [58, 99], [58, 94], [0, 94]);
+    b.shape(pouch, light(cloth, 0.07)).line(pouch.slice(0, 4), 2.4, dark(cloth, 0.65), 0.9).line(pouch.slice(1, 3).map(([x, y]) => [x - 4, y] as const), 1.2, light(cloth, 0.45), 0.6);
+    b.line(torsoLine([13, 142], [15, 134], [13, 125]), 4.4, dark(cloth, 0.7)).line(torsoLine([13, 142], [15, 134], [13, 125]), 2.6, c.outfitSecondary);
+    ribs(b, 0, torsoY(92.4), w, 40, cloth);
+    b.done();
+    const a = onArm(ctx, 50, 54);
+    a.box(0, 0, a.w, a.h, cloth).strokes(cloth, 240, 18, 1.5);
+    for (const [at, k] of [[19, 0.4], [23, 0.55], [27, 0.6], [31, 0.5], [42, 0.4]] as const) a.fold([4, armY(at)], [a.w / 2, armY(at + 2.2)], [a.w - 4, armY(at - 1)], 6, k);
+    ribs(a, 0, armY(46), a.w, 40, cloth);
+    a.shade(ROUND_ARM, true).done();
+  },
+  'top.tank': (ctx, c) => {
+    const cloth = c.outfitPrimary;
+    const b = onTorso(ctx, 91, 55);
+    const { w, h } = b;
+    const neck = torsoLine([0, 136], [20, 137.5], [36, 142], [46, 150]);
+    const arm = torsoLine([84, 150], [84, 142], [96, 134], [128, 128], [164, 133], [176, 142], [178, 150]);
+    const back = torsoLine([206, 150], [222, 143], [w, 141]);
+    within(b, [...neck, ...arm, ...back, [w, h], [0, h]], () => {
+      b.box(0, 0, w, h, cloth).strokes(cloth, 280, 20, 1.4).shade([[0, 0.14], [0.4, 0], [0.9, -0.22]]);
+      creases(b);
+      b.shape(torsoLine([0, 121], [15, 115], [0, 109]), c.outfitSecondary);
+      b.line(torsoLine([0, 93], [w, 93]), 1.4, dark(cloth, 0.55), 0.8);
+    });
+    for (const line of [neck, arm, back]) b.line(line, 5, dark(cloth, 0.3)).line(line, 2.6, light(cloth, 0.25));
+    b.done();
+  },
+  'top.openShirt': (ctx, c) => {
+    const cloth = c.outfitPrimary;
+    const b = onTorso(ctx, 87, 56);
+    const { w, h } = b;
+    const edge = torsoLine([26, 87], [20, 104], [18, 118], [24, 134], [42, 150]);
+    b.line(edge.map(([x, y]) => [x - 5, y]), 12, '#3a1a24', 0.22);
+    within(b, [...edge, [w, 0], [w, h], [26, h]], () => {
+      b.box(0, 0, w, h, cloth).strokes(cloth, 280, 20, 1.4).shade([[0, 0.14], [0.4, 0], [0.95, -0.26]]);
+      creases(b);
+      leaves(b, c.outfitSecondary, [[52, 138], [92, 128], [50, 116], [88, 104], [46, 97], [150, 134], [196, 126], [236, 136], [168, 112], [218, 106], [150, 96], [240, 94]]);
+      b.line(torsoLine([0, 88.6], [w, 88.6]), 1.8, dark(cloth, 0.6), 0.8);
+    });
+    b.line(edge.map(([x, y]) => [x + 3, y]), 8, light(cloth, 0.14)).line(edge.map(([x, y]) => [x + 8, y]), 1.6, dark(cloth, 0.6), 0.85).line(edge, 1.6, dark(cloth, 0.7), 0.9);
+    b.box(0, 0, w, 5, light(cloth, 0.14));
+    b.done();
+    shortSleeve(ctx, c, 17, cloth, true);
+  },
+  'top.tied': (ctx, c) => {
+    const cloth = c.outfitPrimary;
+    const b = onTorso(ctx, 111, 57);
+    const { w, h } = b;
+    const edge = torsoLine([0, 119], [16, 126], [32, 138], [46, 150]);
+    within(b, [...edge, [w, 0], [w, torsoY(113)], ...torsoLine([60, 113], [0, 113.6])], () => {
+      b.box(0, 0, w, h, cloth).strokes(cloth, 200, 18, 1.4).shade([[0, 0.14], [0.45, 0], [0.9, -0.2]], false, [0, 0, w, torsoY(113)]);
+      b.spot(46, torsoY(130), 40, 24, '#fff0d2', 0.18).spot(48, torsoY(119), 40, 9, '#170f1e', 0.24).spot(128, torsoY(128), 24, 60, '#170f1e', 0.4);
+      // Everything pulls toward the knot.
+      for (const [x, cm] of [[70, 126], [92, 121], [100, 116]] as const) b.fold([x, torsoY(cm)], [x * 0.55, torsoY(cm - 2)], [6, torsoY(116.4)], 6, 0.45);
+      b.fold([150, torsoY(134)], [164, torsoY(124)], [196, torsoY(115)], 7, 0.35);
+      b.line(torsoLine([40, 114.4], [w, 114.4]), 1.6, dark(cloth, 0.5), 0.8);
+    });
+    b.line(edge.map(([x, y]) => [x + 3, y]), 7, light(cloth, 0.14)).line(edge.map(([x, y]) => [x + 7, y]), 1.5, dark(cloth, 0.5), 0.8).line(edge, 1.6, dark(cloth, 0.6), 0.9);
+    b.shape(torsoLine([0, 119.4], [8, 118.4], [8, 113.4], [0, 112.6]), light(cloth, 0.08)).line(torsoLine([0, 119.4], [8, 118.4], [8, 113.4], [0, 112.6]), 1.6, dark(cloth, 0.6), 0.9);
+    b.done();
+    shortSleeve(ctx, c, 14, cloth);
+    // The ends hang on the belly.
+    const t = new Brush(ctx, BODY.torso, 58);
+    const end = torsoLine([1, 114], [7, 114], [18, 105.5], [9, 104]);
+    t.shape(end.map(([x, y]) => [x + 2, y + 3]), 'rgba(58,26,36,0.3)').shape(end, cloth).line([...end, end[0]!], 1.6, dark(cloth, 0.6), 0.9);
+    t.done();
+  },
+  'top.bikini': (ctx, c) => {
+    const cloth = c.outfitPrimary;
+    const b = onTorso(ctx, 100, 59);
+    const { w } = b;
+    const cup = torsoLine([3, 122], [6, 126], [26, 134], [44, 140.5], [58, 135], [78, 127], [92, 122]);
+    b.line(torsoLine([44, 140], [38, 145], [34, 150]), 4.6, '#3a1a24', 0.35).line(torsoLine([44, 140], [38, 145], [34, 150]), 3, c.outfitSecondary);
+    b.line(torsoLine([0, 119.6], [w, 119.6]), 4, '#3a1a24', 0.3);
+    within(b, cup, () => {
+      b.box(0, 0, w, b.h, cloth).strokes(cloth, 60, 12, 1.2, [0, torsoY(141), 96, torsoY(121) - torsoY(141)]);
+      b.spot(42, torsoY(131), 30, 18, '#fff0d2', 0.24).spot(44, torsoY(123.4), 44, 8, '#170f1e', 0.3);
+    });
+    b.line([...cup, cup[0]!], 2, dark(cloth, 0.45), 0.9);
+    b.line(torsoLine([0, 121.4], [w, 121.4]), 8, dark(cloth, 0.12)).line(torsoLine([0, 122.2], [w, 122.2]), 1.4, light(cloth, 0.4), 0.6);
+    b.spot(w, torsoY(121.4), 7, 7, dark(cloth, 0.3), 1);
+    b.done();
+  },
+  'top.swimsuit': (ctx, c) => {
+    const cloth = c.outfitPrimary;
+    briefs(ctx, cloth, 110);
+    const b = onTorso(ctx, 100, 60);
+    const { w, h } = b;
+    const front = torsoLine([0, 134], [22, 136], [36, 142], [42, 150]);
+    const back = torsoLine([62, 150], [66, 141], [90, 131], [128, 127], [180, 122], [226, 112], [w, 110]);
+    within(b, [...front, ...back, [w, h], [0, h]], () => {
+      b.box(0, 0, w, h, cloth).strokes(cloth, 180, 14, 1.4).shade([[0, 0.1], [0.4, 0], [1, -0.1]], false, [0, 0, w, torsoY(100)]);
+      b.spot(44, torsoY(130), 34, 20, '#fff0d2', 0.22).spot(44, torsoY(120), 46, 10, '#170f1e', 0.24).spot(128, torsoY(116), 22, 60, '#170f1e', 0.3);
+    });
+    for (const line of [front, back]) b.line(line, 4.6, dark(cloth, 0.45), 0.9).line(line, 2.4, c.outfitSecondary);
+    b.done();
+  },
+  'top.none': () => {},
 };
+
+/** Folds every loose top has: under the arm, toward the waist and on the back. */
+function creases(b: Brush): void {
+  b.spot(46, torsoY(130), 40, 24, '#fff0d2', 0.16).spot(46, torsoY(119), 46, 11, '#170f1e', 0.24).spot(128, torsoY(126), 26, 74, '#170f1e', 0.45);
+  b.fold([104, torsoY(134)], [84, torsoY(126)], [60, torsoY(119)], 7, 0.4).fold([116, torsoY(118)], [92, torsoY(108)], [62, torsoY(102)], 8, 0.45);
+  b.fold([148, torsoY(134)], [162, torsoY(120)], [196, torsoY(110)], 7, 0.4).fold([138, torsoY(111)], [172, torsoY(102)], [220, torsoY(98)], 8, 0.45);
+}
+
+/** A print of small leaves. */
+function leaves(b: Brush, color: string, at: Points): void {
+  for (const [x, cm] of at) for (const [dx, dy] of [[0, -9], [8, -3], [-8, -3], [5, 6], [-5, 6]] as const) b.line([[x, torsoY(cm)], [x + dx, torsoY(cm) + dy]], 3, color, 0.85);
+}
+
+function shortSleeve(ctx: CanvasRenderingContext2D, c: PsxColors, cuff: number, cloth: string, print = false): void {
+  const a = onArm(ctx, cuff, 61);
+  a.box(0, 0, a.w, a.h, cloth).strokes(cloth, 160, 18, 1.5, [0, 0, a.w, armY(cuff)]);
+  if (print) for (const [x, at] of [[20, 4], [62, 9], [104, 3], [24, 13], [98, 13]] as const) for (const [dx, dy] of [[0, -9], [8, -3], [-8, -3], [5, 6], [-5, 6]] as const) a.line([[x, armY(at)], [x + dx, armY(at) + dy]], 3, c.outfitSecondary, 0.85);
+  for (const at of [2, 6, 10]) a.fold([18, armY(at)], [a.w / 2, armY(at + 2)], [a.w - 18, armY(at - 1)], 6, 0.22);
+  a.line([[0, armY(cuff - 2.2)], [a.w, armY(cuff - 2.2)]], 1.5, dark(cloth, 0.55), 0.8).line([[0, armY(cuff - 0.3)], [a.w, armY(cuff - 0.3)]], 2.2, dark(cloth, 0.65), 0.9).shade(ROUND_ARM, true).done();
+}
+
+/** Swim briefs, up to `top` on the torso; the legs open toward the hip. */
+function briefs(ctx: CanvasRenderingContext2D, cloth: string, top: number): void {
+  const b = new Brush(ctx, BODY.torso, 62);
+  const { w, h } = b;
+  const open = torsoLine([0, 81], [52, 83], [96, 90], [128, 93], [160, 89], [206, 82], [w, 81]);
+  within(b, [...torsoLine([w, top], [0, top]), ...open], () => {
+    b.box(0, 0, w, h, cloth).strokes(cloth, 120, 12, 1.4, [0, torsoY(top), w, h]).shade([[0, 0.1], [0.5, 0], [1, -0.3]], false, [0, torsoY(top), w, h - torsoY(top)]);
+  });
+  b.line(open, 2, dark(cloth, 0.5), 0.9).done();
+  const l = onLeg(ctx, 100, 78, 63);
+  const edge = [[0, legY(86)], [l.w * 0.25, legY(93)], [l.w * 0.5, legY(84.5)], [l.w * 0.75, legY(81)], [l.w, legY(86)]] as const;
+  within(l, [[l.w, 0], [0, 0], ...edge], () => l.box(0, 0, l.w, l.h, cloth).shade(ROUND_LEG, true));
+  l.line(edge, 2, dark(cloth, 0.5), 0.9).done();
+}
 
 // ---------------------------------------------------------------- bottoms
 
@@ -322,6 +515,50 @@ const BOTTOMS: Record<string, Draw> = {
     l.box(0, 0, l.w, l.h, dark(c.pants, 0.2)).strokes(c.pants, 200, 20, 1.55).shade(ROUND_LEG, true);
     l.done();
   },
+  'bottom.skirt': (ctx, c) => {
+    hips(ctx, c.pants, null);
+    const l = onLeg(ctx, 100, 60, 64);
+    l.box(0, 0, l.w, l.h, dark(c.pants, 0.4)).done();
+  },
+  'bottom.trunks': (ctx, c) => {
+    const cloth = c.pants;
+    hips(ctx, cloth, null);
+    const b = new Brush(ctx, BODY.torso, 65, [torsoY(105), BODY.torso[3]]);
+    ribs(b, 0, torsoY(105), b.w, torsoY(101.4) - torsoY(105), cloth);
+    b.line(torsoLine([2, 103], [6, 97], [4, 93]), 2.6, c.outfitSecondary);
+    b.done();
+    const l = onLeg(ctx, 100, 60, 66);
+    l.box(0, 0, l.w, l.h, cloth).strokes(cloth, 240, 18, 1.5, [0, 0, l.w, legY(60)]).shade(ROUND_LEG, true);
+    l.fold([4, legY(86)], [28, legY(80)], [56, legY(78)], 7, 0.4).fold([l.w - 4, legY(84)], [l.w - 22, legY(77)], [l.w - 44, legY(74)], 7, 0.4);
+    for (const x of [0.1, 0.45, 0.62, 0.88]) l.fold([l.w * x, legY(74)], [l.w * x + 4, legY(67)], [l.w * x - 3, legY(60)], 7, 0.35);
+    l.box(l.w * 0.25 - 5, 0, 10, l.h, c.outfitSecondary).line([[0, legY(62.4)], [l.w, legY(62.4)]], 1.4, dark(cloth, 0.6), 0.8).line([[0, legY(60.4)], [l.w, legY(60.4)]], 2.4, dark(cloth, 0.7));
+    l.done();
+  },
+  'bottom.denim': (ctx, c) => {
+    const cloth = c.pants;
+    const thread = mix(cloth, '#d9a860', 0.7);
+    hips(ctx, cloth, null);
+    const b = new Brush(ctx, BODY.torso, 67, [torsoY(105), BODY.torso[3]]);
+    b.box(0, torsoY(105), b.w, torsoY(101.6) - torsoY(105), light(cloth, 0.08)).line(torsoLine([0, 101.6], [b.w, 101.6]), 1.8, dark(cloth, 0.7), 0.9).line(torsoLine([0, 104.6], [b.w, 104.6]), 1.2, thread, 0.7).spot(3, torsoY(103.2), 4, 4, thread, 1);
+    b.line(torsoLine([26, 101], [40, 95], [74, 94]), 2, dark(cloth, 0.7), 0.9);
+    // Back pocket.
+    const pocket = torsoLine([182, 98], [182, 88], [203, 85.5], [224, 88], [224, 98], [182, 98]);
+    b.shape(pocket, light(cloth, 0.06)).line(pocket, 1.6, thread, 0.8);
+    b.done();
+    const l = onLeg(ctx, 100, 74, 68);
+    l.box(0, 0, l.w, l.h, cloth).strokes(cloth, 200, 16, 1.55, [0, 0, l.w, legY(74)], 0.24);
+    for (const x of [0, l.w]) l.spot(x, legY(82), 22, 34, '#dfe9ff', 0.26);
+    l.shade(ROUND_LEG, true).line([[l.w * 0.27, 0], [l.w * 0.27, l.h]], 1.8, dark(cloth, 0.7), 0.85);
+    // Turned up.
+    l.box(0, legY(76.6), l.w, 20, light(cloth, 0.28)).line([[0, legY(76.6)], [l.w, legY(76.6)]], 1.8, dark(cloth, 0.6), 0.9).line([[0, legY(74.4)], [l.w, legY(74.4)]], 2.4, dark(cloth, 0.6), 0.9);
+    l.done();
+  },
+  'bottom.briefs': (ctx, c, o) => {
+    if (o.top?.id !== 'top.swimsuit') briefs(ctx, c.pants, 100);
+  },
+  'bottom.sarong': (ctx, c, o) => {
+    if (o.top?.id !== 'top.swimsuit') briefs(ctx, SWIM_TOPS.includes(o.top?.id ?? '') ? c.outfitPrimary : c.pants, 99);
+  },
 };
 
 // ---------------------------------------------------------------- shoes and gloves
@@ -378,7 +615,34 @@ const SHOES: Record<string, Draw> = {
     for (let i = 4; i < 64; i += 8) s.line([[0, i], [64, i]], 2, dark(boot, 0.95));
     s.done();
   },
+  'shoes.sandals': (ctx, c) => {
+    const strap = c.shoes;
+    const l = onLeg(ctx, 14, 7, 69);
+    l.box(0, legY(12.4), l.w, 7, strap).line([[0, legY(12.4)], [l.w, legY(12.4)]], 1.4, light(strap, 0.4), 0.8).line([[0, legY(12.4) + 7], [l.w, legY(12.4) + 7]], 2, '#3a1a24', 0.6);
+    l.done();
+    open(ctx, strap, (f) => {
+      for (const x of [0.42, 0.72]) f.line([[f.w * (x + 0.02), 0], [f.w * (x + 0.02), f.h]], 12, '#3a1a24', 0.35).line([[f.w * x, 0], [f.w * x, f.h]], 10, strap).line([[f.w * x - 3, 0], [f.w * x - 3, f.h]], 1.4, light(strap, 0.45), 0.7);
+    });
+  },
+  'shoes.flipflops': (ctx, c) => {
+    const strap = c.shoes;
+    // From between the toes to both sides.
+    open(ctx, strap, (f) => f.line([[f.w * 0.86, 2], [f.w * 0.72, 16], [f.w * 0.52, f.h - 10]], 9, '#3a1a24', 0.35).line([[f.w * 0.86, 0], [f.w * 0.72, 14], [f.w * 0.52, f.h - 12]], 6.5, strap).line([[f.w * 0.85, 0], [f.w * 0.71, 12], [f.w * 0.51, f.h - 14]], 1.4, light(strap, 0.5), 0.8));
+  },
+  'shoes.barefoot': () => {},
 };
+
+/** A bare foot on a sole, with straps over it. */
+function open(ctx: CanvasRenderingContext2D, color: string, straps: (f: Brush) => void): void {
+  const f = new Brush(ctx, BODY.foot, 70);
+  straps(f);
+  f.box(0, f.h - 13, f.w, 13, dark(color, 0.35)).line([[0, f.h - 13], [f.w, f.h - 13]], 2, light(color, 0.2), 0.9);
+  f.done();
+  const s = new Brush(ctx, BODY.sole, 71);
+  s.box(0, 0, 64, 64, dark(color, 0.5));
+  for (let i = 4; i < 64; i += 8) s.line([[0, i], [64, i]], 2, dark(color, 0.75));
+  s.done();
+}
 
 const gloves: Draw = (ctx, c, o) => {
   const { id, from } = o.gloves!;
@@ -422,6 +686,28 @@ const skirt: Draw = (ctx, c) => {
   b.done();
 };
 
+/** A plain skirt, or a cloth tied around the hips. */
+const plainSkirt: Draw = (ctx, c, o) => {
+  const b = new Brush(ctx, BODY.skirt, 72);
+  const { w, h } = b;
+  const cloth = c.pants;
+  const wrap = o.skirt === 'wrap';
+  b.box(0, 0, w, h, cloth).strokes(cloth, 220, 26, 1.5).shade([[0, -0.2], [0.15, 0.05], [0.6, 0.08], [1, -0.24]]);
+  for (let i = 0; i < 6; i++) {
+    const x = 16 + i * 25 + b.random() * 7;
+    if (wrap) b.fold([4, 6 + i * 3], [x * 0.5, h * 0.3], [x, h], 7, 0.45);
+    else b.fold([x, h * 0.2 + b.random() * 14], [x + 4, h * 0.6], [x + (b.random() - 0.4) * 12, h], 8 + b.random() * 4, 0.45);
+  }
+  if (wrap) {
+    b.line([[0, h - 6], [w, h - 6]], 8, c.outfitSecondary).line([[0, h - 11], [w, h - 11]], 1.4, dark(cloth, 0.5), 0.8);
+    b.spot(8, 7, 10, 7, dark(cloth, 0.45), 1).spot(7, 5, 7, 4.5, light(cloth, 0.25), 1);
+  } else {
+    b.box(0, 0, w, 12, dark(cloth, 0.16)).line([[0, 12], [w, 12]], 1.8, dark(cloth, 0.65), 0.85).line([[0, h - 9], [w, h - 9]], 1.4, dark(cloth, 0.55), 0.8);
+  }
+  b.line([[0, h - 1], [w, h - 1]], 2.4, dark(cloth, 0.6), 0.9);
+  b.done();
+};
+
 const COLLARS: Record<NonNullable<Outfit['collar']>, Draw> = {
   scarf: (ctx, c) => {
     const s = new Brush(ctx, BODY.scarf, 10);
@@ -448,6 +734,12 @@ const COLLARS: Record<NonNullable<Outfit['collar']>, Draw> = {
     h.box(0, 0, h.w, h.h, c.outfitPrimary).strokes(c.outfitPrimary, 110, 18, 0.12);
     h.box(0, 0, h.w, 16, dark(c.outfitSecondary, 0.12)).line([[0, 17], [h.w, 17]], 2.4, dark(c.outfitPrimary, 0.7));
     h.fold([10, 34], [50, 48], [h.w, 40], 8, 0.5).fold([0, 58], [50, 66], [h.w, 58], 8, 0.55).shade([[0, 0], [0.3, 0.14], [1, -0.4]]);
+    h.done();
+  },
+  roll: (ctx, c) => {
+    const h = new Brush(ctx, BODY.scarf, 38);
+    ribs(h, 0, 0, h.w, h.h, c.outfitPrimary);
+    h.shade([[0, 0.3], [0.35, 0.05], [1, -0.4]]);
     h.done();
   },
   stand: (ctx, c, o) => {
@@ -485,7 +777,7 @@ export const paintClothes: Draw = (ctx, c, o) => {
   }
   if (o.gloves) gloves(ctx, c, o);
   if (o.top) TOPS[o.top.id]!(ctx, c, o);
-  if (o.skirt) skirt(ctx, c, o);
+  if (o.skirt) (o.skirt === 'short' || o.skirt === 'wrap' ? plainSkirt : skirt)(ctx, c, o);
   if (o.collar) COLLARS[o.collar](ctx, c, o);
   if (o.hair === 'hair.swept') ribbon(ctx, c, o);
   if (o.skirt === 'tails') pouch(ctx, c, o);

@@ -11,6 +11,7 @@ import type { LayerMove } from '../../renderers/layered2d/types';
 import { Z, type LayerDef, type Layered2DPack, type Part2DAsset } from '../../renderers/layered2d/types';
 import { ARMOR_2D, ICONS_2D, ICON_AREA } from './armor2d';
 import { HERITAGE, withRaceShape } from './races';
+import { isFemale } from './bodies';
 import { BASE, BODY_SHAPES, CANVAS, CX, DEEP, FLARE, INK, LIGHT, LINE, SHADE, layer, mirrored, torsoPath, type BodyShape } from './kit2d';
 
 export { BODY_SHAPES, CANVAS } from './kit2d';
@@ -329,7 +330,19 @@ const HAIR: Record<string, Part2DAsset> = {
 
 // ---------------------------------------------------------------- tops
 
-type OutfitDraw = (shape: BodyShape) => LayerDef[];
+type OutfitDraw = (shape: BodyShape, female: boolean) => LayerDef[];
+
+const fill = (d: string, color = BASE, width = 4) => `<path d="${d}" fill="${color}" stroke="${LINE}" stroke-width="${width}" stroke-linejoin="round"/>`;
+const ink = (d: string, color = LINE, width = 4) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
+/** A fold down the side, for loose tops. */
+const crease = ({ sw }: BodyShape) => ink(`M ${CX - sw + 12} 520 Q ${CX - sw + 40} 600 ${CX - sw + 30} 700`, SHADE);
+/** Around the chest between two heights. */
+function band({ sw, sides = FLARE }: BodyShape, top: number, bottom: number): string {
+  const at = (y: number) => sw + sides[0] + (sides[1] - sides[0]) * Math.min(1, Math.max(0, (y - 500) / 140));
+  return `M ${CX - at(top)} ${top} Q ${CX} ${top + 12} ${CX + at(top)} ${top} L ${CX + at(bottom)} ${bottom} Q ${CX} ${bottom + 12} ${CX - at(bottom)} ${bottom} Z`;
+}
+/** Women always have a swim top under an open shirt, or on its own. */
+const swimBand = (shape: BodyShape, female: boolean) => (female ? [layer(fill(band(shape, 484, 588)) + ink(`M ${CX} 504 Q ${CX - 5} 550 ${CX} 590`, SHADE), Z.OUTFIT, 'outfitSecondary')] : []);
 
 const TOPS: Record<string, OutfitDraw> = {
   'top.tee': (shape) => [
@@ -435,12 +448,126 @@ const TOPS: Record<string, OutfitDraw> = {
       ),
     ];
   },
+  'top.shirt': (shape) => [
+    layer(
+      fill(torsoPath(shape, 6, 402, 424)) +
+        mirrored(fill(`M ${CX - shape.nw - 8} 398 L ${CX - 4} 438 L ${CX - 30} 456 L ${CX - shape.nw - 24} 414 Z`, LIGHT) + crease(shape)) +
+        ink(`M ${CX} 440 V 768`) +
+        fill(`M ${CX + 34} 508 h 58 v 52 l -29 14 l -29 -14 Z`, LIGHT, 3) +
+        [476, 540, 604, 668, 732].map((y) => `<circle cx="${CX - 12}" cy="${y}" r="5" fill="${DEEP}"/>`).join(''),
+      Z.OUTFIT,
+      'outfitPrimary',
+    ),
+  ],
+  'top.sweater': (shape) => {
+    const w = shape.sw + (shape.sides ?? FLARE)[2] + 2;
+    const collar = shape.nw + 10;
+    return [
+      layer(
+        fill(torsoPath(shape, 8, 404, 404)) +
+          mirrored([40, 80, 120].filter((x) => x < shape.sw).map((x) => ink(`M ${CX - x} 460 V 724`, SHADE)).join('') + crease(shape)) +
+          ink(`M ${CX} 460 V 724`, SHADE) +
+          fill(`M ${CX - w} 726 H ${CX + w} V 768 H ${CX - w} Z`, LIGHT, 3) +
+          fill(`M ${CX - collar} 366 Q ${CX} 392 ${CX + collar} 366 L ${CX + collar + 6} 412 Q ${CX} 446 ${CX - collar - 6} 412 Z`, LIGHT),
+        Z.OUTFIT,
+        'outfitPrimary',
+      ),
+    ];
+  },
+  'top.hoodie': (shape) => [
+    layer(
+      fill(torsoPath(shape, 10, 404, 436)) +
+        mirrored(fill(`M ${CX} 456 Q ${CX - 20} 414 ${CX - shape.nw - 6} 388 Q ${CX - shape.nw - 54} 396 ${CX - shape.nw - 46} 432 Q ${CX - 60} 470 ${CX} 490 Z`, LIGHT) + crease(shape)) +
+        fill(`M ${CX - 56} 640 H ${CX + 56} L ${CX + 92} 700 V 748 H ${CX - 92} V 700 Z`, LIGHT),
+      Z.OUTFIT,
+      'outfitPrimary',
+    ),
+    layer(mirrored(ink(`M ${CX - 22} 476 Q ${CX - 30} 520 ${CX - 24} 566`, LINE, 9) + ink(`M ${CX - 22} 476 Q ${CX - 30} 520 ${CX - 24} 566`, BASE, 5)), Z.OUTFIT_TRIM, 'outfitSecondary'),
+  ],
+  'top.tank': (shape) => {
+    const strap = shape.nw + 26;
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const side = (s: 1 | -1) => ({ x: (v: number) => CX + s * v });
+    const { x: l } = side(-1);
+    const { x: r } = side(1);
+    const at = shape.sw - 8;
+    return [
+      layer(
+        fill(
+          `M ${l(shape.nw + 6)} 402 Q ${CX} 560 ${r(shape.nw + 6)} 402 L ${r(strap + 14)} 412 Q ${r(strap + 10)} 500 ${r(at + chest)} 540 ` +
+            `C ${r(at + waist + 8)} 610 ${r(at + waist + 10)} 660 ${r(shape.sw + hem + 4)} 768 L ${l(shape.sw + hem + 4)} 768 ` +
+            `C ${l(at + waist + 10)} 660 ${l(at + waist + 8)} 610 ${l(at + chest)} 540 Q ${l(strap + 10)} 500 ${l(strap + 14)} 412 Z`,
+        ),
+        Z.OUTFIT,
+        'outfitPrimary',
+      ),
+      layer(fill(`M ${CX} 556 L ${CX + 30} 600 L ${CX} 644 L ${CX - 30} 600 Z`, BASE, 3), Z.OUTFIT_TRIM, 'outfitSecondary'),
+    ];
+  },
+  'top.openShirt': (shape, female) => {
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const sw = shape.sw + 8;
+    const front =
+      fill(
+        `M ${CX - shape.nw - 6} 400 C ${CX - shape.nw - 36} 412 ${CX - sw + 18} 418 ${CX - sw - 2} 448 C ${CX - sw - chest} 500 ${CX - sw - waist} 640 ${CX - sw - hem} 768 ` +
+          `H ${CX - 46} L ${CX - 40} 560 Q ${CX - 40} 470 ${CX - shape.nw + 4} 408 Z`,
+      ) + fill(`M ${CX - shape.nw - 6} 400 L ${CX - shape.nw - 40} 452 L ${CX - 46} 500 Q ${CX - 38} 450 ${CX - shape.nw + 4} 408 Z`, LIGHT, 3);
+    const leaf = (x: number, y: number) => [[0, -16], [14, -5], [-14, -5], [9, 11], [-9, 11]].map(([dx, dy]) => ink(`M ${x} ${y} l ${dx} ${dy}`, BASE, 6)).join('');
+    return [
+      ...swimBand(shape, female),
+      layer(mirrored(front), Z.OUTFIT_TRIM, 'outfitPrimary'),
+      layer(mirrored(leaf(CX - 84, 540) + leaf(CX - shape.sw + 22, 620) + leaf(CX - 76, 690) + leaf(CX - shape.sw + 32, 480)), Z.OUTFIT_DETAIL, 'outfitSecondary'),
+    ];
+  },
+  'top.tied': (shape, female) => {
+    const [chest, waist] = shape.sides ?? FLARE;
+    const sw = shape.sw + 6;
+    return [
+      ...swimBand(shape, female),
+      layer(
+        mirrored(
+          fill(
+            `M ${CX - shape.nw - 6} 400 C ${CX - shape.nw - 36} 412 ${CX - sw + 18} 418 ${CX - sw - 2} 448 C ${CX - sw - chest} 500 ${CX - sw - waist * 0.7} 560 ${CX - sw - waist * 0.8} 612 ` +
+              `Q ${CX - 70} 624 ${CX - 6} 612 L ${CX - 6} 588 Q ${CX - 58} 500 ${CX - shape.nw + 4} 408 Z`,
+          ) +
+            ink(`M ${CX - 14} 598 Q ${CX - 64} 580 ${CX - 92} 540`, SHADE) +
+            ink(`M ${CX - 14} 604 Q ${CX - 70} 604 ${CX - 108} 584`, SHADE) +
+            fill(`M ${CX - 2} 604 L ${CX - 40} 672 L ${CX - 14} 680 L ${CX + 4} 614 Z`, LIGHT),
+        ) + fill(`M ${CX - 14} 588 Q ${CX} 580 ${CX + 14} 588 Q ${CX + 18} 604 ${CX + 12} 618 Q ${CX} 624 ${CX - 12} 618 Q ${CX - 18} 604 ${CX - 14} 588 Z`),
+        Z.OUTFIT_TRIM,
+        'outfitPrimary',
+      ),
+    ];
+  },
+  'top.bikini': (shape) => {
+    const cup = shape.sw * 0.52;
+    return [
+      layer(mirrored(ink(`M ${CX - cup} 476 Q ${CX - cup + 14} 430 ${CX - shape.nw + 2} 392`, LINE, 11) + ink(`M ${CX - cup} 476 Q ${CX - cup + 14} 430 ${CX - shape.nw + 2} 392`, BASE, 6)), Z.OUTFIT, 'outfitSecondary'),
+      layer(fill(band(shape, 572, 592)) + mirrored(fill(`M ${CX - cup} 470 Q ${CX - 24} 510 ${CX - 8} 584 H ${CX - shape.sw + 14} Q ${CX - shape.sw + 22} 524 ${CX - cup} 470 Z`)), Z.OUTFIT_TRIM, 'outfitPrimary'),
+    ];
+  },
+  'top.swimsuit': (shape) => {
+    const strap = shape.nw + 24;
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const half = (s: 1 | -1) => `C ${CX + s * (shape.sw + waist)} 620 ${CX + s * (shape.sw + waist)} 680 ${CX + s * (shape.sw + hem + 2)} 768`;
+    const neck = `M ${CX - shape.nw - 4} 402 Q ${CX} 580 ${CX + shape.nw + 4} 402`;
+    const arm = (s: 1 | -1) => `M ${CX + s * strap} 410 Q ${CX + s * (strap + 16)} 500 ${CX + s * (shape.sw + chest - 4)} 540`;
+    return [
+      layer(
+        fill(`${neck} L ${CX + strap} 410 ${arm(1).slice(arm(1).indexOf('Q'))} ${half(1)} H ${CX - shape.sw - hem - 2} C ${CX - shape.sw - waist} 680 ${CX - shape.sw - waist} 620 ${CX - shape.sw - chest + 4} 540 Q ${CX - strap - 16} 500 ${CX - strap} 410 Z`),
+        Z.OUTFIT,
+        'outfitPrimary',
+      ),
+      layer([neck, arm(1), arm(-1)].map((d) => ink(d, LINE, 11) + ink(d, BASE, 6)).join(''), Z.OUTFIT_TRIM, 'outfitSecondary'),
+    ];
+  },
+  'top.none': (shape, female) => (female ? swimBand(shape, female) : [layer('', Z.OUTFIT, 'outfitSecondary')]),
 };
 
 function outfitPart(draw: OutfitDraw): Part2DAsset {
   const variants: Record<string, LayerDef[]> = {};
-  for (const [bodyId, shape] of Object.entries(BODY_SHAPES)) variants[bodyId] = draw(shape);
-  return { layers: draw(BODY_SHAPES['body.average']!), variantsBy: 'body', variants };
+  for (const [bodyId, shape] of Object.entries(BODY_SHAPES)) variants[bodyId] = draw(shape, isFemale({ body: bodyId }));
+  return { layers: draw(BODY_SHAPES['body.average']!, false), variantsBy: 'body', variants };
 }
 
 // ---------------------------------------------------------------- accessories
@@ -484,6 +611,31 @@ const ACCESSORIES: Record<string, Part2DAsset> = {
           `<path d="M 256 128 L 256 212" stroke="${SHADE}" stroke-width="4"/>` +
           `<path d="M 150 212 Q 256 194 362 212 Q 380 226 362 236 Q 256 214 150 234 Q 136 224 150 212 Z" fill="${SHADE}" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>` +
           `<circle cx="256" cy="126" r="8" fill="${LIGHT}" stroke="${LINE}" stroke-width="3"/>`,
+        Z.HEAD_ACCESSORY,
+        'accent',
+      ),
+    ],
+  },
+  'hat.capBack': {
+    layers: [
+      layer(
+        fill('M 150 222 C 142 84 370 84 362 222 Q 256 178 150 222 Z') +
+          fill('M 214 194 Q 256 140 298 194 Q 256 182 214 194 Z', DEEP) +
+          ink('M 212 200 Q 256 186 300 200', LIGHT, 8) +
+          mirrored(ink('M 206 132 Q 188 160 184 200', SHADE)) +
+          `<circle cx="256" cy="132" r="8" fill="${LIGHT}" stroke="${LINE}" stroke-width="3"/>`,
+        Z.HEAD_ACCESSORY,
+        'accent',
+      ),
+    ],
+  },
+  'hat.sun': {
+    layers: [
+      layer(
+        fill('M 60 214 Q 90 172 256 172 Q 422 172 452 214 Q 440 236 400 232 Q 256 196 112 232 Q 72 236 60 214 Z', LIGHT) +
+          fill('M 164 200 C 166 80 200 78 256 84 C 312 78 346 80 348 200 Q 256 178 164 200 Z') +
+          ink('M 184 130 Q 256 116 328 130', SHADE) +
+          fill('M 164 200 L 166 166 Q 256 144 346 166 L 348 200 Q 256 178 164 200 Z', DEEP),
         Z.HEAD_ACCESSORY,
         'accent',
       ),

@@ -17,6 +17,16 @@ const SOLDIER = {
 const WAYFARER = { top: 'top.robe', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' };
 const WAYFARER_TINTS = { outfitPrimary: '#2f6b5e', outfitSecondary: '#d8b25a', pants: '#4a3f52', shoes: '#6e4528', gloves: '#7d5535', straps: '#4d3122', accent: '#c8452f' };
 const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
+/** Swimwear, and what goes over it. It is left out of Randomize, so nobody turns up in armor and flip-flops. */
+const BEACH = { tags: ['beach'], random: false };
+const SWIM = ['#e2557f', '#2a9fb0', '#8fce3a', '#f2b63c', '#d9402f', '#2b5fb8', '#22242c', '#f4f1e8'];
+const TRUNKS = ['#2f8f5b', '#c8452f', '#2b6fc2', '#d9b98a', '#f2b63c', '#22242c', '#e2557f', '#f4f1e8'];
+const DENIM = ['#4f7196', '#7f9fbf', '#2f4563', '#22242c', '#e8e4d8', '#8b5a4a'];
+const swimTop = { palettes: { outfitPrimary: SWIM } };
+const swimBottom = { palettes: { pants: TRUNKS } };
+const beachSet = (id: string, label: string, parts: { top: string; bottom: string; shoes: string; hat?: string; glasses?: string }, tints: Record<string, string>) => ({
+  id: `beach-${id}`, label, category: 'outfit', parts: { ...NO_ARMOR, gloves: null, glasses: null, ...parts }, tints,
+});
 
 /** One piece for each side of the body, the character's own left and right. */
 const leftRight = (id: string, group?: string): PieceDef[] =>
@@ -39,7 +49,7 @@ const soldierTints = (plates: string, cloth: string, straps: string) => ({
  */
 export const placeholderRegistry: RegistryDef = {
   id: 'placeholder',
-  version: 6,
+  version: 7,
   categories: [
     { id: 'race', label: 'Race' },
     { id: 'hair', label: 'Hair' },
@@ -132,15 +142,33 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'bottom.cargo', slot: 'bottom', label: 'Cargo pants' },
     { id: 'bottom.shorts', slot: 'bottom', label: 'Shorts' },
     { id: 'bottom.robe', slot: 'bottom', label: 'Robe skirt' },
+    { id: 'bottom.skirt', slot: 'bottom', label: 'Skirt' },
+    { id: 'bottom.trunks', slot: 'bottom', label: 'Swim trunks', ...swimBottom, ...BEACH },
+    { id: 'bottom.briefs', slot: 'bottom', label: 'Swim briefs', ...swimBottom, ...BEACH },
+    { id: 'bottom.denim', slot: 'bottom', label: 'Denim shorts', palettes: { pants: DENIM }, ...BEACH },
+    { id: 'bottom.sarong', slot: 'bottom', label: 'Sarong', ...swimBottom, ...BEACH },
 
     { id: 'top.tee', slot: 'top', label: 'Tee' },
     { id: 'top.jacket', slot: 'top', label: 'Jacket' },
     { id: 'top.robe', slot: 'top', label: 'Robe' },
     { id: 'top.padded', slot: 'top', label: 'Padded' },
     { id: 'top.field', slot: 'top', label: 'Field jacket' },
+    { id: 'top.shirt', slot: 'top', label: 'Short-sleeve shirt' },
+    { id: 'top.sweater', slot: 'top', label: 'Turtleneck' },
+    { id: 'top.hoodie', slot: 'top', label: 'Hoodie' },
+    { id: 'top.tank', slot: 'top', label: 'Tank top', ...BEACH },
+    { id: 'top.openShirt', slot: 'top', label: 'Open shirt', ...swimTop, ...BEACH },
+    { id: 'top.tied', slot: 'top', label: 'Tied top', ...swimTop, ...BEACH },
+    { id: 'top.bikini', slot: 'top', label: 'Bikini top', ...swimTop, ...BEACH },
+    { id: 'top.swimsuit', slot: 'top', label: 'One-piece swimsuit', ...swimTop, ...BEACH },
+    // On the female bodies this is a plain swim band.
+    { id: 'top.none', slot: 'top', label: 'No shirt', ...swimTop, ...BEACH },
 
     { id: 'shoes.basic', slot: 'shoes', label: 'Shoes' },
     { id: 'shoes.boots', slot: 'shoes', label: 'Combat boots' },
+    { id: 'shoes.sandals', slot: 'shoes', label: 'Sandals', ...BEACH },
+    { id: 'shoes.flipflops', slot: 'shoes', label: 'Flip-flops', ...BEACH },
+    { id: 'shoes.barefoot', slot: 'shoes', label: 'Barefoot', ...BEACH },
 
     { id: 'gloves.fingerless', slot: 'gloves', label: 'Fingerless' },
     { id: 'gloves.full', slot: 'gloves', label: 'Full' },
@@ -166,6 +194,8 @@ export const placeholderRegistry: RegistryDef = {
     // Ids from v1's single accessory slot are kept so old files still load.
     { id: 'acc.headband', slot: 'hat', label: 'Headband' },
     { id: 'hat.cap', slot: 'hat', label: 'Cap' },
+    { id: 'hat.capBack', slot: 'hat', label: 'Backwards cap' },
+    { id: 'hat.sun', slot: 'hat', label: 'Sun hat', ...BEACH },
     { id: 'hat.beanie', slot: 'hat', label: 'Beanie' },
     { id: 'hat.wizard', slot: 'hat', label: 'Pointed hat' },
     { id: 'hat.helmet', slot: 'hat', label: 'Soldier helmet' },
@@ -257,6 +287,16 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'robe', label: 'Robe', category: 'outfit', parts: clothes('top.robe', 'bottom.robe') },
     { id: 'uniform', label: 'Uniform', category: 'outfit', parts: UNIFORM },
     { id: 'wayfarer', label: 'Wayfarer', category: 'outfit', parts: WAYFARER, tints: WAYFARER_TINTS },
+    { id: 'streetwear', label: 'Streetwear', category: 'outfit', parts: clothes('top.hoodie', 'bottom.cargo'), tints: { outfitPrimary: '#6d7a8c', outfitSecondary: '#ffffff', pants: '#3a4150', shoes: '#e6e1d3' } },
+    { id: 'turtleneck', label: 'Turtleneck', category: 'outfit', parts: clothes('top.sweater', 'bottom.fitted'), tints: { outfitPrimary: '#e6e1d3', outfitSecondary: '#c9a227', pants: '#3a4150', shoes: '#6b4423' } },
+    { id: 'summer', label: 'Shirt and skirt', category: 'outfit', parts: clothes('top.shirt', 'bottom.skirt'), tints: { outfitPrimary: '#dfe4ea', outfitSecondary: '#1f4e79', pants: '#2d4a6b', shoes: '#6b4423' } },
+    beachSet('trunks', 'Beach: trunks', { top: 'top.none', bottom: 'bottom.trunks', shoes: 'shoes.flipflops', glasses: 'glasses.shades' }, { outfitPrimary: '#2f8f5b', outfitSecondary: '#ffffff', pants: '#2f8f5b', shoes: '#d9b98a' }),
+    beachSet('tank', 'Beach: tank top', { top: 'top.tank', bottom: 'bottom.trunks', shoes: 'shoes.sandals', hat: 'hat.capBack' }, { outfitPrimary: '#f4f1e8', outfitSecondary: '#2b5fb8', pants: '#c8452f', shoes: '#6b4423', accent: '#2980b9' }),
+    beachSet('shirt', 'Beach: open shirt', { top: 'top.openShirt', bottom: 'bottom.trunks', shoes: 'shoes.flipflops' }, { outfitPrimary: '#2a9fb0', outfitSecondary: '#f4f1e8', pants: '#d9b98a', shoes: '#6b4423' }),
+    beachSet('bikini', 'Beach: bikini', { top: 'top.bikini', bottom: 'bottom.briefs', shoes: 'shoes.flipflops' }, { outfitPrimary: '#e2557f', outfitSecondary: '#f4f1e8', pants: '#e2557f', shoes: '#f4f1e8' }),
+    beachSet('swimsuit', 'Beach: one-piece', { top: 'top.swimsuit', bottom: 'bottom.briefs', shoes: 'shoes.barefoot', glasses: 'glasses.shades' }, { outfitPrimary: '#8fce3a', outfitSecondary: '#f4f1e8', pants: '#8fce3a' }),
+    beachSet('denim', 'Beach: tied top', { top: 'top.tied', bottom: 'bottom.denim', shoes: 'shoes.sandals' }, { outfitPrimary: '#f4f1e8', outfitSecondary: '#2b5fb8', pants: '#4f7196', shoes: '#6b4423' }),
+    beachSet('sarong', 'Beach: sarong', { top: 'top.bikini', bottom: 'bottom.sarong', shoes: 'shoes.sandals', hat: 'hat.sun' }, { outfitPrimary: '#22242c', outfitSecondary: '#f4f1e8', pants: '#2f8f5b', shoes: '#6b4423', accent: '#e8c86a' }),
     { id: 'soldier', label: 'Soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#8a9097', '#686b63', '#3f403d') },
     { id: 'soldier-desert', label: 'Desert soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#cdb88f', '#8f7f5c', '#4f4130') },
     { id: 'soldier-arctic', label: 'Arctic soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#e8eaec', '#aeb6be', '#5d646c') },
