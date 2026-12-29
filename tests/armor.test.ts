@@ -17,7 +17,7 @@ const bodies = registry.partsFor('body').map((p) => p.id);
 const bodyOf = (id: string) => ({ positions: skinTriangles(), reshape: reshapeCm(id), lift: layers(soldier.parts) });
 function forge(id: string, body: string): Sculpt {
   const s = new Sculpt();
-  buildArmor(id, bodyOf(body), s, soldier.parts);
+  buildArmor(id, bodyOf(body), s, soldier);
   return s;
 }
 const wearing = (body: string, parts: CharacterData['parts'] = {}) => ({ ...soldier, parts: { ...soldier.parts, body, ...parts } });
@@ -43,7 +43,7 @@ describe('armor', () => {
   it('stands off by the thickness of the clothes under it', () => {
     const front = (lift: number) => {
       const s = new Sculpt();
-      buildArmor('chest.soldier', { ...bodyOf('body.average'), lift: { torso: lift, hips: lift, legs: lift, arms: lift } }, s, {});
+      buildArmor('chest.soldier', { ...bodyOf('body.average'), lift: { torso: lift, hips: lift, legs: lift, arms: lift } }, s, { parts: {} });
       return Math.max(...s.position.filter((_, i) => i % 3 === 2));
     };
     expect(front(2) - front(0)).toBeGreaterThan(1.5);

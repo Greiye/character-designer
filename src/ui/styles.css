@@ -500,6 +500,18 @@
   color: var(--cd-accent);
 }
 
+.cd-piece-row {
+  display: grid;
+  grid-template-columns: 86px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cd-piece-row[hidden] {
+  display: none;
+}
+
 .cd-stat-left {
   margin-left: auto;
   font-size: 13px;
@@ -786,6 +798,10 @@
   .cd-shape-row,
   .cd-option-row {
     min-height: 44px;
+  }
+
+  .cd-piece-row .cd-chip {
+    min-height: 40px;
   }
 
   .cd-shape-slider,

@@ -171,7 +171,7 @@ export class Figure {
   update(character: CharacterData, state: FaceNow = {}): boolean {
     const { eyes, brows, mouth, ...worn } = character.parts;
     const shape = character.shape ?? {};
-    const key = JSON.stringify([worn, shape.faceWidth, shape.jaw, shape.proportions]);
+    const key = JSON.stringify([worn, character.piecesOff, shape.faceWidth, shape.jaw, shape.proportions]);
     const rebuilt = key !== this.shapeKey;
     if (rebuilt) {
       this.shapeKey = key;
@@ -208,9 +208,9 @@ export class Figure {
     const under = layers(parts);
     for (const slot of ['chest', 'shoulders', 'arms', 'belt', 'legs', 'back']) {
       const id = parts[slot];
-      if (id && HUMANOID_ARMOR.includes(id)) buildArmor(id, { positions: skinTriangles(), reshape: reshapeCm(this.id), lift: under }, s, parts);
+      if (id && HUMANOID_ARMOR.includes(id)) buildArmor(id, { positions: skinTriangles(), reshape: reshapeCm(this.id), lift: under }, s, character);
     }
-    if (parts.neck) neckwear(s, body, parts.neck, under.torso + (parts.chest ? 2.6 : 0));
+    if (parts.neck) neckwear(s, body, parts.neck, under.torso + (!parts.chest ? 0 : character.piecesOff?.includes('chest.front') ? 1 : 2.6));
     if (parts.hair) hairdo(s, body, parts.hair, COVERING.includes(parts.hat ?? ''));
     if (parts.beard) beard(s, body, parts.beard);
     for (const slot of ['hat', 'glasses', 'earrings']) {

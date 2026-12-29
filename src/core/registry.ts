@@ -5,6 +5,7 @@ import type {
   PartDef,
   PartId,
   PartSetDef,
+  PieceId,
   RegistryDef,
   SlotDef,
   SlotId,
@@ -43,8 +44,10 @@ export function validateRegistry(def: RegistryDef): string[] {
     }
   }
 
+  dupes('piece', def.parts.flatMap((p) => (p.pieces ?? []).map((piece) => piece.id)));
   for (const part of def.parts) {
     if (!slots.has(part.slot)) problems.push(`part "${part.id}" uses unknown slot "${part.slot}"`);
+    else if (part.pieces && !def.slots.find((s) => s.id === part.slot)!.optional) problems.push(`part "${part.id}" has pieces, but slot "${part.slot}" can't be empty`);
   }
 
   for (const slot of def.slots) {
@@ -91,6 +94,7 @@ export class PartRegistry {
   readonly version: number;
   private readonly slotMap = new Map<SlotId, SlotDef>();
   private readonly partMap = new Map<PartId, PartDef>();
+  private readonly pieceMap = new Map<PieceId, PartDef>();
   private readonly channelMap = new Map<TintChannelId, TintChannelDef>();
 
   constructor(readonly def: RegistryDef) {
@@ -99,7 +103,10 @@ export class PartRegistry {
     this.id = def.id;
     this.version = def.version;
     for (const slot of def.slots) this.slotMap.set(slot.id, slot);
-    for (const part of def.parts) this.partMap.set(part.id, part);
+    for (const part of def.parts) {
+      this.partMap.set(part.id, part);
+      for (const piece of part.pieces ?? []) this.pieceMap.set(piece.id, part);
+    }
     for (const channel of def.tintChannels) this.channelMap.set(channel.id, channel);
   }
 
@@ -134,6 +141,11 @@ export class PartRegistry {
 
   part(id: PartId): PartDef | undefined {
     return this.partMap.get(id);
+  }
+
+  /** The part a piece belongs to. */
+  pieceOwner(id: PieceId): PartDef | undefined {
+    return this.pieceMap.get(id);
   }
 
   channel(id: TintChannelId): TintChannelDef | undefined {

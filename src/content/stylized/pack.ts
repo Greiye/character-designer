@@ -511,6 +511,7 @@ class Figure {
     const id = `g.${name}`;
     const info = human.garment(id)!;
     const seen = outfit.seen[name];
+    const kept = outfit.kept[name];
     const inset = outfit.inset[name];
     const cap = outfit.cap[name];
     const back = outfit.back[name] ?? 0;
@@ -524,9 +525,10 @@ class Figure {
       const { spots } = this.shared;
       for (let i = 0; i < count; i++) {
         // Where this vertex is: between the base vertices it hangs on.
-        const at = { y: 0, z: 0, along: spots[ref[i * 4]!]!.along };
+        const at = { x: 0, y: 0, z: 0, along: spots[ref[i * 4]!]!.along };
         for (let r = 0; r < 4; r++) {
           const spot = spots[ref[i * 4 + r]!]!;
+          at.x += (spot.x * w[i * 4 + r]!) / 255;
           at.y += (spot.y * w[i * 4 + r]!) / 255;
           at.z += (spot.z * w[i * 4 + r]!) / 255;
         }
@@ -548,6 +550,11 @@ class Figure {
     let triangles = human.raw(`${id}.idx`) as Uint16Array;
     if (seen) {
       triangles = triangles.filter((_, i, all) => seen(this.shared.spots[ref[all[i - (i % 3)]! * 4]!]!));
+    }
+    if (kept) {
+      const shape = shapesOf(triangles, count);
+      const middles = middlesOf(shape, Array.from({ length: count }, (_, i) => this.shared.spots[ref[i * 4]!]!));
+      triangles = triangles.filter((_, i, all) => kept(middles.get(shape[all[i - (i % 3)]!]!)!));
     }
     geometry.setIndex(new THREE.BufferAttribute(triangles, 1));
     Figure.setSkin(geometry, this.weightsFor(ref, w, 4, count));
@@ -792,12 +799,12 @@ class Figure {
     const parts = character.parts;
     let added = false;
 
-    const outfitKey = WORN_SLOTS.map((slot) => parts[slot] ?? '').join();
+    const outfitKey = [...WORN_SLOTS.map((slot) => parts[slot] ?? ''), ...(character.piecesOff ?? [])].join();
     if (outfitKey !== this.outfitKey) {
       this.outfitKey = outfitKey;
       this.remove('g.');
       this.garments.clear();
-      const outfit = dress(parts);
+      const outfit = dress(parts, character.piecesOff);
       for (const name of outfit.garments) this.addGarment(name, outfit);
       this.addCloth(outfit);
       this.hideCovered(outfit);
@@ -904,19 +911,40 @@ class Figure {
   }
 
   /** Drops skin triangles the outfit covers, so nothing pokes through. */
-  private hideCovered({ garments, seen }: Outfit): void {
+  private hideCovered({ garments, seen, kept }: Outfit): void {
     const { human } = this.assets;
     const all = this.skinIndex;
     const covered = new Uint8Array(Math.ceil(all.length / 24));
     for (const name of garments) {
       const mask = `hide.${this.sex}.${this.garmentId(name)}`;
       // A garment that is partly left out doesn't cover all it could.
-      if (!seen[name] && human.has(mask)) human.raw(mask).forEach((bits, i) => (covered[i] = covered[i]! | bits));
+      if (!seen[name] && !kept[name] && human.has(mask)) human.raw(mask).forEach((bits, i) => (covered[i] = covered[i]! | bits));
     }
     const out: number[] = [];
     for (let t = 0; t < all.length / 3; t++) if (!((covered[t >> 3]! >> (t & 7)) & 1)) out.push(all[t * 3]!, all[t * 3 + 1]!, all[t * 3 + 2]!);
     this.bound.get('skin')!.mesh.geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1));
   }
+}
+
+/** For each vertex, one vertex that stands for the shape it is part of. */
+export function shapesOf(triangles: ArrayLike<number>, count: number): number[] {
+  const up = Array.from({ length: count }, (_, i) => i);
+  const top = (i: number) => {
+    while (up[i] !== i) i = up[i] = up[up[i]!]!;
+    return i;
+  };
+  for (let t = 0; t < triangles.length; t += 3) for (const k of [1, 2]) up[top(triangles[t + k]!)] = top(triangles[t]!);
+  return up.map((_, i) => top(i));
+}
+
+/** The average place of each shape. */
+export function middlesOf(shape: readonly number[], at: readonly BodySpot[]): Map<number, BodySpot> {
+  const sums = new Map<number, BodySpot & { n: number }>();
+  shape.forEach((id, i) => {
+    const sum = sums.get(id) ?? { x: 0, y: 0, z: 0, along: 0, n: 0 };
+    sums.set(id, { x: sum.x + at[i]!.x, y: sum.y + at[i]!.y, z: sum.z + at[i]!.z, along: sum.along + at[i]!.along, n: sum.n + 1 });
+  });
+  return new Map([...sums].map(([id, { n, ...s }]) => [id, { x: s.x / n, y: s.y / n, z: s.z / n, along: s.along / n }]));
 }
 
 /** Three bytes per vertex to four: GPUs want aligned attributes. */
@@ -1159,7 +1187,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     let arm = 0;
     for (let k = 0; k < 4; k++) if (/Arm|Hand/.test(HUMANOID_BONES[si[v * 4 + k]!]!)) arm += sw[v * 4 + k]! / 255;
     const [x, y] = [Math.abs(base[v * 3]!), base[v * 3 + 1]!];
-    return { y: spotY[v]!, z: spotZ[v]!, along: arm > 0.4 ? Math.max(0, ((x - shoulder[0]) * reachX + (y - shoulder[1]) * reachY) / (reachX ** 2 + reachY ** 2)) : -1 };
+    return { x: base[v * 3]!, y: spotY[v]!, z: spotZ[v]!, along: arm > 0.4 ? Math.max(0, ((x - shoulder[0]) * reachX + (y - shoulder[1]) * reachY) / (reachX ** 2 + reachY ** 2)) : -1 };
   });
 
   const figures = new WeakMap<THREE.Object3D, Figure>();

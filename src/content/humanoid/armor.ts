@@ -13,10 +13,10 @@
  * of the clothes under it. Edges get a dark wall down to the body.
  */
 import * as THREE from 'three';
-import type { CharacterData } from '../../core';
+import type { CharacterData, PieceId } from '../../core';
 import type { Corner, Paint, Sculpt } from '../lowpoly/sculpt';
 import { HUMANOID_BONES, humanoidWeights, type HumanoidBone } from './rig';
-import { ARM, above, axis, below, clip, frontOf, outside, within, type Plane, type Vec3 } from './planes';
+import { ARM, above, axis, behind, below, clip, frontOf, outside, within, type Plane, type Vec3 } from './planes';
 
 type Weights = [HumanoidBone, number][];
 /** Bones for a stiff piece, named for the left side. */
@@ -39,6 +39,10 @@ const STRAP: Look = { tint: 'straps', shade: 1, tile: 'leather' };
 const STRAP_LIGHT: Look = { tint: 'straps', shade: 0.85, tile: 'leather' };
 const STRAP_WALL: Look = { tint: 'straps', shade: 0.4 };
 
+/** 1 is the character's left, -1 the right. */
+type Sides = readonly (1 | -1)[];
+const BOTH: Sides = [1, -1];
+
 interface Shell {
   where: readonly Plane[];
   /** Centimeters off the body. */
@@ -47,6 +51,8 @@ interface Shell {
   over?: keyof ArmorBody['lift'];
   look: Look;
   wall: Look;
+  /** On these sides of the body (default both). For pieces that stay clear of the middle. */
+  sides?: Sides;
 }
 
 interface PlateShape {
@@ -68,8 +74,8 @@ interface PlateShape {
   look: Look;
   edge: Look;
   wallLook: Look;
-  /** On both sides of the body (default), or only where it is placed. */
-  mirror?: boolean;
+  /** On these sides of the body (default both). A piece in the middle has `[1]`: it stays where it is placed. */
+  sides?: Sides;
 }
 
 const rect = (w: number, h: number): [number, number][] => [[-w, -h], [w, -h], [w, h], [-w, h]];
@@ -131,7 +137,7 @@ class Forge {
     return (this.surface = triangles);
   }
 
-  shell({ where, grow: off, over = 'torso', look, wall }: Shell): this {
+  shell({ where, grow: off, over = 'torso', look, wall, sides = BOTH }: Shell): this {
     const grow = off + this.body.lift[over];
     /** Cut edges, by their ends; the ones only one polygon has are the rim. */
     const rim = new Map<string, [SurfacePoint, SurfacePoint] | null>();
@@ -143,6 +149,7 @@ class Forge {
       this.corner(as, n.multiplyScalar(by).add(new THREE.Vector3().fromArray(p, PLACE)).toArray(), weights.map(([bone, w]) => [bone, w / total]));
     };
     for (const tri of this.skin()) {
+      if (sides.length < 2 && !sides.includes(tri[0]![0]! + tri[1]![0]! + tri[2]![0]! > 0 ? 1 : -1)) continue;
       const polygon = clip(tri, where).filter((p, i, all) => pointKey(p) !== pointKey(all[(i + 1) % all.length]!));
       if (polygon.length < 3) continue;
       for (let i = 1; i < polygon.length - 1; i++) for (const p of [polygon[0]!, polygon[i]!, polygon[i + 1]!]) add(look, p, grow);
@@ -161,7 +168,7 @@ class Forge {
   }
 
   plate(shape: PlateShape): this {
-    for (const side of shape.mirror === false ? [1] : [1, -1]) {
+    for (const side of shape.sides ?? BOTH) {
       const out = new THREE.Vector3(...shape.out).normalize();
       const up = new THREE.Vector3(...shape.up).addScaledVector(out, -out.dot(new THREE.Vector3(...shape.up))).normalize();
       const right = new THREE.Vector3().crossVectors(up, out);
@@ -205,73 +212,84 @@ const TORSO_PLATE: Plane[] = [above(119), below(143), within(13.2), [-0.9, -1, 0
 const FOREARM = axis([45, 131.5, 0], [64, 118, 0]);
 const down = (v: Vec3): Vec3 => [-v[0], -v[1], -v[2]];
 
-type Smith = (forge: Forge, parts: CharacterData['parts']) => unknown;
+/** Tells which pieces of the part are on. */
+type Wears = (piece: PieceId) => boolean;
+type Smith = (forge: Forge, parts: CharacterData['parts'], on: Wears) => unknown;
+/** The sides a pair of pieces is worn on. */
+const sidesOf = (on: Wears, pair: string): Sides => BOTH.filter((side) => on(`${pair}.${side === 1 ? 'left' : 'right'}`));
 const WEBBING = { look: { ...STRAP, shade: 0.9 }, wall: STRAP_WALL };
 
+/** Centimeters the vest stands off where no plate covers it: over the pockets and buttons of a jacket. */
+const VEST = 2;
+
 const SMITHS: Record<string, Smith> = {
-  'chest.soldier': (f) => {
+  'chest.soldier': (f, _parts, on) => {
     const metal = { look: PLATE, wall: PLATE_WALL };
     // Webbing under the plates, and straps over the shoulders.
-    f.shell({ where: [above(103), below(119)], grow: 0.7, ...WEBBING });
+    f.shell({ where: [above(103), below(119)], grow: on('chest.belly') ? 0.7 : VEST, ...WEBBING });
     f.shell({ where: [outside(6.4), within(10.4), above(138)], grow: 0.9, ...WEBBING });
-    f.shell({ where: TORSO_PLATE, grow: 2.1, ...metal });
+    const [front, rear] = [on('chest.front'), on('chest.back')];
+    if (front || rear) f.shell({ where: front && rear ? TORSO_PLATE : [...TORSO_PLATE, front ? frontOf(0) : behind(0)], grow: 2.1, ...metal });
+    // The vest shows where a plate is off.
+    for (const [plate, half] of [[front, frontOf(0)], [rear, behind(0)]] as const) if (!plate) f.shell({ where: [above(119), ...TORSO_PLATE.slice(1), half], grow: VEST, ...WEBBING });
     // Raised breastbone.
-    f.shell({ where: [above(123), below(140), [-1, 0.32, 0, 35.5], frontOf(0)], grow: 2.9, look: EDGE, wall: PLATE_WALL });
+    if (front) f.shell({ where: [above(123), below(140), [-1, 0.32, 0, 35.5], frontOf(0)], grow: 2.9, look: EDGE, wall: PLATE_WALL });
     // Belly plates, narrower toward the belt.
-    for (const [lo, hi, half] of [[113.6, 118, 10.5], [108.4, 112.8, 9.6], [103.4, 107.6, 8.7]] as const) {
+    if (on('chest.belly')) for (const [lo, hi, half] of [[113.6, 118, 10.5], [108.4, 112.8, 9.6], [103.4, 107.6, 8.7]] as const) {
       f.shell({ where: [above(lo), below(hi), within(half), frontOf(0)], grow: 1.9, ...metal });
     }
   },
-  'shoulders.soldier': (f) => {
+  'shoulders.soldier': (f, _parts, on) => {
     const outward: Vec3 = [0.5, 0.87, 0];
     const bones: Stiff = [['leftUpperArm', 1]];
-    const common = { out: outward, up: [-0.87, 0.5, 0] as Vec3, bones, edge: EDGE, wallLook: PLATE_WALL };
+    const common = { sides: sidesOf(on, 'shoulders'), out: outward, up: [-0.87, 0.5, 0] as Vec3, bones, edge: EDGE, wallLook: PLATE_WALL };
     f.plate({ ...common, at: [21.3, 149, -1.2], outline: [[-7, -3], [-4, -7], [4, -7], [7, -3], [6.6, 2.5], [3.5, 6], [-3.5, 6], [-6.6, 2.5]], wall: 0.8, bevel: 2, inset: 0.62, wrap: 8.6, look: PLATE });
     f.plate({ ...common, at: [27.6, 145.3, -1.2], outline: [[-5.6, -2.5], [-3.6, -5], [3.6, -5], [5.6, -2.5], [5.6, 3], [-5.6, 3]], wall: 0.5, bevel: 0.9, wrap: 7.5, look: PLATE_DARK });
   },
-  'arms.soldier': (f) => {
-    for (const d of [28, 41]) f.shell({ where: [ARM.past(d), ARM.upTo(d + 2), above(100)], grow: 0.6, over: 'arms', ...WEBBING });
+  'arms.soldier': (f, _parts, on) => {
+    const [elbows, forearms] = [sidesOf(on, 'elbows'), sidesOf(on, 'forearms')];
+    for (const [d, sides] of [[28, elbows], [41, forearms]] as const) f.shell({ where: [ARM.past(d), ARM.upTo(d + 2), above(100)], grow: 0.6, over: 'arms', sides, ...WEBBING });
     const elbow: Stiff = [['leftUpperArm', 0.5], ['leftLowerArm', 0.5]];
-    f.plate({ at: [41.8, 129.8, -6], out: [0.25, 0.45, -0.86], up: [-0.87, 0.5, 0], outline: [[-3, -4], [3, -4], [4, 0], [3, 4], [-3, 4], [-4, 0]], wall: 0.8, bevel: 1, wrap: 6, bones: elbow, look: PLATE, edge: EDGE, wallLook: PLATE_WALL });
-    const guard = { out: [-FOREARM.dir[1], FOREARM.dir[0], 0] as Vec3, up: down(FOREARM.dir), bones: [['leftLowerArm', 1]] as Stiff, wallLook: PLATE_WALL };
+    f.plate({ sides: elbows, at: [41.8, 129.8, -6], out: [0.25, 0.45, -0.86], up: [-0.87, 0.5, 0], outline: [[-3, -4], [3, -4], [4, 0], [3, 4], [-3, 4], [-4, 0]], wall: 0.8, bevel: 1, wrap: 6, bones: elbow, look: PLATE, edge: EDGE, wallLook: PLATE_WALL });
+    const guard = { sides: forearms, out: [-FOREARM.dir[1], FOREARM.dir[0], 0] as Vec3, up: down(FOREARM.dir), bones: [['leftLowerArm', 1]] as Stiff, wallLook: PLATE_WALL };
     f.plate({ ...guard, at: [55.4, 124.9, -1.6], outline: [[-3.4, -8.6], [3.4, -8.6], [4.7, 5.5], [3, 8.2], [-3, 8.2], [-4.7, 5.5]], wall: 1, bevel: 0.9, inset: 0.78, wrap: 5.2, look: PLATE, edge: EDGE });
     // Screen.
     f.plate({ ...guard, at: [58.2, 124.2, -1.6], outline: rect(1.5, 2.4), wall: 0.5, bevel: 0.2, look: PLATE_WALL, edge: PLATE_DARK });
   },
-  'belt.soldier': (f) => {
+  'belt.soldier': (f, _parts, on) => {
     const hips: Stiff = [['hips', 1]];
-    const pouch = { up: [0, 1, 0] as Vec3, bones: hips, wall: 2, bevel: 0.7, inset: 0.86, look: STRAP, edge: STRAP_LIGHT, wallLook: STRAP_WALL };
+    const pouch = { sides: sidesOf(on, 'belt.pouches'), up: [0, 1, 0] as Vec3, bones: hips, wall: 2, bevel: 0.7, inset: 0.86, look: STRAP, edge: STRAP_LIGHT, wallLook: STRAP_WALL };
     f.shell({ where: [above(96.5), below(101.5), within(22)], grow: 1.3, over: 'hips', look: { ...STRAP, tile: 'belt' }, wall: STRAP_WALL });
-    f.plate({ at: [0, 99, 13.4], out: [0, 0, 1], up: [0, 1, 0], outline: rect(3.4, 2.6), wall: 1, bevel: 0.5, bones: hips, look: PLATE, edge: EDGE, wallLook: PLATE_WALL, mirror: false });
+    f.plate({ at: [0, 99, 13.4], out: [0, 0, 1], up: [0, 1, 0], outline: rect(3.4, 2.6), wall: 1, bevel: 0.5, bones: hips, look: PLATE, edge: EDGE, wallLook: PLATE_WALL, sides: [1] });
     f.plate({ ...pouch, at: [12.4, 97, 10.6], out: [0.62, 0, 0.78], outline: rect(3, 4.2) });
     f.plate({ ...pouch, at: [18, 97, 0.5], out: [1, 0, -0.05], outline: rect(3.6, 4.8) });
   },
-  'legs.soldier': (f, parts) => {
-    for (const y of [43.5, 56.5]) f.shell({ where: [above(y), below(y + 2.4)], grow: 0.6, over: 'legs', ...WEBBING });
+  'legs.soldier': (f, parts, on) => {
+    const sides = sidesOf(on, 'knees');
+    for (const y of [43.5, 56.5]) f.shell({ where: [above(y), below(y + 2.4)], grow: 0.6, over: 'legs', sides, ...WEBBING });
     const knee: Stiff = [['leftUpperLeg', 0.45], ['leftLowerLeg', 0.55]];
-    f.plate({ at: [12.8, 50.8, 7.6], out: [0.08, 0, 1], up: [0, 1, 0], outline: [[-3.4, -7.5], [3.4, -7.5], [5.4, -2], [5, 5], [2.6, 7.5], [-2.6, 7.5], [-5, 5], [-5.4, -2]], wall: 1, bevel: 1.5, inset: 0.66, wrap: 6.6, bones: knee, look: PLATE, edge: EDGE, wallLook: PLATE_WALL });
+    f.plate({ sides, at: [12.8, 50.8, 7.6], out: [0.08, 0, 1], up: [0, 1, 0], outline: [[-3.4, -7.5], [3.4, -7.5], [5.4, -2], [5, 5], [2.6, 7.5], [-2.6, 7.5], [-5, 5], [-5.4, -2]], wall: 1, bevel: 1.5, inset: 0.66, wrap: 6.6, bones: knee, look: PLATE, edge: EDGE, wallLook: PLATE_WALL });
     // Pockets, in the color of the pants, unless those have their own.
     if (parts.bottom === 'bottom.cargo') return;
-    const pocket = { out: [1, 0, 0] as Vec3, up: [0, 1, 0] as Vec3, bones: [['leftUpperLeg', 1]] as Stiff, inset: 0.88, look: { tint: 'pants', shade: 0.95 }, edge: { tint: 'pants', shade: 0.85 }, wallLook: { tint: 'pants', shade: 0.4 } };
+    const pocket = { sides, out: [1, 0, 0] as Vec3, up: [0, 1, 0] as Vec3, bones: [['leftUpperLeg', 1]] as Stiff, inset: 0.88, look: { tint: 'pants', shade: 0.95 }, edge: { tint: 'pants', shade: 0.85 }, wallLook: { tint: 'pants', shade: 0.4 } };
     f.plate({ ...pocket, at: [17.6, 63.5, 0.4], outline: rect(4.6, 5.6), wall: 1.1, bevel: 0.6 });
     f.plate({ ...pocket, at: [17.6, 67.4, 0.4], outline: rect(5, 1.7), wall: 1.7, bevel: 0.5 });
   },
-  'back.pack': (f, parts) => {
-    const plated = !!parts.chest;
-    const lift = plated ? 2.4 : 0; // over the backplate
-    const pack = { out: [0, 0, -1] as Vec3, up: [0, 1, 0] as Vec3, bones: [['chest', 1]] as Stiff, look: STRAP, edge: STRAP_LIGHT, wallLook: { tint: 'straps', shade: 0.66 }, inset: 0.86, mirror: false };
+  'back.pack': (f, parts, on) => {
+    const lift = !parts.chest ? 0 : on('chest.back') ? 2.4 : 0.8; // over the backplate, or the vest
+    const pack = { out: [0, 0, -1] as Vec3, up: [0, 1, 0] as Vec3, bones: [['chest', 1]] as Stiff, look: STRAP, edge: STRAP_LIGHT, wallLook: { tint: 'straps', shade: 0.66 }, inset: 0.86, sides: [1] as Sides };
     const back = -7.4 - lift;
     f.plate({ ...pack, at: [0, 128.5, back], outline: [[-10.5, -14], [10.5, -14], [11, 9], [8.5, 14], [-8.5, 14], [-11, 9]], wall: 8.5, bevel: 1.6 });
     f.plate({ ...pack, at: [0, 137, back - 7.5], outline: [[-9.5, -4], [9.5, -4], [9, 4.5], [-9, 4.5]], wall: 2.8, bevel: 1, wallLook: STRAP_WALL });
     f.plate({ ...pack, at: [0, 122, back - 8], outline: rect(8, 5.6), wall: 3.2, bevel: 1, wallLook: STRAP_WALL });
-    f.plate({ ...pack, at: [10, 121.5, back - 4.6], out: [1, 0, 0], outline: rect(3.4, 6), wall: 3, bevel: 0.8, mirror: true, wallLook: STRAP_WALL });
-    f.shell({ where: [outside(7.6), within(11), above(122), [0, 0.6, 1, 72]], grow: plated ? 2.9 : 1.2, look: STRAP_LIGHT, wall: STRAP_WALL });
+    f.plate({ ...pack, at: [10, 121.5, back - 4.6], out: [1, 0, 0], outline: rect(3.4, 6), wall: 3, bevel: 0.8, sides: BOTH, wallLook: STRAP_WALL });
+    f.shell({ where: [outside(7.6), within(11), above(122), [0, 0.6, 1, 72]], grow: !parts.chest ? 1.2 : on('chest.front') ? 2.9 : 2.6, look: STRAP_LIGHT, wall: STRAP_WALL });
   },
 };
 
 export const HUMANOID_ARMOR: readonly string[] = Object.keys(SMITHS);
 
-/** Adds a piece of armor to a character's mesh. */
-export function buildArmor(id: string, body: ArmorBody, out: Sculpt, parts: CharacterData['parts']): void {
-  out.piece(() => SMITHS[id]?.(new Forge(body, out), parts));
+/** Adds a part of the armor to a character's mesh, without the pieces the character left off. */
+export function buildArmor(id: string, body: ArmorBody, out: Sculpt, { parts, piecesOff = [] }: Pick<CharacterData, 'parts' | 'piecesOff'>): void {
+  out.piece(() => SMITHS[id]?.(new Forge(body, out), parts, (piece) => !piecesOff.includes(piece)));
 }

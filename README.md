@@ -99,6 +99,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
              "chest": "chest.soldier", "shoulders": null, "arms": null, "belt": "belt.soldier", "legs": null, "back": null,
              "body": "body.slim",
              "hat": null, "glasses": "acc.glasses", "earrings": "earrings.studs", "neck": null },
+  "piecesOff": ["chest.back"],
   "tints": { "skin": "#e0b08f", "hair": "#c0392b", "eyes": "#3f8f6b",
              "outfitPrimary": "#1e272e", "outfitSecondary": "#c9a227", "accent": "#c0392b" },
   "meta": { "lore": { "file": "lore/wren.md" } },
@@ -119,6 +120,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
 ```
 
 - `parts` maps slot id to part id (`null` = empty optional slot). `tints` maps tint channel to `#rrggbb`.
+- `piecesOff` is optional: pieces of the worn parts that are left off, see [Clothes and armor](#clothes-and-armor). Builds from before it ignore it and show the whole part.
 - `meta` belongs to other tools. The designer never touches it, so lore links or stats survive a round trip.
 - Import is forgiving: a part or color the current registry doesn't know falls back to the default and comes back as a warning, so a character made with a bigger art pack still opens in a smaller one. Parts the registry has `retired` turn into what replaced them, so files with the old single `outfit` keep their clothes.
 - `personality` is optional. Each trait keeps the die result, the entry id and the text, so a game can show or use the text without the roll tables.
@@ -208,6 +210,8 @@ A 2D part that is out of frame on the character (shoes on a bust) has empty `lay
 Any piece goes with any other. Armor is looks only, like stats.
 
 - **Sets** (`sets` in the registry) put on several parts, and their colors, in one tap: `store.applySet('soldier')`. A character only stores its parts, so a set can change later without touching saves. A set can also empty slots, like `no-armor`.
+- **Single pieces:** the Armor tab has a switch for every piece: left and right shoulder, elbow, forearm and knee, front, back and belly plates, left and right pouches. A part lists them as `pieces`, and the character stores only the ones left off, as `piecesOff`, so older files keep everything on. In code: `store.setPiece('shoulders.left', false)`. Left and right are the character's own. The vest and the belt are a `base`: taking them off takes off what sits on them. Picking a part, a set or Randomize puts all pieces on.
+- **Adding pieces to a part:** list them in the registry, then leave them out where each look draws the part: `on('…')` in `src/content/humanoid/armor.ts` (low poly), `SIDED` and `dress()` in `src/content/stylized/wear.ts`, and `piece` on a 2D layer.
 - **Renaming or splitting parts:** list the old part id under `retired` with what replaces it. Old files then load without warnings. Slots the file already names win.
 - **Colors:** armor plates use the `armor` channel, straps, pouches and packs use `straps`.
 - **Low-poly 3D:** clothes and armor are shapes in the body's mesh, see [Low-poly 3D](#low-poly-3d).

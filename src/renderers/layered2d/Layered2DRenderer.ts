@@ -1,4 +1,5 @@
 import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptions } from '../../core/options';
+import { keepPiecesOff } from '../../core/pieces';
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
@@ -104,7 +105,7 @@ export class Layered2DRenderer implements CharacterRenderer {
   ): Promise<void> {
     const parts = { ...character.parts, [slot]: part };
     for (const covering of this.pack.thumbnailWithout?.[slot] ?? []) parts[covering] = null;
-    const variant: CharacterData = { ...character, parts };
+    const variant = keepPiecesOff(this.registry, { ...character, parts }, [slot]); // the option is the whole part
     const focus = this.pack.focus?.[slot] ?? { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height };
     const layers = (part && planIcon(this.registry, this.pack, variant, part)) || planLayers(this.registry, this.pack, variant);
     const images = await this.loadAll(layers);
