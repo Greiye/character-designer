@@ -150,8 +150,10 @@ export class SpriteRenderer implements CharacterRenderer {
   async render(character: CharacterData): Promise<void> {
     const rest = this.restClip(character);
     // A new pose shows right away; otherwise the clip people picked goes on.
-    if (rest !== this.restClip(this.character)) this.clip = rest;
+    const changed = rest !== this.restClip(this.character);
+    if (changed) this.clip = rest;
     this.character = character;
+    if (changed) this.changed();
     await this.bake();
   }
 

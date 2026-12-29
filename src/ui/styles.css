@@ -1120,6 +1120,17 @@
   }
 }
 
+/* Six views and three buttons in one row next to the sidebar. */
+@media (min-width: 900px) and (max-width: 1240px) {
+  .cd-designer:not(.is-collapsed) .cd-view-btn {
+    padding: 6px 8px;
+  }
+
+  .cd-designer:not(.is-collapsed) .cd-options-label {
+    display: none;
+  }
+}
+
 @media (max-width: 480px) {
   .cd-view-btn {
     padding: 6px 8px;
