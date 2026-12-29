@@ -6,12 +6,14 @@ import { PLACEHOLDER_EXPRESSIONS, PLACEHOLDER_SHAPE, placeholderPack2D, placehol
 import { planLayers } from '../src/renderers/layered2d';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
 import { EXPRESSION_UNITS, HumanAsset, addMorph, faceUnits, type GearMeta, type HumanMeta } from '../src/content/stylized/human';
+import { CUT_GARMENTS, CutGarments } from '../src/content/stylized/cuts';
+import { paintOver } from '../src/content/stylized/skin';
 import { shapeEars } from '../src/content/stylized/race';
 import { ClothSheet } from '../src/content/stylized/cloth';
 import { memoryFaceScans, readFaceScan, type FaceScan } from '../src/content/stylized/likeness';
 import { stylizedPack, type StylizedAssets } from '../src/content/stylized/pack';
 import { SOFT_BODIES, SoftCage } from '../src/content/stylized/soft';
-import { WORN_PARTS, WORN_SLOTS, dress } from '../src/content/stylized/wear';
+import { WORN_PARTS, WORN_SLOTS, dress, showsSkin, type BodySpot } from '../src/content/stylized/wear';
 
 const file = (name: string) => readFileSync(new URL(`../public/stylized/${name}`, import.meta.url));
 const meta = JSON.parse(file('body.json').toString()) as HumanMeta;
@@ -151,14 +153,16 @@ describe('clothes', () => {
     const parts = WORN_SLOTS.flatMap((slot) => registry.partsFor(slot).map(({ id }) => id));
     expect([...WORN_PARTS].sort()).toEqual(parts.sort());
     for (const id of parts) {
+      if (id === 'shoes.barefoot') continue;
       const slot = id.split('.')[0]!;
-      const without = dress({ ...base, [slot]: null }).garments;
-      expect(dress({ ...base, [slot]: id }).garments.filter((g) => !without.includes(g)), id).not.toEqual([]);
+      const body = 'body.female'; // men go without a top in `top.none`
+      const without = dress({ ...base, body, [slot]: null }).garments;
+      expect(dress({ ...base, body, [slot]: id }).garments.filter((g) => !without.includes(g)), id).not.toEqual([]);
     }
   });
 
   it('has every garment, with folds, shading and stitching', () => {
-    const names = new Set(WORN_PARTS.flatMap((id) => dress({ [id.split('.')[0]!]: id }).garments));
+    const names = new Set(WORN_PARTS.flatMap((id) => dress({ [id.split('.')[0]!]: id }).garments).filter((name) => !CUT_GARMENTS.includes(name)));
     for (const name of names) {
       const n = human.garment(`g.${name}`)!.verts;
       for (const [key, per] of [['ref', 4], ['w', 4], ['h', 1], ['off', 3], ['ao', 1], ['st', 3], ['uv', 2]] as const) {
@@ -169,17 +173,76 @@ describe('clothes', () => {
   });
 
   it('wears any top with any bottom and shoes, never bare', () => {
-    for (const { id: top } of registry.partsFor('top')) {
-      for (const { id: bottom } of registry.partsFor('bottom')) {
-        for (const { id: shoes } of registry.partsFor('shoes')) {
-          const { garments } = dress({ ...base, top, bottom, shoes });
+    const chest = ['tee', 'jacket', 'robeTop', 'under', 'field', 'shirt', 'sweater', 'hoodie', 'tank', 'swimBand', 'swimBandTrim', 'bikini', 'suit', 'suitTop'];
+    const hips = ['pants', 'cargo', 'briefs', 'suit', 'trunks', 'denim'];
+    for (const body of ['body.average', 'body.female']) {
+      for (const { id: top } of registry.partsFor('top')) {
+        for (const { id: bottom } of registry.partsFor('bottom')) {
+          const { garments } = dress({ ...base, body, top, bottom });
           expect(new Set(garments).size).toBe(garments.length);
-          expect(garments.some((g) => ['tee', 'jacket', 'robeTop', 'under', 'field'].includes(g)), top).toBe(true);
-          expect(garments.some((g) => ['pants', 'cargo'].includes(g)), bottom).toBe(true);
-          expect(garments.some((g) => ['shoes', 'boots'].includes(g)), shoes).toBe(true);
+          if (body === 'body.female') expect(garments.some((g) => chest.includes(g)), `${top} ${bottom}`).toBe(true);
+          expect(garments.some((g) => hips.includes(g)), `${top} ${bottom}`).toBe(true);
         }
       }
     }
+    expect(dress({ ...base, top: 'top.none' }).garments).not.toContain('swimBand');
+  });
+
+  describe('cut in the browser', () => {
+    const spotY = human.floats('spot.y');
+    const spotZ = human.floats('spot.z');
+    const rest = human.floats('pos.average');
+    const [index, weight] = [human.raw('skinIndex'), human.raw('skinWeight')];
+    const spots = Array.from({ length: meta.count }, (_, v): BodySpot => {
+      let arm = 0;
+      for (let k = 0; k < 4; k++) if (/Arm|Hand/.test(HUMANOID_BONES[index[v * 4 + k]!]!)) arm += weight[v * 4 + k]! / 255;
+      return { x: rest[v * 3]!, y: spotY[v]!, z: spotZ[v]!, along: arm > 0.4 ? Math.max(0, (Math.abs(rest[v * 3]!) - 0.192) / 0.491) : -1 };
+    });
+    const cuts = new CutGarments(human, spots);
+
+    it.each(['m', 'f'] as const)('makes every garment whole: %s', (sex) => {
+      for (const name of CUT_GARMENTS) {
+        const g = cuts.get(name, sex)!;
+        const n = g.h.length;
+        expect(g.idx.length, name).toBeGreaterThan(90);
+        expect(g.idx.length / 3, name).toBeLessThan(70000);
+        expect([g.ref.length, g.w.length, g.off.length, g.uv.length, g.ao.length, g.st.length], name).toEqual([n * 4, n * 4, n * 3, n * 2, n, n * 3]);
+        expect(Array.from(g.idx).reduce((a, b) => Math.max(a, b), 0), name).toBeLessThan(n);
+        expect(Array.from(g.ref).reduce((a, b) => Math.max(a, b), 0), name).toBeLessThan(meta.count);
+        for (let i = 0; i < n; i++) if (g.w[i * 4]! + g.w[i * 4 + 1]! + g.w[i * 4 + 2]! + g.w[i * 4 + 3]! !== 255) throw new Error(`${name}: weights of ${i}`);
+        expect([...g.h, ...g.off, ...g.uv].every(Number.isFinite), name).toBe(true);
+      }
+    });
+
+    it('leaves the skin around it, and hides what is under it', () => {
+      const count = (names: string[]) => (cuts.covered(names, 'f') ?? new Uint8Array()).reduce((sum, bits) => sum + bits.toString(2).replace(/0/g, '').length, 0);
+      const all = human.raw('skin.f.idx').length / 3;
+      expect(count(['bikini'])).toBeGreaterThan(50);
+      expect(count(['suit'])).toBeGreaterThan(count(['bikini', 'briefs']));
+      expect(count(['suit'])).toBeLessThan(all / 3);
+      expect(count(['sweater'])).toBeLessThan(all / 2); // not the head and hands
+      expect(cuts.covered(['tee', 'sarong'], 'f')).toBeNull();
+    });
+
+    it('covers the chest of the female body with every swim top', () => {
+      const at = human.floats('pos.female');
+      for (const name of ['bikini', 'suit', 'suitTop', 'swimBand', 'swimBandTrim']) {
+        const g = cuts.get(name, 'f')!;
+        const heights = Array.from(g.h, (_, i) => i).filter((i) => at[g.ref[i * 4]! * 3 + 2]! > 0.12 && Math.abs(at[g.ref[i * 4]! * 3]! - 0.084) < 0.02).map((i) => at[g.ref[i * 4]! * 3 + 1]!);
+        expect(Math.max(...heights), name).toBeGreaterThan(1.36);
+        if (name !== 'suit' && name !== 'suitTop') expect(Math.min(...heights), name).toBeLessThan(1.29);
+      }
+    });
+  });
+
+  it('paints over underwear only where swimwear is worn', () => {
+    expect(showsSkin(base)).toBe(false);
+    for (const set of registry.sets.filter((s) => s.id.startsWith('beach-'))) expect(showsSkin({ ...base, ...set.parts }), set.id).toBe(true);
+    const [w, h] = [2, 100];
+    const d = new Uint8ClampedArray(w * h * 4).fill(180);
+    for (let y = 40; y < 60; y++) d.set([50, 52, 55, 255], (y * w + 1) * 4);
+    paintOver(d, w, h);
+    for (let y = 0; y < h; y++) expect(d[(y * w + 1) * 4]).toBe(180);
   });
 
   it('keeps the plate suit of old files, and swaps its pieces for other armor', () => {

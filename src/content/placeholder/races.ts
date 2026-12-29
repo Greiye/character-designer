@@ -145,7 +145,7 @@ export function withRaceShape(character: CharacterData): CharacterData {
 }
 
 /** Hats that cover the top of the head: hair, horns and cat ears are tucked in. */
-export const COVERING_HATS: readonly string[] = ['hat.cap', 'hat.beanie', 'hat.wizard', 'hat.helmet'];
+export const COVERING_HATS: readonly string[] = ['hat.cap', 'hat.capBack', 'hat.sun', 'hat.beanie', 'hat.wizard', 'hat.helmet'];
 
 /** The pieces to draw on this character. */
 export const racePieces = (character: CharacterData): readonly RacePiece[] =>

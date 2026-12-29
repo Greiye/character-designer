@@ -160,7 +160,7 @@ export function randomizeCharacter(
   for (const slotId of slots) {
     const slot = registry.slot(slotId);
     if (!slot) continue;
-    const choices = registry.partsFor(slotId);
+    const choices = registry.partsFor(slotId).filter((p) => p.random !== false);
     if (slot.optional && (choices.length === 0 || rng() < (options.emptyChance ?? slot.emptyChance ?? 0.35))) {
       parts[slotId] = null;
     } else if (choices.length) {
