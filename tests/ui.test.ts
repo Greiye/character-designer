@@ -128,6 +128,47 @@ describe('Designer', () => {
     expect(views[1]!.rendered.length).toBe(1);
   });
 
+  it('draws option icons in the open view’s style, and plain ones where it has none', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const drawn: string[] = [];
+    const disposed: string[] = [];
+    const view = (id: string) => ({
+      id,
+      label: id,
+      create: () =>
+        Object.assign(new FakeRenderer(), {
+          icons: () => ({
+            draw: async (_: HTMLCanvasElement, __: CharacterData, slot: string, part: string) => {
+              if (part === 'hair.bob') return false;
+              drawn.push(`${id} ${part}`);
+              return true;
+            },
+            dispose: () => disposed.push(id),
+          }),
+        }),
+    });
+    const designer = new Designer(document.getElementById('app')!, {
+      registry: new PartRegistry(placeholderRegistry),
+      storageKey: null,
+      renderers: [view('a'), view('b')],
+      thumbnails: { drawThumbnail: async (_, __, slot, part) => void drawn.push(`plain ${part}`) },
+    });
+    await tick();
+    expect(drawn).toContain('a race.orc');
+    expect(drawn.some((d) => d.startsWith('plain'))).toBe(false);
+    openTab('hair');
+    await tick();
+    expect(drawn).toEqual(expect.arrayContaining(['a hair.long', 'plain hair.bob']));
+    drawn.length = 0;
+    await designer.useRenderer('b');
+    await tick();
+    expect(disposed).toEqual(['a']);
+    expect(drawn).toEqual(expect.arrayContaining(['b hair.long', 'plain hair.bob']));
+    expect(drawn.some((d) => d.startsWith('a '))).toBe(false);
+    designer.destroy();
+    expect(disposed).toEqual(['a', 'b']);
+  });
+
   it('randomize and reset go through the store', () => {
     const { designer, registry } = setup();
     const before = JSON.stringify(designer.store.get().parts);

@@ -16,6 +16,7 @@ import { CLOTHES, NECK_PARTS } from '../lowpoly/clothes';
 import { GEAR_PARTS } from '../lowpoly/gear';
 import { BEARD_PARTS, HAIR_PARTS } from '../lowpoly/hair';
 import { ANCHORS } from './design';
+import { OPTION_SHOTS } from './icons';
 import { HERITAGE, RACES, raceStature } from './races';
 
 const FACE_PARTS = [
@@ -44,6 +45,7 @@ export const placeholderPackThree: ThreePack = {
   registry: 'placeholder',
   renderer: 'three',
   camera: { position: [0, 1.15, 4.6], target: [0, 1.0, 0], fov: 30, minDistance: 0.6, head: { position: [0.18, 1.68, 1.25], target: [0, 1.65, 0] } },
+  icons: OPTION_SHOTS,
   anchors: {
     ...Object.fromEntries((['head', 'crown', 'eyes', 'earL', 'earR'] as const).map((k) => [k, { position: onHead(ANCHORS[k]), bone: 'head' }])),
     neck: { position: [0, 1.52, 0.01], bone: 'neck' },

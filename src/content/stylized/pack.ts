@@ -12,6 +12,7 @@ import { springJoint } from '../../renderers/three/springs';
 import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack, UpdateResult } from '../../renderers/three/types';
 import { HUMANOID_BONES, humanoidClips, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
+import { OPTION_SHOTS } from '../placeholder/icons';
 import { headAccessories } from './accessories';
 import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './cloth';
 import {
@@ -1344,6 +1345,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       head: { position: [0.16, 1.62, 1.12], target: [0, 1.585, 0.03] },
     },
     standardMaterials: true,
+    icons: OPTION_SHOTS,
     anchors,
     idleAnimation: 'idle',
     rig,
