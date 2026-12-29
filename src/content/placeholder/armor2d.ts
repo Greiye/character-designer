@@ -76,6 +76,9 @@ const icon = (...parts: [body: string, tint: string][]): LayerDef[] => parts.map
 
 const PANTS = shape('M 156 172 H 356 L 380 600 H 284 L 256 300 L 228 600 H 132 Z') + line('M 256 178 V 300') + line('M 160 206 Q 190 226 202 178') + line('M 352 206 Q 322 226 310 178');
 const SHOE = 'M 110 330 H 226 Q 230 390 300 408 Q 392 424 404 476 V 500 H 110 Z';
+/** Bare, from the side. */
+const FOOT = 'M 136 250 H 210 L 216 350 Q 230 392 300 412 Q 380 430 404 462 Q 412 484 392 486 H 140 Q 122 470 128 430 Q 142 380 136 250 Z';
+const SOLE = 'M 112 480 H 414 Q 424 492 412 510 H 122 Q 106 500 112 480 Z';
 const BOOT = 'M 124 170 H 262 L 256 356 Q 270 398 330 408 Q 410 424 416 486 V 520 H 124 Z';
 const PALM = 'M 178 560 L 170 400 L 118 330 Q 112 296 146 304 L 196 340 V 296 H 340 V 400 L 326 560 Z';
 const FINGERS = 'M 196 330 V 236 Q 212 212 228 236 V 200 Q 246 176 264 200 V 196 Q 282 172 300 200 V 236 Q 322 214 340 240 V 330 Z';
@@ -93,6 +96,23 @@ export const ICONS_2D: Record<string, LayerDef[]> = {
     [shape('M 176 172 H 336 Q 380 400 414 590 Q 256 624 98 590 Q 132 400 176 172 Z') + mirrored(line('M 206 200 Q 180 400 162 580') + line('M 236 200 Q 226 400 220 590')), 'outfitPrimary'],
     [shape('M 170 160 H 342 V 200 H 170 Z'), 'outfitSecondary'],
   ),
+  'bottom.skirt': icon([shape('M 172 172 H 340 Q 372 330 398 500 Q 256 530 114 500 Q 140 330 172 172 Z') + line('M 168 208 Q 256 218 344 208') + mirrored(line('M 214 240 Q 196 380 180 500'))+ line('M 256 240 V 512'), 'pants']),
+  'bottom.trunks': icon(
+    [shape('M 156 192 H 356 L 386 480 H 272 L 256 340 L 240 480 H 126 Z') + shape('M 154 186 H 358 V 226 H 154 Z', LIGHT) + line('M 256 230 V 340'), 'pants'],
+    [mirrored(shape('M 152 230 L 174 230 L 148 480 H 126 Z')) + mirrored(line('M 252 212 Q 232 250 240 292', LINE, 8) + line('M 252 212 Q 232 250 240 292', BASE, 4)), 'outfitSecondary'],
+  ),
+  'bottom.denim': icon([
+    shape('M 158 212 H 354 L 390 420 H 270 L 256 350 L 242 420 H 122 Z') + shape('M 118 412 H 244 V 446 H 116 Z', LIGHT) + shape('M 268 412 H 394 L 396 446 H 268 Z', LIGHT) + line('M 156 244 H 356') + line('M 256 246 V 350') + mirrored(line('M 158 262 Q 196 284 210 246')) + '<circle cx="256" cy="229" r="8" fill="#c9b27a" stroke="#4d4d4d" stroke-width="3"/>',
+    'pants',
+  ]),
+  'bottom.briefs': icon([shape('M 122 270 Q 256 290 390 270 L 382 336 Q 310 350 280 428 Q 256 438 232 428 Q 202 350 130 336 Z') + line('M 128 294 Q 256 314 384 294'), 'pants']),
+  'bottom.sarong': icon(
+    [shape('M 160 180 Q 256 196 352 180 Q 392 400 408 580 Q 372 590 330 588 Q 344 380 318 226 Q 290 420 236 612 Q 150 612 92 588 Q 120 380 160 180 Z') + line('M 306 220 Q 220 380 150 590') + line('M 300 214 Q 190 300 128 470') + shape('M 306 196 Q 330 176 342 204 Q 350 230 326 234 Q 304 230 306 196 Z') + shape('M 316 230 L 296 316 L 322 322 L 334 232 Z', LIGHT), 'pants'],
+    [shape('M 92 588 Q 150 612 236 612 L 246 584 Q 160 584 96 558 Z') + shape('M 330 588 Q 372 590 408 580 L 405 552 Q 372 562 332 560 Z'), 'outfitSecondary'],
+  ),
+  'shoes.sandals': icon([shape(FOOT, LIGHT), 'skin'], [shape(SOLE) + shape('M 134 350 H 214 V 378 H 132 Z') + shape('M 226 392 L 262 398 L 246 480 H 208 Z') + shape('M 318 420 L 354 432 L 348 482 H 310 Z') + line('M 146 378 V 480', LINE, 6), 'shoes']),
+  'shoes.flipflops': icon([shape(FOOT, LIGHT), 'skin'], [shape(SOLE) + shape('M 368 436 Q 300 404 214 484 L 246 484 Q 300 430 362 452 Z'), 'shoes']),
+  'shoes.barefoot': icon([shape(FOOT) + line('M 372 452 Q 392 452 402 462', SHADE), 'skin']),
   'shoes.basic': icon([shape(SHOE) + shape('M 106 480 H 408 V 506 H 106 Z', SHADE) + line('M 236 392 L 262 366') + line('M 264 406 L 288 380'), 'shoes']),
   'shoes.boots': icon(
     [shape(BOOT) + shape('M 118 500 H 422 V 534 H 118 Z', DEEP) + [210, 250, 290, 330].map((y) => line(`M 196 ${y} H 256`, DEEP, 5)).join(''), 'shoes'],

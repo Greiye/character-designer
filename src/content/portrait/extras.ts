@@ -3,8 +3,8 @@ import type { CharacterData } from '../../core/types';
 import { bodySurface, seeBody, type BodyLook } from './body';
 import type { HairMotion } from './hair';
 import { EYE_Y, headSurface } from './face';
-import { CX, INK, clothRamp, ellipse, fill, inside, pen, poly, rgba, stroke, vertical, type Ctx, type Ramp, type Pt, type Shape } from './kit';
-import { Seen, curve, onto, project, type Surface, type Vec3, type View } from './space';
+import { CX, INK, clothRamp, hairRamp, ellipse, fill, inside, pen, poly, rgba, stroke, vertical, type Ctx, type Ramp, type Pt, type Shape } from './kit';
+import { Seen, curve, onto, project, viewAt, type Surface, type Vec3, type View } from './space';
 
 const X = (s: number, o: number) => CX + s * o;
 const GOLD = '#e3b85a';
@@ -191,8 +191,11 @@ function loop(view: View, at: (a: number) => Vec3, from: number, to: number, n =
   });
 }
 
-export function drawHat(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): void {
+export function drawHat(ctx: Ctx, c: CharacterData, b: BodyLook, facing: View): void {
   const id = c.parts.hat;
+  // A cap worn backwards is a cap that looks the other way.
+  const turned = id === 'hat.capBack';
+  const view = turned ? viewAt(facing.yaw + Math.PI, -facing.pitch) : facing;
   if (!id) return;
   const r = clothRamp(c.tints.accent!);
   if (id === 'acc.headband') {
@@ -224,19 +227,25 @@ export function drawHat(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): vo
       q.lineTo(X(s, OUT), 40);
     }, r.shade);
 
-  if (id === 'hat.cap' || id === 'hat.beanie') {
-    const cap = id === 'hat.cap';
+  if (id === 'hat.cap' || id === 'hat.beanie' || turned) {
+    const cap = id !== 'hat.beanie';
+    const tilt = turned ? 4 : 26;
     const top = cap ? 72 : 60;
     const s = cap ? dome(72, 149, 146) : dome(60, 147, 146);
     on(s, (p, side) => {
-      const crown = band(rim(149, top + 1, 0, side), rim(149, 258, 26, side));
+      const crown = band(rim(149, top + 1, 0, side), rim(149, 258, tilt, side));
       fill(p, crown, r.base);
       inside(p, crown, () => {
         shadeSide(p, s, 330, side);
         if (cap) for (const e of [-1, 1]) pen(p, [[X(e, 4), 76], [X(e, 62), 130], [X(e, 72), 226]], 2.4, r.line);
-        else for (let i = -5; i <= 5; i++) pen(p, [[CX + i * 10, 64], [CX + i * 25, 130], [CX + i * 29, 230]], 3.4, r.shade);
+        if (turned && side === 'back') {
+          // The gap above the strap, over the forehead.
+          const gap: Shape = (q) => { q.moveTo(CX - 46, 236); q.bezierCurveTo(CX - 40, 176, CX + 40, 176, CX + 46, 236); q.closePath(); };
+          piece(p, gap, hairRamp(c.tints.hair!));
+        }
+        if (!cap) for (let i = -5; i <= 5; i++) pen(p, [[CX + i * 10, 64], [CX + i * 25, 130], [CX + i * 29, 230]], 3.4, r.shade);
       });
-      stroke(p, poly(rim(149, 258, 26, side), false), r.line, 2.2);
+      stroke(p, poly(rim(149, 258, tilt, side), false), r.line, 2.2);
     });
     outlineTop(ctx, new Seen(s, view), top, 258, r.line);
     if (!cap) {
@@ -266,6 +275,37 @@ export function drawHat(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): vo
       });
       fill(ctx, poly([...h.outer, ...lip.reverse()]), r.shade);
     }
+    return;
+  }
+  if (id === 'hat.sun') {
+    // Woven straw; round, so it looks the same from every side.
+    const crown: Shape = (p) => {
+      p.moveTo(CX - 144, 236);
+      p.bezierCurveTo(CX - 146, 110, CX - 104, 72, CX - 40, 78);
+      p.quadraticCurveTo(CX, 86, CX + 40, 78);
+      p.bezierCurveTo(CX + 104, 72, CX + 146, 110, CX + 144, 236);
+      p.closePath();
+    };
+    const weave = (y0: number, y1: number, w: number) => {
+      for (let y = y0; y < y1; y += 15) pen(ctx, [[CX - w, y + 8], [CX, y - 6], [CX + w, y + 8]], 2, rgba(r.shade, 0.9));
+    };
+    piece(ctx, crown, r, () => {
+      fill(ctx, (p) => { p.moveTo(CX + 60, 60); p.quadraticCurveTo(CX + 82, 140, CX + 78, 250); p.lineTo(CX + 200, 250); p.lineTo(CX + 200, 60); }, rgba(r.shade, 0.7));
+      weave(104, 180, 160);
+      fill(ctx, (p) => { p.moveTo(CX - 160, 190); p.quadraticCurveTo(CX, 164, CX + 160, 190); p.lineTo(CX + 160, 250); p.lineTo(CX - 160, 250); }, r.deep);
+    });
+    const brim: Shape = (p) => {
+      p.moveTo(CX - 286, 282);
+      p.bezierCurveTo(CX - 230, 226, CX - 120, 206, CX, 206);
+      p.bezierCurveTo(CX + 120, 206, CX + 230, 226, CX + 286, 282);
+      p.bezierCurveTo(CX + 210, 276, CX + 110, 256, CX, 256);
+      p.bezierCurveTo(CX - 110, 256, CX - 210, 276, CX - 286, 282);
+      p.closePath();
+    };
+    piece(ctx, brim, r, () => {
+      for (const o of [14, 28]) pen(ctx, [[CX - 270, 268 + o * 0.4], [CX - 130, 222 + o], [CX, 210 + o], [CX + 130, 222 + o], [CX + 270, 268 + o * 0.4]], 2.4, r.shade);
+      fill(ctx, (p) => { p.moveTo(CX - 290, 290); p.quadraticCurveTo(CX, 214, CX + 290, 290); }, rgba(r.shade, 0.55));
+    });
     return;
   }
   if (id === 'hat.wizard') {

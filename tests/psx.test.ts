@@ -15,6 +15,9 @@ const LOOKS: Record<string, string | null>[] = [
   { body: 'body.average', hair: 'hair.spiky', top: 'top.padded', bottom: 'bottom.cargo', gloves: 'gloves.full', neck: null },
   { body: 'body.broad', hair: 'hair.long', top: 'top.jacket', bottom: 'bottom.shorts', neck: null },
   { body: 'body.slim', hair: null, top: 'top.field', bottom: 'bottom.pants', neck: null },
+  { body: 'body.female', hair: 'hair.long', top: 'top.bikini', bottom: 'bottom.sarong', shoes: 'shoes.sandals', neck: null },
+  { body: 'body.average', hair: null, top: 'top.none', bottom: 'bottom.trunks', shoes: 'shoes.barefoot', neck: null },
+  { body: 'body.female', hair: null, top: 'top.sweater', bottom: 'bottom.skirt', shoes: 'shoes.boots', neck: null },
 ];
 
 async function build(parts: Record<string, string | null> = {}) {
@@ -30,24 +33,30 @@ async function build(parts: Record<string, string | null> = {}) {
 describe('PSX look', () => {
   /** Every combination that changes the shapes: null and each part of these slots. */
   const outfits = (body: string) =>
-    ['hair', 'top', 'bottom', 'shoes', 'gloves', 'neck'].reduce<Record<string, string | null>[]>(
+    ['top', 'bottom', 'shoes', 'gloves', 'neck'].reduce<Record<string, string | null>[]>(
       (all, slot) => all.flatMap((parts) => [null, ...registry.partsFor(slot).map((p) => p.id)].map((id) => ({ ...parts, [slot]: id }))),
       [{ body }],
     );
 
   it('stays within its triangle budget in every outfit', () => {
     for (const body of ['body.female', 'body.average']) {
-      const counts = outfits(body).map((parts) => {
+      const count = (parts: Record<string, string | null>) => {
         const { body: skin, hair } = psxModel(parts);
         return skin.triangles + hair.triangles;
-      });
-      expect(Math.max(...counts), body).toBeLessThanOrEqual(1357);
-      expect(Math.min(...counts), body).toBeGreaterThan(900);
+      };
+      // Hair adds the same to every outfit, so each needs counting only once.
+      const bald = outfits(body).map(count);
+      const styles = [null, ...registry.partsFor('hair').map((p) => p.id)];
+      const hair = styles.map((id) => count({ body, hair: id }) - count({ body }));
+      const dressed = { body, top: 'top.robe', bottom: 'bottom.sarong', shoes: 'shoes.boots', gloves: 'gloves.full', neck: 'acc.scarf' };
+      expect(styles.map((id) => count({ ...dressed, hair: id }) - count(dressed))).toEqual(hair);
+      expect(Math.max(...bald) + Math.max(...hair), body).toBeLessThanOrEqual(1357);
+      expect(Math.min(...bald) + Math.min(...hair), body).toBeGreaterThan(900);
     }
   }, 30_000);
 
   it('has a shape of its own for every hairstyle and garment', () => {
-    for (const slot of ['hair', 'top', 'bottom']) {
+    for (const slot of ['hair', 'top', 'bottom', 'shoes']) {
       const known = [...PSX_HAIR, ...PSX_CLOTHES];
       for (const { id } of registry.partsFor(slot)) expect(known).toContain(id);
     }

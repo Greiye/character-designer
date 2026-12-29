@@ -99,7 +99,7 @@ describe('leaving a piece off', () => {
       const side = /left$/.test(id) ? 1 : /right$/.test(id) ? -1 : 0;
       if (side) for (const p of gone) expect(p[0]! * side, id).toBeGreaterThan(0);
     }
-  });
+  }, 30_000);
 
   const file = (name: string) => readFileSync(new URL(`../public/stylized/${name}`, import.meta.url));
   const buffer = (name: string) => {

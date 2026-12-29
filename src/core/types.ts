@@ -85,6 +85,8 @@ export interface PartDef {
    * first one here; a custom color stays.
    */
   palettes?: Record<TintChannelId, HexColor[]>;
+  /** False leaves it out of Randomize: clothes for one occasion. */
+  random?: boolean;
   /** Pieces that can be worn one by one. The slot must be optional. */
   pieces?: PieceDef[];
 }

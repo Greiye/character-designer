@@ -223,6 +223,94 @@ export function wrap(s: Sculpt, body: Body, name: SurfaceName, o: Sleeve): void 
   s.loft(list, (i) => paints[i]!, { closed: false, start: o.caps, end: o.caps });
 }
 
+/** A place on the body: turns around it, and centimeters on the average body. */
+export interface Spot {
+  a: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** The body everything is measured on. */
+const NEUTRAL = new Body((x, y, z) => [x, y, z]);
+
+export interface Cut {
+  from: number;
+  to: number;
+  /** What to keep: centimeters to the edge, negative outside. */
+  keep(at: Spot): number;
+  /** Centimeters off the skin, or by height. */
+  grow: number | ((along: number) => number);
+  paint: Paint;
+  /** Every triangle of the skin is split into this many squared, for rounder edges. */
+  fine?: number;
+}
+
+const blend = (corners: readonly Corner[], k: readonly number[]): Corner => {
+  const mixed = new Map<string, number>();
+  corners.forEach(({ w }, i) => w.forEach(([bone, v]) => mixed.set(bone, (mixed.get(bone) ?? 0) + v * k[i]!)));
+  const sum = (get: (c: Corner) => number) => corners.reduce((total, c, i) => total + get(c) * k[i]!, 0);
+  return { p: [sum((c) => c.p[0]), sum((c) => c.p[1]), sum((c) => c.p[2])], w: [...mixed], uv: [sum((c) => c.uv![0]), sum((c) => c.uv![1])] };
+};
+
+/**
+ * Cloth cut out of the skin along any outline, for what `wrap` can't do with
+ * straight hems: necklines, armholes, swimwear. It lies on the skin's own
+ * facets, so nothing pokes through.
+ */
+export function cut(s: Sculpt, body: Body, name: 'torso' | 'arm' | 'leg', o: Cut): void {
+  const [table, sides] = TABLES[name];
+  const rows = stops(table, o.from, o.to);
+  const grow = typeof o.grow === 'function' ? o.grow : () => o.grow as number;
+  const fine = o.fine ?? 3;
+  const edge: Paint = { ...o.paint, shade: (o.paint.shade ?? 1) * 0.62, tile: 'plain' };
+  interface Point { k: [number, number, number]; keep: number }
+  s.piece(() => {
+    for (let r = 1; r < rows.length; r++) {
+      for (let i = 0; i < sides; i++) {
+        const [a0, a1, y0, y1] = [i / sides, (i + 1) / sides, rows[r - 1]!, rows[r]!];
+        for (const at of [[[a0, y0], [a1, y0], [a1, y1]], [[a0, y0], [a1, y1], [a0, y1]]] as const) {
+          const top = at.map(([a, y]) => body[name](a, y, grow(y)));
+          const under = at.map(([a, y]) => body[name](a, y, -0.4));
+          const places = at.map(([a, y]) => NEUTRAL[name](a, y).p);
+          const point = (k: Point['k']): Point => {
+            const mix = (get: (n: number) => number) => k[0] * get(0) + k[1] * get(1) + k[2] * get(2);
+            return { k, keep: o.keep({ a: mix((n) => at[n]![0]), x: mix((n) => places[n]![0]), y: mix((n) => places[n]![1]), z: mix((n) => places[n]![2]) }) };
+          };
+          const grid = (u: number, v: number) => point([1 - (u + v) / fine, u / fine, v / fine]);
+          const draw = (...corners: Point[]) => {
+            if (corners.every((c) => c.keep <= 0)) return;
+            // Clip the corners outside; the new side is where the cloth ends.
+            const out: Point[] = [];
+            const ends: Point[] = [];
+            corners.forEach((c, n) => {
+              const next = corners[(n + 1) % 3]!;
+              if (c.keep > 0) out.push(c);
+              if (c.keep > 0 === next.keep > 0) return;
+              const t = c.keep / (c.keep - next.keep);
+              const mid: Point = { k: c.k.map((v, j) => lerp(v, next.k[j]!, t)) as Point['k'], keep: 0 };
+              out.push(mid);
+              ends.push(mid);
+            });
+            const lifted = out.map(({ k }) => blend(top, k));
+            for (let n = 2; n < lifted.length; n++) s.tri(o.paint, lifted[0]!, lifted[n - 1]!, lifted[n]!);
+            if (ends.length === 2) {
+              const [p, q] = ends as [Point, Point];
+              s.quad(edge, blend(top, p.k), blend(under, p.k), blend(under, q.k), blend(top, q.k));
+            }
+          };
+          for (let u = 0; u < fine; u++) {
+            for (let v = 0; u + v < fine; v++) {
+              draw(grid(u, v), grid(u + 1, v), grid(u, v + 1));
+              if (u + v < fine - 1) draw(grid(u + 1, v), grid(u + 1, v + 1), grid(u, v + 1));
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
 /**
  * A raised strip lying on a surface: straps, lapels, pockets, patches. Its
  * rows run from one end to the other, each from `a` to `b` (around, along).
@@ -289,7 +377,7 @@ export function hands(s: Sculpt, body: Body, glove: { paint: Paint; tips: boolea
 }
 
 /** Shoe (or bare foot) along +z, with a sole of its own. */
-export function feet(s: Sculpt, body: Body, paint: Paint, o: { grow: number; toe?: Paint; laces?: boolean; heel?: boolean }): void {
+export function feet(s: Sculpt, body: Body, paint: Paint, o: { grow: number; toe?: Paint; laces?: boolean; heel?: boolean; open?: { paint: Paint; thong: boolean } }): void {
   const k = body.proportions.feet;
   const w: Weights = [['leftFoot', 1]];
   const g = o.grow;
@@ -305,6 +393,36 @@ export function feet(s: Sculpt, body: Body, paint: Paint, o: { grow: number; toe
   };
   s.both(() => {
     s.loft(rows.map(([z, half, h]) => section(z, half + g, 1.2, h + g)), (i) => (o.toe && i >= 4 ? o.toe : paint), { start: true, end: true });
+    if (o.open) {
+      // A sole and straps on a bare foot.
+      const { paint: strap, thong } = o.open;
+      s.loft(rows.map(([z, half]) => section(z * 1.05, half + 0.6, 0, 1.9)), { ...strap, shade: 0.62, tile: 'sole' }, { start: true, end: true });
+      const height = (z: number) => {
+        const i = Math.max(1, rows.findIndex(([at]) => at >= z));
+        const [p, q] = [rows[i - 1]!, rows[i]!];
+        const t = (z - p[0]) / (q[0] - p[0]);
+        return [lerp(p[1], q[1], t), lerp(p[2], q[2], t)] as const;
+      };
+      const over = (z: number, lift: number) => {
+        const [half, h] = height(z);
+        return section(z, half + lift, 1, h + lift);
+      };
+      const bandOver = (z0: number, z1: number) => s.loft([over(z0, 0.1), over(z0, 0.6), over(z1, 0.6), over(z1, 0.1)], strap, { closed: false });
+      if (thong) {
+        // From between the toes to both sides.
+        const toe = over(12.6, 0.5);
+        const [middle, side] = [{ ...toe[2]!, p: [0, 1, 2].map((c) => lerp(toe[2]!.p[c]!, toe[3]!.p[c]!, 0.35)) as Vec3 }, over(4.6, 0.5)];
+        const across = over(8.4, 0.75);
+        for (const [i, j] of [[0, 2], [5, 3]] as const) {
+          const path = [middle.p, across[j]!.p, side[i === 0 ? 1 : 4]!.p, side[i]!.p];
+          s.piece(() => s.tube(path.map((p, n) => ({ p, w, size: [n ? 0.75 : 0.45, 0.4] })), [0, 1, 0], [[-1, -1], [1, -1], [1, 1], [-1, 1]], strap));
+        }
+      } else {
+        bandOver(8.2, 11.6);
+        bandOver(1.6, 4);
+      }
+      return;
+    }
     if (!g) return;
     const sole: Paint = { tint: paint.tint, shade: 0.42, tile: 'sole' };
     s.loft(rows.map(([z, half]) => section(z * 1.04, half + g + 0.45, 0, z < 0 && o.heel ? 2.8 : 1.9)), sole, { start: true, end: true });
