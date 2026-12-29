@@ -5,6 +5,10 @@ import type { CharacterData, SlotDef, SlotId } from './types';
 export const TEXTURE_STYLES = ['flat', 'gradient', 'patterned', 'painted'] as const;
 export type TextureStyle = (typeof TEXTURE_STYLES)[number];
 
+/** How the 3D looks are drawn: `none` is each look's own light. */
+export const CHARACTER_FILTERS = ['none', 'flat', 'cel', 'comic', 'sketch', 'pixel'] as const;
+export type CharacterFilter = (typeof CHARACTER_FILTERS)[number];
+
 /**
  * How a character is shown, as opposed to what it is: motion, physics, wind,
  * light, camera and quality. Belongs to the viewer (a browser, a game's
@@ -36,6 +40,9 @@ export interface ViewOptions {
   skinDetail: boolean;
   shadows: boolean;
   textureStyle: TextureStyle;
+  filter: CharacterFilter;
+  /** Thickness of the ink lines of the cel, comic, sketch and pixel filters: 0 is none, 1 as designed. */
+  outline: number;
   /** 1 is normal. */
   brightness: number;
   /** Turns the lights around the character, in degrees. */
@@ -57,6 +64,7 @@ export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
   wind: false, windStrength: 0.5, windDirection: 45,
   hidden: [],
   fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat',
+  filter: 'none', outline: 1,
   brightness: 1, lightAngle: 0,
   rotate: false, rotateSpeed: 1, zoom: 1,
   background: null, quality: 'high',
@@ -69,6 +77,7 @@ export const VIEW_OPTION_RANGES = {
   clothLooseness: [0.25, 1.75],
   windStrength: [0, 1],
   windDirection: [-180, 180],
+  outline: [0, 2],
   brightness: [0.4, 1.8],
   lightAngle: [-180, 180],
   rotateSpeed: [0.25, 4],
@@ -90,6 +99,8 @@ export function mergeViewOptions(base: Readonly<ViewOptions>, changes: unknown):
       if (value === 'low' || value === 'medium' || value === 'high') next.quality = value;
     } else if (key === 'textureStyle') {
       if ((TEXTURE_STYLES as readonly unknown[]).includes(value)) next.textureStyle = value;
+    } else if (key === 'filter') {
+      if ((CHARACTER_FILTERS as readonly unknown[]).includes(value)) next.filter = value;
     } else if (key in VIEW_OPTION_RANGES) {
       const [min, max] = VIEW_OPTION_RANGES[key as keyof typeof VIEW_OPTION_RANGES];
       if (typeof value === 'number' && Number.isFinite(value)) next[key] = Math.min(max, Math.max(min, value));

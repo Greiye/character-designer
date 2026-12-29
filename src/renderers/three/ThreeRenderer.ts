@@ -6,6 +6,7 @@ import type { PartRegistry } from '../../core/registry';
 import type { CharacterRenderer } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { CharacterFilters } from './filters';
 import { HandPlacement } from './hands';
 import { SpringBones, markSpringBones } from './springs';
 import type { BuildContext, GltfBinding, LiveState, MaterialOptions, ThreeBinding, ThreePack } from './types';
@@ -28,7 +29,7 @@ export interface ThreeRendererOptions {
 const UP = new THREE.Vector3(0, 1, 0);
 const COMMON_OPTIONS = [
   'idle', 'blink', 'speed', 'hairPhysics', 'hairBounce', 'wind', 'windStrength', 'windDirection',
-  'hidden', 'brightness', 'lightAngle', 'zoom', 'background', 'quality',
+  'hidden', 'brightness', 'lightAngle', 'zoom', 'background', 'quality', 'filter', 'outline',
 ] as const satisfies readonly ViewOptionKey[];
 
 interface SlotEntry {
@@ -72,6 +73,7 @@ export class ThreeRenderer implements CharacterRenderer {
   private view: ViewOptions = { ...DEFAULT_VIEW_OPTIONS };
   readonly viewOptions: readonly ViewOptionKey[];
   private lights: { light: THREE.Light; intensity: number; position: THREE.Vector3 }[] = [];
+  private readonly filters = new CharacterFilters();
   private environmentIntensity = 1;
   private windTime = 0;
   private readonly wind = new THREE.Vector3();
@@ -180,6 +182,7 @@ export class ThreeRenderer implements CharacterRenderer {
     const v = this.view;
     this.mixer.timeScale = v.speed;
     if (this.idleAction) this.idleAction.timeScale = v.idle ? 1 : 0;
+    this.filters.set(v.filter, v.outline, v.brightness);
     this.springs.bounce = v.hairBounce;
     if (!v.hairPhysics) this.springs.reset();
     this.pack.setOptions?.(this.root, v);
@@ -655,7 +658,7 @@ export class ThreeRenderer implements CharacterRenderer {
         const frame = this.options.springs === 'world' ? undefined : this.camera;
         moving = this.updateSprings(dt, frame) || moving;
       }
-      this.renderer?.render(this.scene, this.camera);
+      this.draw();
       this.springIdle = moving || this.motions.size ? 0 : this.springIdle + 1;
       this.springFrame = this.renderer && this.springIdle < 30 ? requestAnimationFrame(tick) : 0;
     };
@@ -665,7 +668,7 @@ export class ThreeRenderer implements CharacterRenderer {
   exportImage(): Promise<Blob> {
     return new Promise((resolve, reject) => {
       if (!this.renderer) return reject(new Error('Renderer is not mounted'));
-      this.renderer.render(this.scene, this.camera);
+      this.draw();
       this.renderer.domElement.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('PNG export failed'))));
     });
   }
@@ -692,6 +695,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.bodyMat?.dispose();
     this.bodyTexture = null;
     this.bodyMat = null;
+    this.filters.dispose();
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer.domElement.remove();
@@ -700,12 +704,16 @@ export class ThreeRenderer implements CharacterRenderer {
     this.container = null;
   }
 
+  private draw(): void {
+    if (this.renderer) this.filters.render(this.renderer, this.scene, this.camera, this.root);
+  }
+
   private requestFrame(): void {
     if (this.frameRequested || !this.renderer) return;
     this.frameRequested = true;
     requestAnimationFrame(() => {
       this.frameRequested = false;
-      this.renderer?.render(this.scene, this.camera);
+      this.draw();
     });
   }
 
