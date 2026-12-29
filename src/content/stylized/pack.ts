@@ -18,6 +18,7 @@ import { HUMANOID_BONES, type BindPose, type HumanoidBone, type HumanoidPose } f
 import { animeGlasses } from '../anime/glasses';
 import { AnimeHead, animeBody, headFrame, belowHead, shadeAnime, slimBody, type AnimeOptions } from '../anime/look';
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
+import { OPTION_SHOTS } from '../placeholder/icons';
 import { headAccessories } from './accessories';
 import { CutGarments, cutFrom } from './cuts';
 import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './cloth';
@@ -1470,6 +1471,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       head: options.anime ? { position: [0.16, 1.69, 1.28], target: [0, 1.655, 0.03] } : { position: [0.16, 1.62, 1.12], target: [0, 1.585, 0.03] },
     },
     standardMaterials: true,
+    icons: OPTION_SHOTS,
     anchors,
     idleAnimation: 'idle',
     tPoseAnimation: 'tPose',
