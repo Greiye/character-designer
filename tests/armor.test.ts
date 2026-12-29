@@ -57,14 +57,24 @@ describe('armor', () => {
     const figure = new Figure('body.female', new THREE.MeshBasicMaterial());
     const root = new THREE.Group().add(figure.mesh);
     figure.update(wearing('body.female', { chest: null }));
-    const bust = root.getObjectByName('leftBust')!.userData.spring as { maxAngle: number };
-    const free = bust.maxAngle;
-    expect(free).toBeGreaterThan(0);
+    const bust = root.getObjectByName('leftBust')!;
     const wear = (chest: string | null) => placeholderPackThree.update!(root, wearing('body.female', { chest }), { expression: null, mouth: null, blink: 0 });
+    /** How far a hop moves the bone from its place. */
+    const hop = () => {
+      let most = 0;
+      for (let i = 0; i < 30; i++) {
+        root.position.y = 0.2 * Math.sin((i / 30) * Math.PI);
+        figure.simulate(1 / 60);
+        most = Math.max(most, new THREE.Vector3().setFromMatrixPosition(bust.matrix).distanceTo(bust.position));
+      }
+      return most;
+    };
+    expect(hop()).toBeGreaterThan(0.002);
     wear('chest.soldier');
-    expect(bust.maxAngle).toBe(0);
+    figure.simulate(1 / 60);
+    expect(hop()).toBeLessThan(1e-6);
     wear(null);
-    expect(bust.maxAngle).toBe(free);
+    expect(hop()).toBeGreaterThan(0.002);
   });
 });
 
