@@ -44,7 +44,7 @@ describe('placeholder content', () => {
 
   it('gives everything worn on the torso one drawing per body type', () => {
     const bodies = registry.partsFor('body').map((p) => p.id);
-    for (const part of ['top', 'chest', 'shoulders', 'belt', 'back'].flatMap((slot) => registry.partsFor(slot))) {
+    for (const part of ['top', 'chest', 'shoulders', 'belt', 'back'].flatMap((slot) => registry.partsFor(slot)).filter((p) => p.standIn === undefined)) {
       const asset = placeholderPack2D.parts[part.id]!;
       expect(asset.variantsBy).toBe('body');
       expect(Object.keys(asset.variants ?? {}).sort()).toEqual([...bodies].sort());
@@ -53,7 +53,7 @@ describe('placeholder content', () => {
 
   it('pictures the parts that are out of frame on the bust', () => {
     const character = createCharacter(registry);
-    for (const part of registry.parts) {
+    for (const part of registry.parts.filter((p) => p.standIn === undefined)) {
       const asset = placeholderPack2D.parts[part.id]!;
       if (asset.layers.length === 0) expect(asset.icon?.length, part.id).toBeGreaterThan(0);
       expect(planIcon(registry, placeholderPack2D, character, part.id)?.length, part.id).toBe(asset.icon?.length);

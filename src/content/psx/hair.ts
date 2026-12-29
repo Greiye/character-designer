@@ -134,6 +134,19 @@ const STYLES: Record<string, Style> = {
       );
     }
   },
+  // Combed back into a knot, the rest loose down to the jaw.
+  'hair.halfup': (m, joints) => {
+    // From behind the ears, out from under the hair that is tied back.
+    curtain(m, [[173, 7.9, 9.6, 0.6], [164, 9.6, 11.4, 0.58], [155.6, 10.2, 11.2, 0.56]], still);
+    for (const s of [1, -1]) {
+      const [a] = chain(joints, s > 0 ? 'lockL' : 'lockR', 'head', [[7.4 * s, 172, 7.4], [8.4 * s, 158, 6.6]], { stiffness: 26, drag: 0.3, gravity: 0.2, maxAngle: 0.4 });
+      lock(m, s > 0 ? 3 : 1, [[1.6 * s, 181, 7.6], [5.6 * s, 176.6, 9.6], [7.8 * s, 168.6, 7.6], [8.2 * s, 158, 7.4]], [5, 5.4, 4.4, 2.8], [0.66 * s, 0.2, -0.72], (i) => (i < 2 ? ON_HEAD : i === 2 ? [['head', 0.6], [a!, 0.4]] : [[a!, 1]]));
+      // Ends that turn out behind the ear.
+      lock(m, 2, [[8.2 * s, 166, -4.4], [9.8 * s, 159, -5], [13 * s, 156, -5.4]], [5, 5, 3.4], [0, 0.2, 1], still);
+    }
+    // The end of the knot, two crossed cards.
+    for (const x of [0.75, -0.75]) lock(m, 0, [[0, 178.4, -6], [0.4, 184, -10], [-0.6, 186.6, -14.6]], [4.4, 5.8, 4.4], [x, 0.5, 0.4], still);
+  },
   'hair.swept': (m, joints) => {
     fringe(m, joints);
     strands(m, joints);
@@ -141,7 +154,7 @@ const STYLES: Record<string, Style> = {
   },
 };
 /** How far the cap stands off the skull, where it isn't the usual. */
-const SIZE: Record<string, Vec3> = { 'hair.buzz': [1, 0.95, 0.96], 'hair.afro': [1.62, 1.34, 1.48] };
+const SIZE: Record<string, Vec3> = { 'hair.buzz': [1, 0.95, 0.96], 'hair.halfup': [1.04, 1, 1.03], 'hair.afro': [1.62, 1.34, 1.48] };
 const SHORT = ['hair.crop', 'hair.buzz', 'hair.spiky'];
 export const PSX_HAIR: readonly string[] = Object.keys(STYLES);
 

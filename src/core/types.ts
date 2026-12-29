@@ -85,6 +85,11 @@ export interface PartDef {
    * first one here; a custom color stays.
    */
   palettes?: Record<TintChannelId, HexColor[]>;
+  /**
+   * Set on parts that only some looks draw: what the others show in its
+   * place, or null for nothing. The character still stores the part itself.
+   */
+  standIn?: PartId | null;
   /** False leaves it out of Randomize: clothes for one occasion. */
   random?: boolean;
   /** Pieces that can be worn one by one. The slot must be optional. */

@@ -162,27 +162,29 @@ function drawEye(
   const iy = ey + 0.04 * cm;
   ctx.save();
   ctx.clip(almond);
-  ctx.fillStyle = '#f1ebe4';
+  // Nearly white eyes glow: white all over, with only a faint rim and pupil.
+  const glowing = parseInt(input.iris.slice(1, 3), 16) + parseInt(input.iris.slice(3, 5), 16) + parseInt(input.iris.slice(5, 7), 16) > 690;
+  ctx.fillStyle = glowing ? '#ffffff' : '#f1ebe4';
   ctx.fillRect(ex - 2 * w, ey - 2 * w, 4 * w, 4 * w);
   // Pink corners and a rounded eyeball.
-  glow(ctx, inner.x, inner.y, 0.5 * cm, 0.4 * cm, '#d88a86', 0.7);
-  glow(ctx, outer.x, outer.y, 0.6 * cm, 0.5 * cm, '#a88c84', 0.5);
+  glow(ctx, inner.x, inner.y, 0.5 * cm, 0.4 * cm, '#d88a86', glowing ? 0.3 : 0.7);
+  glow(ctx, outer.x, outer.y, 0.6 * cm, 0.5 * cm, '#a88c84', glowing ? 0.15 : 0.5);
   const iris = ctx.createRadialGradient(ex - 0.1 * cm, iy - 0.15 * cm, irisR * 0.1, ex, iy, irisR);
   iris.addColorStop(0, mix(input.iris, '#ffffff', 0.35));
   iris.addColorStop(0.55, input.iris);
-  iris.addColorStop(0.92, mix(input.iris, '#0c0a10', 0.55));
-  iris.addColorStop(1, '#1a1418');
+  iris.addColorStop(0.92, mix(input.iris, '#0c0a10', glowing ? 0.06 : 0.55));
+  iris.addColorStop(1, glowing ? mix(input.iris, '#0c0a10', 0.25) : '#1a1418');
   ctx.fillStyle = iris;
   ctx.beginPath();
   ctx.arc(ex, iy, irisR, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#0b0809';
+  ctx.fillStyle = glowing ? mix(input.iris, '#0c0a10', 0.14) : '#0b0809';
   ctx.beginPath();
   ctx.arc(ex, iy, irisR * (kind === 'wide' ? 0.32 : 0.4), 0, Math.PI * 2);
   ctx.fill();
   // Shadow of the upper lid on the eyeball.
   const lidShadow = ctx.createLinearGradient(0, ey - up * 1.1, 0, ey + 0.1 * cm);
-  lidShadow.addColorStop(0, 'rgba(50,25,18,0.6)');
+  lidShadow.addColorStop(0, `rgba(50,25,18,${glowing ? 0.1 : 0.6})`);
   lidShadow.addColorStop(1, 'rgba(50,25,18,0)');
   ctx.fillStyle = lidShadow;
   ctx.fillRect(ex - 2 * w, ey - 2 * w, 4 * w, 2 * w + 0.1 * cm);

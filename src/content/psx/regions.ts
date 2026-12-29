@@ -13,7 +13,8 @@ export const BODY = {
   hand: [128, 232, 64, 96],
   pouch: [128, 328, 64, 56],
   ribbon: [128, 384, 64, 64],
-  sole: [128, 448, 64, 64],
+  sole: [128, 448, 32, 64],
+  horn: [160, 448, 32, 64],
   /** Around the leg from the front, over the outside. */
   leg: [192, 232, 160, 280],
   foot: [352, 232, 96, 80],
@@ -32,6 +33,14 @@ export const HAIR = {
   /** Loose locks with see-through edges. */
   locks: [112, 112, 144, 144],
 } as const satisfies Record<string, Region>;
+
+/** The apron: heights of its edges and half its width, in centimeters. */
+export const APRON = { top: 137, hem: 53, half: 20 } as const;
+/** It lies on its side where skirts are painted, and shares the place with one. */
+const [SX, SY, SW, SH] = BODY.skirt;
+const SHARE = 60;
+export const apronRegion = (skirt: boolean): Region => (skirt ? [SX + SHARE, SY, SW - SHARE, SH] : BODY.skirt);
+export const skirtRegion = (apron: boolean): Region => (apron ? [SX, SY, SHARE, SH] : BODY.skirt);
 
 /** Pixels per centimeter on the face, and the height of the region's top edge. */
 export const FACE_SCALE = 9;

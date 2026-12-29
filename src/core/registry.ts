@@ -49,6 +49,9 @@ export function validateRegistry(def: RegistryDef): string[] {
   for (const part of def.parts) {
     if (!slots.has(part.slot)) problems.push(`part "${part.id}" uses unknown slot "${part.slot}"`);
     else if (part.pieces && !def.slots.find((s) => s.id === part.slot)!.optional) problems.push(`part "${part.id}" has pieces, but slot "${part.slot}" can't be empty`);
+    if (part.standIn && def.parts.find((p) => p.id === part.standIn)?.slot !== part.slot) problems.push(`part "${part.id}" has stand-in "${part.standIn}", which is not a part of slot "${part.slot}"`);
+    else if (part.standIn && def.parts.find((p) => p.id === part.standIn)!.standIn !== undefined) problems.push(`stand-in "${part.standIn}" of part "${part.id}" has a stand-in itself`);
+    if (part.standIn === null && !def.slots.find((s) => s.id === part.slot)?.optional) problems.push(`part "${part.id}" needs a stand-in, because slot "${part.slot}" can't be empty`);
     for (const [channel, colors] of Object.entries(part.palettes ?? {})) {
       if (!channels.has(channel)) problems.push(`part "${part.id}" has a palette for unknown tint channel "${channel}"`);
       if (!colors.length) problems.push(`part "${part.id}" has an empty palette for "${channel}"`);

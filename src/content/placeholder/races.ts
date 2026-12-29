@@ -128,7 +128,7 @@ export const HERITAGE: Record<string, ShapeData> = {
   'heritage.southeastAsian': { eyeOpen: -0.15, noseWidth: 0.15, noseBridge: -0.2, lips: 0.15, cheekbones: 0.15 },
 };
 
-export const raceOf = (character: CharacterData): RaceLook => RACES[character.parts.race ?? ''] ?? HUMAN;
+export const raceOf = ({ parts }: Pick<CharacterData, 'parts'>): RaceLook => RACES[parts.race ?? ''] ?? HUMAN;
 
 /** Scale of the whole figure by race and height, for `ThreePack.stature`. */
 export const raceStature = (character: CharacterData): Vec3 => {

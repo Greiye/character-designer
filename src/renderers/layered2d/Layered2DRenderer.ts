@@ -2,7 +2,7 @@ import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey,
 import { setPart } from '../../core/character';
 import { keepPiecesOff } from '../../core/pieces';
 import type { PartRegistry } from '../../core/registry';
-import type { CharacterRenderer, StageChoice } from '../../core/renderer';
+import { withStandIns, type CharacterRenderer, type StageChoice } from '../../core/renderer';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
 import { planIcon, planLayers, type PlannedLayer } from './plan';
 import type { LayerMove, Layered2DPack, Rect } from './types';
@@ -85,7 +85,7 @@ export class Layered2DRenderer implements CharacterRenderer {
 
   async render(character: CharacterData): Promise<void> {
     this.last = character;
-    character = withHidden(this.registry, character, this.view.hidden);
+    character = this.drawable(withHidden(this.registry, character, this.view.hidden));
     const token = ++this.token;
     const ctx = this.buffer.getContext('2d');
     if (!ctx) return;
@@ -100,6 +100,11 @@ export class Layered2DRenderer implements CharacterRenderer {
     out.clearRect(0, 0, this.canvas.width, this.canvas.height);
     if (behind) out.drawImage(behind, 0, 0, this.canvas.width, this.canvas.height);
     out.drawImage(this.buffer, 0, 0);
+  }
+
+  /** With stand-ins for what the pack has no art of. */
+  private drawable(character: CharacterData): CharacterData {
+    return withStandIns(this.registry, character, (id) => !!this.pack.parts[id]);
   }
 
   /**
@@ -117,9 +122,10 @@ export class Layered2DRenderer implements CharacterRenderer {
     const { tints, parts: worn } = setPart(this.registry, character, slot, part);
     const parts = { ...worn };
     for (const covering of this.pack.thumbnailWithout?.[slot] ?? []) parts[covering] = null;
-    const variant = keepPiecesOff(this.registry, { ...character, parts, tints }, [slot]); // the option is the whole part
+    const variant = this.drawable(keepPiecesOff(this.registry, { ...character, parts, tints }, [slot])); // the option is the whole part
     const focus = this.pack.focus?.[slot] ?? { x: 0, y: 0, w: this.pack.canvas.width, h: this.pack.canvas.height };
-    const layers = (part && planIcon(this.registry, this.pack, variant, part)) || planLayers(this.registry, this.pack, variant);
+    const shown = variant.parts[slot];
+    const layers = (shown && planIcon(this.registry, this.pack, variant, shown)) || planLayers(this.registry, this.pack, variant);
     const images = await this.loadAll(layers);
     const ctx = target.getContext('2d');
     if (!ctx) return;

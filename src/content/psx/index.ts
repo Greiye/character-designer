@@ -60,12 +60,12 @@ class HairPaint {
   update(character: CharacterData): void {
     const colors = psxColors(character.tints);
     const { hair } = character.parts;
-    const key = `${!!hair} ${hair ? colors.hair : colors.skin}`;
+    const key = `${hair} ${hair ? colors.hair : colors.skin}`;
     if (key === this.key) return;
     this.key = key;
     const ctx = this.canvas?.getContext('2d');
     if (!ctx || !this.texture) return;
-    if (hair) paintHair(ctx, colors);
+    if (hair) paintHair(ctx, colors, hair);
     else paintScalp(ctx, colors);
     this.texture.needsUpdate = true;
   }
@@ -202,7 +202,7 @@ for (const { id, slot } of placeholderRegistry.parts) {
   if (slot === 'body') parts[id] = { kind: 'procedural', variantsBy: [...SHAPE_SLOTS], variantKey: bodyKey, build: (ctx) => build(ctx, id) };
   else if (slot === 'eyes' || slot === 'brows' || slot === 'mouth') parts[id] = { kind: 'face' };
   // Part of the body's own mesh and texture.
-  else if (['race', 'heritage', 'beard'].includes(slot) || id === 'acc.scarf' || PSX_CLOTHES.includes(id) || PSX_HAIR.includes(id)) parts[id] = { kind: 'texture' };
+  else if (['race', 'heritage', 'beard'].includes(slot) || id === 'acc.scarf' || id === 'chest.apron' || PSX_CLOTHES.includes(id) || PSX_HAIR.includes(id)) parts[id] = { kind: 'texture' };
 }
 
 const anchors: Record<string, { position: THREE.Vector3Tuple; bone: string }> = {
