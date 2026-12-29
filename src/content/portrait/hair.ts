@@ -237,7 +237,7 @@ export const PORTRAIT_HAIR = Object.keys(STYLES);
 const styleOf = (c: CharacterData): HairStyle | undefined => (c.parts.hair ? STYLES[c.parts.hair] : undefined);
 
 /** Hats that sit over the head flatten the hair under them. */
-const COVERING = new Set(['hat.cap', 'hat.beanie', 'hat.wizard', 'hat.helmet']);
+const COVERING = new Set(['hat.cap', 'hat.capBack', 'hat.sun', 'hat.beanie', 'hat.wizard', 'hat.helmet']);
 export const hatCovers = (c: CharacterData): boolean => COVERING.has(c.parts.hat ?? '');
 
 const hems = new Map<HairStyle, [Curve, Curve]>();
@@ -570,7 +570,7 @@ export function drawHairBack(ctx: Ctx, c: CharacterData, m: HairMotion, view: Vi
 
 /** Nothing sticks out above a hat. */
 function underHat(ctx: Ctx, c: CharacterData, draw: () => void): void {
-  if (hatCovers(c)) inside(ctx, (p) => p.rect(-200, c.parts.hat === 'hat.wizard' ? 236 : 200, 1300, 1000), draw);
+  if (hatCovers(c)) inside(ctx, (p) => p.rect(-200, c.parts.hat === 'hat.wizard' || c.parts.hat === 'hat.sun' ? 236 : 200, 1300, 1000), draw);
   else draw();
 }
 
