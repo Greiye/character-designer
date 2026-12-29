@@ -11,7 +11,7 @@ const SKIN: Paint = { tint: 'skin' };
 /** How far each garment stands off the skin, for what is worn over it. */
 const THICKNESS: Record<string, number> = {
   'top.tee': 1.3, 'top.jacket': 2.1, 'top.robe': 1.5, 'top.padded': 2, 'top.field': 1.9,
-  'bottom.pants': 1.1, 'bottom.cargo': 1.7, 'bottom.robe': 0.8,
+  'bottom.pants': 1.1, 'bottom.fitted': 0.7, 'bottom.shorts': 1.4, 'bottom.cargo': 1.7, 'bottom.robe': 0.8,
 };
 const SLEEVE: Record<string, number> = { 'top.jacket': 1.7, 'top.robe': 2, 'top.padded': 1.6, 'top.field': 1.6 };
 export const layers = (parts: CharacterData['parts']) => ({
@@ -120,6 +120,8 @@ const BOTTOMS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['part
     const boots = parts.shoes === 'shoes.boots';
     trousers(s, b, { cuff: boots ? 21 : 7.5, tile: 'denim', leg: (y) => (y > 80 ? 0.9 : y > 56 ? 1.3 : y > 40 ? 1.2 : boots && y < 26 ? 0.8 : 2) });
   },
+  'bottom.fitted': (s, b, parts) => trousers(s, b, { cuff: parts.shoes === 'shoes.boots' ? 21 : 9, tile: 'weave', leg: () => 0.6 }),
+  'bottom.shorts': (s, b) => trousers(s, b, { cuff: 54, tile: 'denim', leg: (y) => lerp(2.4, 0.9, Math.min(1, (y - 54) / 32)) }),
   'bottom.cargo': (s, b, parts) => {
     const boots = parts.shoes === 'shoes.boots';
     const cuff = boots ? 20 : 9;
@@ -179,7 +181,7 @@ export function dress(s: Sculpt, body: Body, parts: CharacterData['parts']): voi
   wrap(s, body, 'torso', top ? { from: 143, to: 150.5, grow: 0, paint: SKIN } : { from: 86.5, to: 150.5, grow: 0, paint: SKIN, caps: true });
   const cuff = !top ? -6 : parts.top === 'top.tee' ? 13 : 45;
   s.both(() => wrap(s, body, 'arm', { from: cuff, to: 54, grow: 0, paint: SKIN }));
-  if (!bottom) s.both(() => wrap(s, body, 'leg', { from: 7, to: 95, grow: 0, paint: SKIN }));
+  if (!bottom || parts.bottom === 'bottom.shorts') s.both(() => wrap(s, body, 'leg', { from: 7, to: 95, grow: 0, paint: SKIN }));
   else s.both(() => wrap(s, body, 'leg', { from: 7, to: 12, grow: 0, paint: SKIN }));
   bottom?.(s, body, parts);
   top?.(s, body);

@@ -12,8 +12,8 @@ const SOLDIER = {
   legs: 'legs.soldier',
   back: 'back.pack',
 };
-/** The PSX character's colors, and the nearest clothes in the other looks. */
-const WAYFARER = { top: 'top.robe', bottom: 'bottom.pants', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' };
+/** The PSX heroine's clothes and colors. */
+const WAYFARER = { top: 'top.robe', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' };
 const WAYFARER_TINTS = { outfitPrimary: '#2f6b5e', outfitSecondary: '#d8b25a', pants: '#4a3f52', shoes: '#6e4528', gloves: '#7d5535', straps: '#4d3122', accent: '#c8452f' };
 const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
 
@@ -127,7 +127,9 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'mouth.smirk', slot: 'mouth', label: 'Smirk' },
 
     { id: 'bottom.pants', slot: 'bottom', label: 'Pants' },
+    { id: 'bottom.fitted', slot: 'bottom', label: 'Fitted pants' },
     { id: 'bottom.cargo', slot: 'bottom', label: 'Cargo pants' },
+    { id: 'bottom.shorts', slot: 'bottom', label: 'Shorts' },
     { id: 'bottom.robe', slot: 'bottom', label: 'Robe skirt' },
 
     { id: 'top.tee', slot: 'top', label: 'Tee' },
