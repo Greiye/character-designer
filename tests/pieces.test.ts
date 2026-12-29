@@ -17,19 +17,27 @@ import { planLayers } from '../src/renderers/layered2d';
 const registry = new PartRegistry(placeholderRegistry);
 const bare = createCharacter(registry);
 const soldier = applySet(registry, bare, 'soldier');
-const pieces = registry.parts.flatMap((p) => p.pieces ?? []);
-const without = (...ids: string[]): CharacterData => ids.reduce((c, id) => setPiece(registry, c, id, false), soldier);
+const cracked = applySet(registry, bare, 'cracked');
+const piecesOf = (c: CharacterData) => registry.parts.filter((p) => c.parts[p.slot] === p.id).flatMap((p) => p.pieces ?? []);
+/** Every set with pieces, and what it is made of. */
+const SETS = [['soldier', soldier, piecesOf(soldier)], ['cracked', cracked, piecesOf(cracked)]] as const;
+const takeOff = (from: CharacterData, ...ids: string[]): CharacterData => ids.reduce((c, id) => setPiece(registry, c, id, false), from);
+const without = (...ids: string[]) => takeOff(soldier, ...ids);
 
 describe('pieces', () => {
-  it('come off and go back on one by one', () => {
+  it('all belong to a set that is tested here', () => {
+    expect(SETS.flatMap(([, , pieces]) => pieces.map((p) => p.id)).sort()).toEqual(registry.parts.flatMap((p) => p.pieces ?? []).map((p) => p.id).sort());
+  });
+
+  it.each(SETS)('come off and go back on one by one: %s', (set, all, pieces) => {
     for (const { id, base } of pieces) {
-      const off = without(id);
+      const off = takeOff(all, id);
       expect(wearsPiece(registry, off, id), id).toBe(false);
-      expect(wearsSet(registry, off, 'soldier'), id).toBe(false);
+      expect(wearsSet(registry, off, set), id).toBe(false);
       if (base) continue;
       for (const other of pieces) if (other.id !== id) expect(wearsPiece(registry, off, other.id), `${id} / ${other.id}`).toBe(true);
       const on = setPiece(registry, off, id, true);
-      expect(wearsSet(registry, on, 'soldier'), id).toBe(true);
+      expect(wearsSet(registry, on, set), id).toBe(true);
       expect(on).not.toHaveProperty('piecesOff');
     }
   });
@@ -91,10 +99,10 @@ describe('leaving a piece off', () => {
     return Array.from({ length: s.corners }, (_, i) => [...s.position.slice(i * 3, i * 3 + 3)]);
   };
 
-  it('takes it off its own side in low poly', () => {
-    const all = armor(soldier);
+  it.each(SETS)('takes it off its own side in low poly: %s', (_set, worn, pieces) => {
+    const all = armor(worn);
     for (const { id } of pieces) {
-      const gone = lost(all, armor(without(id)));
+      const gone = lost(all, armor(takeOff(worn, id)));
       expect(gone.length, id).toBeGreaterThan(0);
       const side = /left$/.test(id) ? 1 : /right$/.test(id) ? -1 : 0;
       if (side) for (const p of gone) expect(p[0]! * side, id).toBeGreaterThan(0);
@@ -129,6 +137,25 @@ describe('leaving a piece off', () => {
         if (pair !== 'belt.pouches') expect(shapes(without(`${pair}.left`, `${pair}.right`), name)).toEqual([]);
       }
     }
+  });
+
+  it('takes the cracked set apart in the stylized look', () => {
+    const garments = (...ids: string[]) => dress(takeOff(cracked, ...ids).parts, ids).garments;
+    expect(garments()).toEqual(expect.arrayContaining(['plateFront', 'plateBack', 'plateSide', 'plateStrap', 'plateClasp', 'collarGuard', 'tier0', 'tier1', 'tier2', 'bracerCuff', 'bracerPlate', 'hip0', 'hip1']));
+    for (const name of ['plateFront', 'plateStrap', 'plateClasp']) expect(garments('plates.front'), name).not.toContain(name);
+    expect(garments('plates.back')).not.toContain('plateBack');
+    expect(garments('plates.back')).toContain('plateSide');
+    expect(garments('plates.front', 'plates.back')).not.toContain('plateSide');
+    const { kept } = dress(cracked.parts, ['plates.collar.left', 'tiers.left', 'bracers.left', 'tassets.left']);
+    const at = { y: 1, z: 0, along: -1 };
+    for (const name of ['collarGuard', 'tier0', 'tier1', 'tier2', 'bracerCuff', 'bracerPlate', 'hip0', 'hip1']) expect([kept[name]!({ ...at, x: 0.2 }), kept[name]!({ ...at, x: -0.2 })], name).toEqual([false, true]);
+  });
+
+  it('gives pockets back where a hip guard is off', () => {
+    expect(dress(cracked.parts).garments).not.toContain('cargoPocket');
+    const { garments, kept } = dress(cracked.parts, ['tassets.left']);
+    expect(garments).toContain('cargoPocket');
+    expect([0.1, -0.1].map((x) => kept.cargoPocket!({ x, y: 0.7, z: 0, along: -1 }))).toEqual([true, false]);
   });
 
   it('splits the plates of the chest in the stylized look', () => {

@@ -21,8 +21,10 @@ interface Lock {
   off: readonly [number, number, number];
   /** Sideways bend, degrees. */
   bow?: number;
-  /** Long hair, kept behind the shoulders. */
-  behind?: boolean;
+  /** Long hair, kept behind the shoulders. A number is how far behind the middle of the head, cm. */
+  behind?: boolean | number;
+  /** Hangs down in front of the shoulders, this far ahead of the middle of the head, cm. */
+  ahead?: number;
   /** How closely hanging hair follows the head in toward the neck. */
   hug?: number;
   shade?: number;
@@ -66,11 +68,17 @@ class Hair {
       const at = onSkull(turn * TURN, down, off, l.hug ?? 0.8);
       if (l.behind) {
         // Over the shoulders and down the back.
-        const k = Math.min(1, Math.max(0, (3 - at.p.y) / 13));
+        const far = typeof l.behind === 'number';
+        const k = Math.min(1, Math.max(0, ((far ? 17 : 3) - at.p.y) / (far ? 18 : 13)));
         const e = k * k * (3 - 2 * k);
-        at.p.z = Math.min(at.p.z, at.p.z + (-15.2 - off * 0.6 - at.p.z) * e);
-        at.p.x *= 1 - 0.16 * e;
+        at.p.z = Math.min(at.p.z, at.p.z + (-(l.behind === true ? 15.2 : l.behind) - off * 0.6 - at.p.z) * e);
+        at.p.x *= 1 + (far ? 0.12 : -0.16) * e;
         at.n.lerp(new THREE.Vector3(at.n.x * 0.5, 0, -1), e).normalize();
+      } else if (l.ahead) {
+        const k = Math.min(1, Math.max(0, (2 - at.p.y) / 14));
+        const e = k * k * (3 - 2 * k);
+        at.p.z += (l.ahead + off * 0.6 - at.p.z) * e;
+        at.n.lerp(new THREE.Vector3(at.n.x * 0.5, 0, 1), e).normalize();
       }
       return { ...at, down };
     });
@@ -233,6 +241,26 @@ const STYLES: Record<string, (h: Hair) => void> = {
       }
     }
     h.bangs(SHAG.map(([a, t, w, b]) => [a * 1.05, t + 0.02, w * 1.1, b] as const), 1.25);
+  },
+  // Long, ragged and never combed: spikes on top, layers of loose points down to the shoulder blades.
+  'hair.mane': (h) => {
+    h.cap(0.97, 1.2, 1.7);
+    // Out over a hood or a back plate.
+    for (const [n, edge, tip, width, off, shade] of [[19, 84, 4, 2.6, 1.5, 0.74], [17, 78, 3.5, 2.7, 3, 0.84], [17, 72, 2.9, 2.6, 4.4, 0.92]] as const) {
+      h.row(n, edge, (a, i) => ({ from: a, to: a + h.about(0, 8), root: 0.45, tip: h.about(tip - (i % 3) * 0.2, 0.15), width: h.about(width, 0.35), off: [0.7, 2.6, h.about(off, 1)], bow: h.about(0, 9), hug: 0, behind: 20, shade: shade + (i % 2) * 0.05, belly: 0.4 }));
+    }
+    h.row(15, 62, (a, i) => ({ from: a, to: h.about(a, 10), root: 0.25, tip: h.about(2, 0.2), width: 2.4, off: [1, 3.2, h.about(6, 1)], bow: h.about(0, 9), hug: 0, shade: 0.95 + (i % 2) * 0.04, belly: 0.35 }));
+    if (!h.hat) for (const [n, root, tip, off] of [[15, 0.3, 1.45, 5.6], [13, 0.16, 1.1, 5], [9, 0.05, 0.8, 3.6]] as const) {
+      h.row(n, 46, (a) => ({ from: a, to: h.about(a, 13), root, tip: h.about(tip, 0.12), width: 2.3, off: [0.9, 2.2, h.about(off, 1.2)], hug: 0.3, shade: 0.98, belly: 0.35 }));
+    }
+    // Long strands in front of the shoulders.
+    for (const s of [1, -1]) for (const [a, tip, width, off] of [[72, 2.9, 1.5, 1.4], [84, 3.6, 1.8, 2.2], [96, 3.2, 1.8, 3]] as const) {
+      h.lock({ from: s * a * 0.9, to: s * a, root: 0.25, tip: h.about(tip, 0.1), width, off: [0.9, 2.2, off], bow: s * h.about(3, 4), hug: 0.2, ahead: 14.5, shade: 0.9, belly: 0.4 });
+    }
+    h.bangs([[-66, 1.7, 1.7, 3], [64, 1.66, 1.7, -3], [-52, 1.55, 1.8, 5], [50, 1.5, 1.8, -5], [-37, 1.5, 2, 4], [36, 1.3, 1.7, -5], [-24, 1.47, 2, 5], [21, 1.14, 1.5, -5], [-9, 1.42, 1.8, 6], [6, 1.46, 1.4, -7]], 1.4);
+    if (!h.hat) for (const [a, tip, off] of [[150, 0.5, 6.5], [95, 0.42, 6], [-80, 0.45, 6.4], [-150, 0.36, 5.6], [30, 0.3, 5]] as const) {
+      h.lock({ from: a, to: a + 25, root: 0.02, tip, width: 1.3, off: [0.8, 2.4, off], hug: 0, shade: 1, belly: 0.35 });
+    }
   },
   'hair.bob': (h) => {
     h.cap(0.97, 1.2, 1.7);

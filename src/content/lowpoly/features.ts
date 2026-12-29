@@ -90,7 +90,7 @@ function brow(s: Sculpt, body: Body, pose: BrowPose, cx: number, cy: number, sid
   const y = cy + pose.lift * 0.05;
   const thick = 0.24 + style.width * 0.045;
   // t runs from the nose outward.
-  const points = [-1, -0.35, 0.35, 1].map((t): Point => [cx + side * t * 1.75, y - t * angle * -1.3 + arch * (1 - t * t)]);
+  const points = [-1, -0.35, 0.35, 1].map((t): Point => [cx + side * t * 1.75, y - t * angle * 1.3 + arch * (1 - t * t)]);
   bar(s, body, points, [thick, thick * 1.05, thick * 0.9, thick * 0.45], 0.75, { tint: 'hair', shade: 0.82, tile: 'hair' });
 }
 

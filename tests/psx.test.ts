@@ -76,10 +76,10 @@ describe('PSX look', () => {
     expect(wide('race.dwarf')).toEqual(wide('race.human'));
   });
 
-  it('has a shape of its own for every hairstyle and garment', () => {
+  it('has a shape for every hairstyle and garment, or for its stand-in', () => {
     for (const slot of ['hair', 'top', 'bottom', 'shoes']) {
       const known = [...PSX_HAIR, ...PSX_CLOTHES];
-      for (const { id } of registry.partsFor(slot)) expect(known).toContain(id);
+      for (const { id, standIn } of registry.partsFor(slot)) expect(known).toContain(known.includes(id) ? id : (standIn ?? id));
     }
   });
 

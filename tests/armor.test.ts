@@ -34,7 +34,7 @@ describe('armor', () => {
   });
 
   it('is the same on the left and the right', () => {
-    for (const id of ['shoulders.soldier', 'arms.soldier', 'legs.soldier']) {
+    for (const id of ['shoulders.soldier', 'arms.soldier', 'legs.soldier', 'shoulders.tiered', 'arms.bracers', 'legs.tassets']) {
       const x = forge(id, 'body.average').position.filter((_, i) => i % 3 === 0);
       expect(Math.min(...x), id).toBeCloseTo(-Math.max(...x), 2);
     }
@@ -50,7 +50,13 @@ describe('armor', () => {
   });
 
   it('keeps a full set low-poly on every body', () => {
-    for (const body of bodies) expect(HUMANOID_ARMOR.reduce((n, id) => n + forge(id, body).corners / 3, 0), body).toBeLessThan(3600);
+    for (const body of bodies) {
+      for (const set of ['soldier', 'cracked']) {
+        const worn = Object.values(applySet(registry, createCharacter(registry), set).parts).filter((id) => HUMANOID_ARMOR.includes(id ?? '')) as string[];
+        expect(worn.length, set).toBeGreaterThan(3);
+        expect(worn.reduce((n, id) => n + forge(id, body).corners / 3, 0), `${set} on ${body}`).toBeLessThan(3600);
+      }
+    }
   });
 
   it('holds the soft bones under a chest plate, and frees them when it comes off', () => {

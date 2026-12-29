@@ -6,7 +6,7 @@ import { PLACEHOLDER_EXPRESSIONS, PLACEHOLDER_SHAPE, placeholderPack2D, placehol
 import { BUILDS } from '../src/content/placeholder/bodies';
 import { planLayers } from '../src/renderers/layered2d';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
-import { EXPRESSION_UNITS, HumanAsset, addMorph, faceUnits, type GearMeta, type HumanMeta } from '../src/content/stylized/human';
+import { EXPRESSION_UNITS, HumanAsset, STANDARD, addMorph, faceUnits, type GearMeta, type HumanMeta } from '../src/content/stylized/human';
 import { CUT_GARMENTS, CutGarments } from '../src/content/stylized/cuts';
 import { paintOver } from '../src/content/stylized/skin';
 import { shapeEars } from '../src/content/stylized/race';
@@ -154,7 +154,7 @@ describe('clothes', () => {
   const sample = { x: 0.1, along: -1, y: 1.2, z: 0 };
 
   it('dresses in every clothes and armor part of the registry', () => {
-    const parts = WORN_SLOTS.flatMap((slot) => registry.partsFor(slot).filter((p) => p.standIn === undefined).map(({ id }) => id));
+    const parts = WORN_SLOTS.flatMap((slot) => registry.partsFor(slot).filter((p) => p.standIn === undefined || WORN_PARTS.includes(p.id)).map(({ id }) => id));
     expect([...WORN_PARTS].sort()).toEqual(parts.sort());
     for (const id of parts) {
       if (id === 'shoes.barefoot') continue;
@@ -163,6 +163,13 @@ describe('clothes', () => {
       const without = dress({ ...base, body, [slot]: null }).garments;
       expect(dress({ ...base, body, [slot]: id }).garments.filter((g) => !without.includes(g)), id).not.toEqual([]);
     }
+  });
+
+  it('hides the legs under bloused cargo pants, so no skin shows through when they bend', () => {
+    const { seen, lined } = dress({ ...base, bottom: 'bottom.cargo', shoes: 'shoes.boots' });
+    expect(seen.cargo).toBeDefined();
+    expect(lined).toContain('cargo');
+    expect(dress({ ...base, bottom: 'bottom.shorts', shoes: 'shoes.boots' }).lined).not.toContain('cargo');
   });
 
   it('has every garment, with folds, shading and stitching', () => {
@@ -205,6 +212,21 @@ describe('clothes', () => {
       return { x: rest[v * 3]!, y: spotY[v]!, z: spotZ[v]!, along: arm > 0.4 ? Math.max(0, (Math.abs(rest[v * 3]!) - 0.192) / 0.491) : -1 };
     });
     const cuts = new CutGarments(human, spots);
+
+    it('lays the cracked chest plate flat, clear of the chest under it', () => {
+      for (const sex of ['m', 'f'] as const) {
+        const { ref, w, off } = cuts.get('plateFront', sex)!;
+        const at = human.floats(`pos.${STANDARD[sex]}`);
+        const points = Array.from({ length: ref.length / 4 }, (_, i) => {
+          const p = [0, 0, 0];
+          for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) p[c] = p[c]! + (at[ref[i * 4 + r]! * 3 + c]! * w[i * 4 + r]!) / 255;
+          return { x: p[0]!, under: p[2]!, z: p[2]! + off[i * 3 + 2]! };
+        });
+        expect(Math.min(...points.map((p) => p.z - p.under)), sex).toBeGreaterThan(-0.002);
+        const middle = points.filter((p) => Math.abs(p.x) < 0.03).map((p) => p.z);
+        expect(Math.max(...middle) - Math.min(...middle), sex).toBeLessThan(0.006);
+      }
+    });
 
     it.each(['m', 'f'] as const)('makes every garment whole: %s', (sex) => {
       for (const name of CUT_GARMENTS) {

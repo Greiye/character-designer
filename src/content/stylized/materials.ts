@@ -136,7 +136,7 @@ export function eyeTexture(color: string): THREE.CanvasTexture {
   return texture(c);
 }
 
-export type Fabric = 'cloth' | 'canvas' | 'linen' | 'rib' | 'leather' | 'metal' | 'plate' | 'webbing' | 'rubber' | 'suede' | 'glass';
+export type Fabric = 'cloth' | 'canvas' | 'linen' | 'rib' | 'leather' | 'metal' | 'plate' | 'cracked' | 'webbing' | 'rubber' | 'suede' | 'glass';
 interface FabricDef {
   /** Texture tiles per metre. */
   repeat: number;
@@ -159,11 +159,39 @@ const FABRIC: Record<Fabric, FabricDef> = {
   metal: { repeat: 4, bump: 0.1, rough: 0.44, metal: 0.53, sheen: 0.0, heather: 0.0, stitch: 0 },
   // Soldier gear: painted hard plates, woven straps, soles, glove palms and a wrist display.
   plate: { repeat: 7, bump: 0.05, rough: 0.68, metal: 0.07, sheen: 0.0, heather: 0.04, stitch: 0 },
+  // Matte paint over old, cracked plate.
+  cracked: { repeat: 2.6, bump: 0.5, rough: 0.8, metal: 0.03, sheen: 0.0, heather: 1.5, stitch: 0 },
   webbing: { repeat: 10, bump: 0.27, rough: 0.87, metal: 0.0, sheen: 0.05, heather: 0.1, stitch: 0 },
   rubber: { repeat: 9, bump: 0.07, rough: 0.93, metal: 0.0, sheen: 0.0, heather: 0.0, stitch: 0 },
   suede: { repeat: 12, bump: 0.1, rough: 0.92, metal: 0.0, sheen: 0.12, heather: 0.07, stitch: 0.4 },
   glass: { repeat: 1, bump: 0, rough: 0.12, metal: 0, sheen: 0, heather: 0, stitch: 0 },
 };
+
+/** Branching cracks and chips, darker and deeper than the paint around them. They wrap around the tile. */
+function crack(g: CanvasRenderingContext2D, size: number, random: () => number): void {
+  g.lineCap = 'round';
+  const line = (x: number, y: number, angle: number, length: number, width: number, depth: number) => {
+    let [px, py] = [x, y];
+    for (let left = length; left > 0; ) {
+      const step = 8 + random() * 22;
+      angle += (random() - 0.5) * 1.1;
+      const [nx, ny] = [px + Math.cos(angle) * step, py + Math.sin(angle) * step];
+      g.strokeStyle = 'rgb(20, 0, 0)';
+      g.lineWidth = Math.max(0.8, width * (0.35 + (0.65 * left) / length));
+      for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) {
+        g.beginPath();
+        g.moveTo(px + dx, py + dy);
+        g.lineTo(nx + dx, ny + dy);
+        g.stroke();
+      }
+      if (depth && random() < 0.3) line(nx, ny, angle + (random() < 0.5 ? 1 : -1) * (0.6 + random() * 0.7), left * 0.5, width * 0.6, depth - 1);
+      [px, py] = [nx, ny];
+      left -= step;
+    }
+  };
+  for (let i = 0; i < 7; i++) line(random() * size, random() * size, random() * Math.PI * 2, 120 + random() * 170, 3, 2);
+  for (let i = 0; i < 26; i++) line(random() * size, random() * size, random() * Math.PI * 2, 6 + random() * 16, 1.6, 0);
+}
 
 const weaves = new Map<Fabric, THREE.CanvasTexture>();
 /** Tiling fabric detail: height in red, thread color in green. */
@@ -216,7 +244,7 @@ function weave(kind: Fabric): THREE.CanvasTexture {
         const u = ((x * n) / S) % 1;
         h = 0.3 + 0.45 * Math.sin(u * Math.PI) + 0.12 * Math.sin((y * n * Math.PI * 2) / S + Math.floor((x * n) / S) * 2.1);
         dye = 0.35 + 0.4 * warp[Math.floor((x * n) / S)]!;
-      } else if (kind === 'plate') {
+      } else if (kind === 'plate' || kind === 'cracked') {
         // Fine cast grain and soft wear.
         dye = 0.5 + 0.25 * Math.sin(x * tau * 2 + 2 * Math.sin(y * tau * 3)) * Math.sin(y * tau * 2 + 1.7 * Math.sin(x * tau));
       }
@@ -225,6 +253,7 @@ function weave(kind: Fabric): THREE.CanvasTexture {
     }
   }
   g.putImageData(image, 0, 0);
+  if (kind === 'cracked') crack(g, S, rnd);
   t = texture(c, false);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
@@ -279,7 +308,7 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
         float brush = (sin(vShadeUv.x * 23.0 + 2.4 * sin(vShadeUv.y * 17.0)) * sin(vShadeUv.y * 29.0 + 1.9 * sin(vShadeUv.x * 13.0))) * 0.045 * detail;
         diffuseColor.rgb *= mix(vec3(0.86, 0.90, 1.0), vec3(1.10, 1.06, 1.0), smoothstep(0.35, 1.0, vShade)) + brush;
         diffuseColor.rgb *= (1.0 + thread * 0.7 + worn * 1.8) * (1.0 - 0.45 * seams - 0.3 * hem);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(pow(vShade, 1.35)), ${kind === 'metal' || kind === 'plate' ? '0.6' : '0.95'});`,
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(pow(vShade, 1.35)), ${kind === 'metal' || kind === 'plate' || kind === 'cracked' ? '0.6' : '0.95'});`,
       )
       .replace(
         '#include <normal_fragment_maps>',

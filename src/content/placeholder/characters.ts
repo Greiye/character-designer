@@ -1,5 +1,5 @@
 import type { PresetDef } from '../../core/presets';
-import { NO_ARMOR, VILLAGER, VILLAGER_TINTS } from './registry';
+import { CRACKED, CRACKED_TINTS, NO_ARMOR, VILLAGER, VILLAGER_TINTS } from './registry';
 
 /**
  * Characters that ship with the maker. To add one: make it in the maker,
@@ -22,6 +22,22 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
         skin: '#efd3c8', hair: '#b4bcc4', eyes: '#4a5058', outfitPrimary: '#8a7654', outfitSecondary: '#77767c',
         pants: '#26262c', shoes: '#232327', straps: '#5c3a26', accent: '#484b42',
       },
+    },
+  },
+  {
+    // From Mike's concept sheet and the turnaround made from it.
+    id: 'red-armor',
+    name: 'Red Armor',
+    description: 'Wanderer in cracked red plate',
+    view: 'anime',
+    character: {
+      parts: {
+        ...CRACKED, race: 'race.human', heritage: null, body: 'body.average',
+        hair: 'hair.mane', beard: null, eyes: 'eyes.sharp', brows: 'brows.stern', mouth: 'mouth.neutral',
+        glasses: null, earrings: null, neck: null,
+      },
+      tints: { ...CRACKED_TINTS, skin: '#e6bd9c', hair: '#1f1a1c', eyes: '#4a4340' },
+      skin: { details: [{ design: 'scar.slash', area: 'face', x: 0.17, y: 0.52, size: 4.5, angle: 35 }] },
     },
   },
   {
