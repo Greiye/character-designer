@@ -18,33 +18,50 @@ interface Top {
   /** Distance from the shoulder. */
   cuff: number;
   sleeve: Grow;
-  collar?: 'hood' | 'stand';
+  collar?: 'hood' | 'stand' | 'roll';
   /** Coat tails over the hips, and a pouch on them. */
   tails?: boolean;
 }
 interface Bottom {
   cuff: number;
   leg: Grow;
-  skirt?: boolean;
+  skirt?: 'long' | 'short' | 'wrap';
   /** How high boots reach with it. */
   boots: number;
 }
 
+/** A cuff before the shoulder: no sleeve. */
+const BARE = -20;
 const TOPS: Record<string, Top> = {
   'top.tee': { hem: 92, body: [[92, 1.5], [104, 1.7], [115, 1.2], [128, 0.4], [149, 0.2]], cuff: 14, sleeve: [[-7, 0], [2, 0.8], [14, 1.5]] },
   'top.jacket': { hem: 88, body: [[88, 1], [92, 1.9], [104, 2.4], [115, 2], [128, 1.2], [149, 0.6]], cuff: 41, sleeve: [[-7, 0], [2, 1], [13, 1.2], [41, 1.4]], collar: 'hood' },
   'top.robe': { hem: 104, body: [[104, 0.2], [149, 0]], cuff: 15, sleeve: [[-5, 0], [3, 1.3], [11, 2.2], [15, 0.4]], tails: true },
   'top.padded': { hem: 90, body: [[90, 1], [95, 2.2], [104, 2.8], [115, 2.4], [128, 1.8], [142, 1.2], [149, 0.8]], cuff: 50, sleeve: [[-7, 0], [2, 1.6], [13, 2.2], [31, 2], [46, 1.8], [50, 0.7]], collar: 'stand' },
   'top.field': { hem: 85, body: [[85, 2.6], [95, 1.9], [104, 1.9], [115, 1.5], [128, 0.9], [149, 0.5]], cuff: 49, sleeve: [[-7, 0], [2, 1], [13, 1.2], [31, 1.3], [49, 1.3]], collar: 'stand' },
+  'top.shirt': { hem: 89, body: [[89, 1.8], [104, 1.8], [115, 1.3], [128, 0.6], [149, 0.3]], cuff: 16, sleeve: [[-7, 0], [2, 0.9], [16, 1.7]], collar: 'stand' },
+  'top.sweater': { hem: 90, body: [[90, 1], [94, 1.7], [104, 1.7], [115, 1.4], [128, 0.8], [149, 0.5]], cuff: 50, sleeve: [[-7, 0], [2, 1], [31, 1.1], [46, 1.3], [50, 0.7]], collar: 'roll' },
+  'top.hoodie': { hem: 88, body: [[88, 1], [92, 2.2], [104, 2.6], [115, 2.2], [128, 1.4], [149, 0.7]], cuff: 50, sleeve: [[-7, 0], [2, 1.2], [13, 1.5], [46, 1.7], [50, 0.7]], collar: 'hood' },
+  'top.tank': { hem: 91, body: [[91, 1.4], [104, 1.5], [115, 1], [128, 0.4], [149, 0.1]], cuff: BARE, sleeve: [[-7, 0], [0, 0]] },
+  'top.openShirt': { hem: 87, body: [[87, 2.2], [104, 1.6], [115, 1], [128, 0.5], [149, 0.3]], cuff: 17, sleeve: [[-7, 0], [2, 1], [17, 2]] },
+  'top.tied': { hem: 113, body: [[113, 0.9], [121, 0.8], [128, 0.5], [149, 0.2]], cuff: 14, sleeve: [[-7, 0], [2, 0.8], [14, 1.6]] },
+  // Swimwear is only painted: it takes the shape of the body.
+  'top.bikini': { hem: 200, body: [[100, 0], [149, 0]], cuff: BARE, sleeve: [[-7, 0], [0, 0]] },
+  'top.swimsuit': { hem: 200, body: [[100, 0], [149, 0]], cuff: BARE, sleeve: [[-7, 0], [0, 0]] },
+  'top.none': { hem: 200, body: [[100, 0], [149, 0]], cuff: BARE, sleeve: [[-7, 0], [0, 0]] },
 };
 const BOTTOMS: Record<string, Bottom> = {
   'bottom.fitted': { cuff: 10, leg: [[93, 0.1], [10, 0.2]], boots: 46 },
   'bottom.pants': { cuff: 9, leg: [[93, 0.1], [62, 0.8], [38, 1.1], [22, 2.6], [9, 3.5]], boots: 9 },
   'bottom.cargo': { cuff: 11, leg: [[93, 0.3], [78, 1.2], [62, 2.2], [50, 1.9], [38, 2.4], [22, 3.6], [15, 3.4], [11, 1.4]], boots: 24 },
   'bottom.shorts': { cuff: 55, leg: [[93, 0.2], [78, 1], [55, 2.5]], boots: 38 },
-  'bottom.robe': { cuff: 46, leg: [[93, 0], [46, 0.1]], skirt: true, boots: 38 },
+  'bottom.robe': { cuff: 46, leg: [[93, 0], [46, 0.1]], skirt: 'long', boots: 38 },
+  'bottom.skirt': { cuff: 60, leg: [[93, 0], [60, 0.04]], skirt: 'short', boots: 38 },
+  'bottom.trunks': { cuff: 60, leg: [[93, 0.3], [78, 1.3], [60, 2.8]], boots: 38 },
+  'bottom.denim': { cuff: 74, leg: [[93, 0.2], [82, 0.9], [74, 1.7]], boots: 38 },
+  'bottom.briefs': { cuff: 93, leg: [[93, 0], [80, 0]], boots: 38 },
+  'bottom.sarong': { cuff: 93, leg: [[93, 0], [80, 0]], skirt: 'wrap', boots: 38 },
 };
-export const PSX_CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), 'shoes.basic', 'shoes.boots', 'gloves.fingerless', 'gloves.full', 'acc.scarf'];
+export const PSX_CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), 'shoes.basic', 'shoes.boots', 'shoes.sandals', 'shoes.flipflops', 'shoes.barefoot', 'gloves.fingerless', 'gloves.full', 'acc.scarf'];
 
 /** A character's clothes, with the edges both the shapes and the paint go by. */
 export interface Outfit {
@@ -56,26 +73,27 @@ export interface Outfit {
   shoes: { id: string; top: number } | null;
   gloves: { id: string; from: number } | null;
   /** What lies around the neck: a scarf goes over a hood or collar. */
-  collar: 'scarf' | 'hood' | 'stand' | null;
-  skirt: 'tails' | 'long' | null;
+  collar: 'scarf' | 'hood' | 'stand' | 'roll' | null;
+  skirt: 'tails' | 'long' | 'short' | 'wrap' | null;
 }
 
 export function outfitOf(parts: CharacterData['parts']): Outfit {
   const pick = <T,>(table: Record<string, T>, id: string | null | undefined) => (id && table[id] ? { ...table[id]!, id } : null);
   const top = pick(TOPS, parts.top);
   const bottom = pick(BOTTOMS, parts.bottom);
-  const boots = parts.shoes === 'shoes.boots';
+  /** Up to where a shoe closes around the leg. */
+  const closed = parts.shoes === 'shoes.boots' ? (bottom?.boots ?? 38) : parts.shoes === 'shoes.basic' ? 11 : 0;
   return {
     figure: figureOf(parts.body),
     hair: parts.hair ?? null,
     beard: parts.beard ?? null,
     top,
     bottom,
-    shoes: parts.shoes ? { id: parts.shoes, top: boots ? (bottom?.boots ?? 38) : 11 } : null,
+    shoes: parts.shoes ? { id: parts.shoes, top: closed } : null,
     // Long gloves with short sleeves.
     gloves: parts.gloves ? { id: parts.gloves, from: (top?.cuff ?? 0) < 24 ? 24 : 46 } : null,
     collar: parts.neck === 'acc.scarf' ? 'scarf' : (top?.collar ?? null),
-    skirt: bottom?.skirt ? 'long' : top?.tails ? 'tails' : null,
+    skirt: bottom?.skirt ?? (top?.tails ? 'tails' : null),
   };
 }
 
@@ -129,7 +147,7 @@ export function dressLeg({ leg }: Figure, { bottom, shoes, skirt }: Outfit): Leg
   if (bottom) layers.push({ from: bottom.cuff, to: 200, grow: bottom.leg });
   if (shoes && shoes.top > (bottom?.cuff ?? 0)) layers.push({ from: 0, to: shoes.top, grow: shoes.top > 30 ? [[7, 0.9], [22, 0.7], [38, 1], [46, 1.7]] : [[7, 0.8], [24, 1]] });
   // Under a long skirt nobody sees the thighs.
-  const rows = leg.map(([y]) => y).filter((y) => skirt !== 'long' || y < 52 || y > 90);
+  const rows = leg.map(([y]) => y).filter((y) => (skirt !== 'long' && skirt !== 'short') || y < 52 || y > 90);
   return dressed(rows, layers)
     .map(([y, g]) => {
       const [, x, w, d, z] = between(leg, y);
@@ -144,20 +162,27 @@ export function dressLeg({ leg }: Figure, { bottom, shoes, skirt }: Outfit): Leg
 type SkirtRow = readonly [y: number, grow: number, from: number, upper: number, lower: number];
 const TAILS: readonly SkirtRow[] = [[108.5, 0.7, 0.06, 0, 0], [95, 2.2, 0.12, 0.25, 0], [79, 5.2, 0.19, 0.6, 0], [63, 7.4, 0.27, 0.8, 0]];
 const LONG: readonly SkirtRow[] = [[106, 0.9, 0, 0, 0], [92, 2.8, 0, 0.5, 0], [54, 6.4, 0, 0.92, 0.04], [17, 10.4, 0, 0.36, 0.6]];
+const SHORT: readonly SkirtRow[] = [[105, 0.8, 0, 0, 0], [92, 2.4, 0, 0.45, 0], [74, 4.4, 0, 0.85, 0], [54, 6.6, 0, 0.95, 0]];
+/** Knotted at the left hip and open below it. */
+const WRAP: readonly SkirtRow[] = [[101, 1.2, 0.2, 0, 0], [92, 2.8, 0.22, 0.45, 0], [64, 4.8, 0.29, 0.92, 0], [33, 6.6, 0.36, 0.6, 0.36]];
+/** Where its right half ends, across the middle. */
+const WRAPPED = [-0.2, -0.19, -0.13, -0.04];
+const SKIRTS = { tails: TAILS, long: LONG, short: SHORT, wrap: WRAP };
 
-function skirt(m: PsxMesh, { torso, bust }: Figure, kind: 'tails' | 'long'): void {
-  const columns = 4;
-  const rows = kind === 'tails' ? TAILS : LONG;
-  m.both(() =>
+function skirt(m: PsxMesh, { torso, bust }: Figure, kind: keyof typeof SKIRTS): void {
+  const rows = SKIRTS[kind];
+  const long = kind !== 'tails';
+  m.both((side) => {
+    const columns = kind === 'wrap' && side < 0 ? 6 : 4;
     m.loft(
       rows.map(([y, grow, from, thigh, shin], r) =>
         Array.from({ length: columns + 1 }, (_, i): Vertex => {
-          const around = lerp(from, 1, i / columns);
-          const p = torsoAt(torso, Math.max(y, 91), around, grow, bust);
+          const around = lerp(kind === 'wrap' && side < 0 ? WRAPPED[r]! : from, 1, i / columns);
+          const p = torsoAt(torso, Math.max(y, 91), Math.abs(around), grow, bust);
+          if (around < 0) p[0] *= -1;
           // The tails dip toward the back.
-          p[1] = y - (kind === 'long' ? 0 : r === 3 ? 7 * around : r === 2 ? 3 * around : 0);
+          p[1] = y - (long ? 0 : r === 3 ? 7 * around : r === 2 ? 3 * around : 0);
           // A closed skirt lies over both knees, and hangs between them behind.
-          const long = kind === 'long';
           const other = 0.5 * (long ? Math.max(ease(around, 0.35, 1), 1 - ease(around, 0, 0.4)) : ease(around, 0.75, 1));
           const [upper, lower] = [thigh, shin].map((k) => k * (long ? 1 - 0.5 * ease(around, 0.45, 1) : 1)) as [number, number];
           return {
@@ -167,8 +192,8 @@ function skirt(m: PsxMesh, { torso, bust }: Figure, kind: 'tails' | 'long'): voi
           };
         }),
       ),
-    ),
-  );
+    );
+  });
 }
 
 /** A loose roll around the neck, and two tails down the back. */
@@ -237,6 +262,23 @@ function stand(m: PsxMesh, { neck }: Figure): void {
   );
 }
 
+/** A turtleneck, rolled over. */
+function roll(m: PsxMesh, { neck }: Figure): void {
+  const [, w, front, back] = neck[0]!;
+  const ROWS = [[146.4, 2], [152.4, 1.2]] as const;
+  m.both(() =>
+    m.loft(
+      ROWS.map(([y, off], r) =>
+        Array.from({ length: 5 }, (_, i): Vertex => {
+          const a = (i / 4) * Math.PI;
+          const c = Math.cos(a);
+          return { p: [Math.sin(a) * (w + off), y - 1.4 * Math.max(0, c), 0.2 + c * ((c > 0 ? front : back) + off)], t: spot(BODY.scarf, i / 4, 1 - r), w: [['chest', 0.4], ['neck', 0.6]] };
+        }),
+      ),
+    ),
+  );
+}
+
 /** A band around the ponytail's root and two loops. */
 function ribbon(m: PsxMesh): void {
   const band = [0, 1].map((r) =>
@@ -269,6 +311,7 @@ export function extras(m: PsxMesh, joints: Joint[], figure: Figure, outfit: Outf
   if (outfit.collar === 'scarf') scarf(m, joints);
   if (outfit.collar === 'hood') hood(m);
   if (outfit.collar === 'stand') stand(m, figure);
+  if (outfit.collar === 'roll') roll(m, figure);
   if (outfit.hair === 'hair.swept') ribbon(m);
   if (outfit.skirt === 'tails') pouch(m, figure);
 }
