@@ -362,7 +362,7 @@ function hair(m: PsxMesh, joints: Joint[]): void {
 
 function extras(m: PsxMesh, joints: Joint[]): void {
   // Scarf: a loose roll around the neck, and two tails down the back.
-  const ROLL: [y: number, w: number, front: number, back: number][] = [[144, 9.8, 8.8, 9.2], [148.8, 9.8, 9.4, 9.6], [154, 6.2, 7, 7]];
+  const ROLL: [y: number, w: number, front: number, back: number][] = [[144, 9.8, 8.8, 9.2], [147.8, 9.8, 9.4, 9.6], [152, 6.4, 7.2, 7.2]];
   m.both(() =>
     m.loft(
       ROLL.map(([y, w, front, back], r) =>

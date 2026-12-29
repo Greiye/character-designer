@@ -55,6 +55,8 @@ class HairPaint {
 }
 
 const HEAD_SCALE = 1.08;
+/** The Humanoid's neck is long for her: her head sits this much lower than the rig's, meters. */
+const HEAD_DROP = 0.06;
 
 function build(ctx: BuildContext): THREE.Object3D {
   const model = psxModel();
@@ -77,6 +79,8 @@ function build(ctx: BuildContext): THREE.Object3D {
   const bones = [...own.bones, ...springs];
   const skeleton = new THREE.Skeleton(bones, bones.map((b) => new THREE.Matrix4().makeTranslation(at.get(b.name)!.clone().negate())));
   const names = bones.map((b) => b.name);
+  // After binding, so everything on the head comes along and the neck shortens.
+  byName.get('head')!.position.y -= HEAD_DROP;
 
   // The renderer owns the body's texture (it also carries the face); only the way it is lit is ours.
   const map = (ctx.textureMaterial() as THREE.MeshToonMaterial).map;
@@ -108,13 +112,13 @@ for (const { id, slot } of placeholderRegistry.parts) {
 export const psxPack: ThreePack = {
   registry: 'placeholder',
   renderer: 'three',
-  camera: { position: [0, 1.15, 4.6], target: [0, 0.95, 0], fov: 30, minDistance: 0.6, head: { position: [0.25, 1.68, 1.35], target: [0, 1.65, 0] } },
+  camera: { position: [0, 1.15, 4.6], target: [0, 0.95, 0], fov: 30, minDistance: 0.6, head: { position: [0.25, 1.68 - HEAD_DROP, 1.35], target: [0, 1.65 - HEAD_DROP, 0] } },
   anchors: {
-    head: { position: [0, 1.7, 0.006], bone: 'head' },
-    crown: { position: [0, 1.835, -0.01], bone: 'head' },
-    eyes: { position: [0, 1.69, 0.1], bone: 'head' },
-    earL: { position: [0.078, 1.665, 0], bone: 'head' },
-    earR: { position: [-0.078, 1.665, 0], bone: 'head' },
+    head: { position: [0, 1.7 - HEAD_DROP, 0.006], bone: 'head' },
+    crown: { position: [0, 1.835 - HEAD_DROP, -0.01], bone: 'head' },
+    eyes: { position: [0, 1.69 - HEAD_DROP, 0.1], bone: 'head' },
+    earL: { position: [0.078, 1.665 - HEAD_DROP, 0], bone: 'head' },
+    earR: { position: [-0.078, 1.665 - HEAD_DROP, 0], bone: 'head' },
     neck: { position: [0, 1.5, 0.01], bone: 'neck' },
   },
   animations: humanoidAnimations(),
@@ -147,7 +151,7 @@ export const psxPack: ThreePack = {
   },
   // Head, chest and shoulders, for the ponytail and the scarf (meters).
   springColliders: [
-    { position: [0, 1.705, 0.006], radius: 0.095, bone: 'head' },
+    { position: [0, 1.705 - HEAD_DROP, 0.006], radius: 0.095, bone: 'head' },
     { position: [0, 1.3, -0.005], radius: 0.1, bone: 'chest' },
     { position: [0.08, 1.38, -0.01], radius: 0.075, bone: 'chest' },
     { position: [-0.08, 1.38, -0.01], radius: 0.075, bone: 'chest' },
