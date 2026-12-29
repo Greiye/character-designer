@@ -388,6 +388,51 @@
   font-weight: 600;
 }
 
+.cd-name-row {
+  display: flex;
+  gap: 8px;
+}
+
+.cd-name-row .cd-name {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.cd-name-row .cd-characters-button {
+  flex: 0 0 auto;
+}
+
+.cd-characters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cd-characters h3,
+.cd-character-now {
+  margin: 0;
+}
+
+.cd-character-now {
+  padding-bottom: 8px;
+}
+
+.cd-characters .cd-outfits {
+  margin: 0;
+}
+
+/* In sight however long the list is. */
+.cd-characters > .cd-status {
+  position: sticky;
+  bottom: -14px;
+  padding: 8px 0;
+  background: var(--cd-panel);
+}
+
+.cd-characters > .cd-status:empty {
+  display: none;
+}
+
 .cd-panel > :not(.cd-tab-body) {
   flex-shrink: 0;
 }

@@ -46,8 +46,14 @@ function face(ctx: CanvasRenderingContext2D, c: PsxColors, { figure, hair, beard
     const [tone, k] = beard === 'beard.stubble' ? [mix(c.hair, c.skin, 0.35), 0.3] : [dark(c.hair, 0.15), full ? 0.95 : 0.7];
     for (const s of [-1, 1]) {
       b.spot(mid + s * 38, y(158.4), 38, 26, tone, k).spot(mid + s * 74, y(162), 24, 34, tone, k).spot(mid + s * 10, y(163), 14, 5, tone, k);
-      if (full) b.spot(mid + s * 88, y(165), 16, 34, tone, k);
+      if (full) {
+        // Up the cheeks to the ears, and around the mouth.
+        b.spot(mid + s * 88, y(165), 16, 34, tone, k).spot(mid + s * 80, y(160.4), 30, 30, tone, k);
+        for (const [w, alpha] of [[13, 0.3], [7, 0.4]] as const) b.line([[mid + s * 5, y(163)], [mid + s * 17, y(162.4)], [mid + s * 27, y(160)]], w, tone, alpha);
+        b.spot(mid + s * 38, y(158.6), 26, 22, tone, k).spot(mid + s * 56, y(160.4), 26, 22, tone, k * 0.8);
+      }
     }
+    if (full) b.spot(mid, y(156.8), 34, 16, tone, k);
     b.spot(mid, y(156.6), 40, 22, tone, k);
     if (beard !== 'beard.stubble') {
       const hairs = dark(c.hair, 0.5);
@@ -105,16 +111,25 @@ export function placeFace(ctx: CanvasRenderingContext2D, drawn: CanvasImageSourc
   ctx.restore();
 }
 
-export function paintHair(ctx: CanvasRenderingContext2D, colors: PsxColors): void {
+/** Hair that is turning gray, in streaks. */
+const GRAYING = ['hair.halfup'];
+
+export function paintHair(ctx: CanvasRenderingContext2D, colors: PsxColors, id = ''): void {
   ctx.clearRect(0, 0, HAIR_SIZE, HAIR_SIZE);
   const base = colors.hair;
-  const warm = mix('#ffc890', light(base, 0.6), 0.5);
+  const gray = GRAYING.includes(id) ? mix(base, '#e9e6f2', 0.8) : null;
+  const warm = gray ? mix(base, '#dcd8ea', 0.6) : mix('#ffc890', light(base, 0.6), 0.5);
   const cap = new Brush(ctx, HAIR.cap, 20);
   cap.lightTone = warm;
   cap.box(0, 0, cap.w, cap.h, dark(base, 0.12)).strokes(base, 420, 34, Math.PI / 2, undefined, 0.5);
   // A band of light around the head, and darker roots and nape.
   cap.shade([[0, -0.15], [0.3, 0.02], [0.45, 0.3], [0.6, 0.04], [1, -0.4]]).strokes(base, 160, 30, Math.PI / 2, undefined, 0.35);
   cap.shade([[0, 0], [0.6, 0], [1, -0.3]], true);
+  if (gray) {
+    // One broad streak down the back and finer ones over the top.
+    cap.shape([[cap.w - 5, 0], [cap.w, 0], [cap.w, 96], [cap.w - 9, 60]], gray);
+    for (const [x, from, to, w] of [[238, 20, 100, 2], [214, 30, 90, 1.6], [150, 8, 64, 2], [96, 20, 96, 1.6], [52, 6, 70, 2.4], [30, 14, 96, 3.4], [22, 30, 100, 1.6]] as const) cap.line([[x, from], [x + 3, (from + to) / 2], [x, to]], w, gray, 0.8);
+  }
   cap.done();
 
   const tail = new Brush(ctx, HAIR.tail, 21);
@@ -122,7 +137,29 @@ export function paintHair(ctx: CanvasRenderingContext2D, colors: PsxColors): voi
   tail.box(0, 0, tail.w, tail.h, dark(base, 0.12)).strokes(base, 300, 44, Math.PI / 2, undefined, 0.5);
   tail.shade([[0, -0.5], [0.16, 0], [0.32, 0.32], [0.5, 0], [0.7, 0.14], [1, -0.3]]);
   for (const x of [6, 31, 47, 78, 99]) tail.fold([x, 8], [x + 7, 70], [x - 4, 146], 4 + (x % 3) * 2, 0.4);
+  if (gray) {
+    // Lighter toward the ends, which are cut unevenly.
+    tail.shade([[0, 0], [1, 0]]);
+    ctx.globalAlpha = 0.45;
+    tail.strokes(gray, 60, 60, Math.PI / 2, [0, 40, tail.w, tail.h - 40], 0.9);
+    ctx.globalAlpha = 1;
+    for (const x of [104, 92, 60, 24]) tail.line([[x, 10], [x + 3, 70], [x - 1, 140]], x > 100 ? 7 : 2, gray, 0.75);
+  }
   tail.done();
+  if (gray) {
+    const [tx, ty, tw, th] = HAIR.tail;
+    for (let x = 0; x < tw; x += 14) {
+      ctx.save();
+      ctx.beginPath();
+      const deep = 22 + ((x * 7) % 5) * 6;
+      ctx.moveTo(tx + x, ty + th);
+      ctx.lineTo(tx + x + 6, ty + th - deep);
+      ctx.lineTo(tx + Math.min(tw, x + 13), ty + th);
+      ctx.clip();
+      ctx.clearRect(tx + x, ty + th - deep, 14, deep);
+      ctx.restore();
+    }
+  }
 
   const locks = new Brush(ctx, HAIR.locks, 22);
   locks.lightTone = warm;
@@ -134,7 +171,7 @@ export function paintHair(ctx: CanvasRenderingContext2D, colors: PsxColors): voi
       const end = locks.h * (0.62 + 0.36 * locks.random());
       const x1 = i * width + width / 2 + (x0 - i * width - width / 2) * (0.75 - 0.4 * (end / locks.h)) + (locks.random() - 0.5) * 5;
       const thick = 2.6 + locks.random() * 2.4;
-      const tone = s < 14 ? dark(base, 0.4) : locks.random() < 0.5 ? dark(base, 0.1) : mix(base, warm, 0.2);
+      const tone = gray && (i === 3 ? s % 4 : s % 9 === 8) ? mix(gray, base, 0.35 * locks.random()) : s < 14 ? dark(base, 0.4) : locks.random() < 0.5 ? dark(base, 0.1) : mix(base, warm, 0.2);
       const bend = (x0 + x1) / 2 + 2;
       locks.shape([[x0 - thick, -2], [bend - thick * 0.9, end * 0.5], [x1, end], [bend + thick * 0.9, end * 0.5], [x0 + thick, -2]], tone);
     }

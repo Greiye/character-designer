@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PartRegistry, RegistryError, validateRegistry } from '../src/core';
+import { PartRegistry, RegistryError, checkCoverage, createCharacter, setPart, validateRegistry, withStandIns, type PartDef } from '../src/core';
 import { tiny, tinyDef } from './helpers';
 
 describe('registry', () => {
@@ -59,5 +59,18 @@ describe('registry', () => {
       'retired part "hat.cap" is still a part',
       'retired part "hat.old" has no part "hat.gone" for slot "hat"',
     ]);
+  });
+
+  it('checks stand-ins, and swaps them in only where a look has no drawing', () => {
+    const def = (part: Partial<PartDef>) => ({ ...tinyDef, parts: [...tinyDef.parts, { id: 'hair.wild', slot: 'hair', label: 'Wild', ...part }] });
+    expect(validateRegistry(def({ standIn: 'body.a' }))).toEqual(['part "hair.wild" has stand-in "body.a", which is not a part of slot "hair"']);
+    expect(validateRegistry(def({ standIn: null }))).toEqual(['part "hair.wild" needs a stand-in, because slot "hair" can\'t be empty']);
+    const registry = new PartRegistry(def({ standIn: 'hair.long' }));
+    const character = setPart(registry, createCharacter(registry), 'hair', 'hair.wild');
+    expect(withStandIns(registry, character, () => true)).toBe(character);
+    expect(withStandIns(registry, character, () => false).parts).toEqual({ ...character.parts, hair: 'hair.long' });
+    expect(character.parts.hair).toBe('hair.wild');
+    const without = (parts: string[]) => checkCoverage(registry, { id: 'x', parts: Object.fromEntries(registry.parts.filter((p) => !parts.includes(p.id)).map((p) => [p.id, {}])) } as never).missing;
+    expect(without(['hair.wild', 'hair.long'])).toEqual(['hair.long']);
   });
 });

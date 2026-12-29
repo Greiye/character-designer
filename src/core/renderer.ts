@@ -60,7 +60,7 @@ export interface AssetPack<TAsset> {
 }
 
 export interface Coverage {
-  /** Parts in the registry with no asset in the pack. */
+  /** Parts in the registry with no asset in the pack, and no stand-in. */
   missing: PartId[];
   /** Assets in the pack for parts the registry doesn't have. */
   unknown: PartId[];
@@ -70,7 +70,16 @@ export interface Coverage {
 export function checkCoverage(registry: PartRegistry, pack: AssetPack<unknown>): Coverage {
   const assetIds = new Set(Object.keys(pack.parts));
   return {
-    missing: registry.parts.filter((p) => !assetIds.has(p.id)).map((p) => p.id),
+    missing: registry.parts.filter((p) => !assetIds.has(p.id) && p.standIn === undefined).map((p) => p.id),
     unknown: [...assetIds].filter((id) => !registry.part(id)),
   };
+}
+
+/** The character as a look shows it: parts it has no drawing of are swapped for their stand-ins. */
+export function withStandIns(registry: PartRegistry, character: CharacterData, drawn: (part: PartId) => boolean): CharacterData {
+  const swaps = Object.entries(character.parts).flatMap(([slot, id]) => {
+    const standIn = id && !drawn(id) ? registry.part(id)?.standIn : undefined;
+    return standIn === undefined ? [] : [[slot, standIn] as const];
+  });
+  return swaps.length ? { ...character, parts: { ...character.parts, ...Object.fromEntries(swaps) } } : character;
 }

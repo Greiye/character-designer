@@ -2,6 +2,7 @@ import { FaceAnimator, PartRegistry, type CharacterRenderer, type FaceAnimationT
 import type { StylizedAssets, StylizedOptions } from '../content/stylized';
 import type { AnimationInfo, ThreeRenderer as ThreeRendererType } from '../renderers/three';
 import {
+  PLACEHOLDER_CHARACTERS,
   PLACEHOLDER_EXPRESSIONS,
   PLACEHOLDER_POSES,
   PLACEHOLDER_SHAPE,
@@ -54,6 +55,7 @@ const designer = new Designer(document.getElementById('app')!, {
   skin: { ...PLACEHOLDER_SKIN, draw: drawSkinDesign },
   shape: PLACEHOLDER_SHAPE,
   poses: PLACEHOLDER_POSES,
+  characters: PLACEHOLDER_CHARACTERS,
   scans: {
     view: 'stylized',
     list: async () => {

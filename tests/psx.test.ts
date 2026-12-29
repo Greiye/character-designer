@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PartRegistry, createCharacter } from '../src/core';
+import { PartRegistry, createCharacter, createFromPreset } from '../src/core';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
-import { placeholderRegistry } from '../src/content/placeholder';
+import { PLACEHOLDER_CHARACTERS, placeholderRegistry } from '../src/content/placeholder';
 import { PSX_CLOTHES, PSX_HAIR, psxModel, psxPack } from '../src/content/psx';
 import { BODY, BODY_SIZE, HAIR, HAIR_SIZE, type Region } from '../src/content/psx/regions';
 import { ThreeRenderer } from '../src/renderers/three';
@@ -18,6 +18,8 @@ const LOOKS: Record<string, string | null>[] = [
   { body: 'body.female', hair: 'hair.long', top: 'top.bikini', bottom: 'bottom.sarong', shoes: 'shoes.sandals', neck: null },
   { body: 'body.average', hair: null, top: 'top.none', bottom: 'bottom.trunks', shoes: 'shoes.barefoot', neck: null },
   { body: 'body.female', hair: null, top: 'top.sweater', bottom: 'bottom.skirt', shoes: 'shoes.boots', neck: null },
+  { body: 'body.average', race: 'race.fiendkin', hair: 'hair.halfup', top: 'top.vest', bottom: 'bottom.patched', shoes: 'shoes.leather', chest: 'chest.apron', neck: null },
+  { body: 'body.female', race: 'race.elf', hair: 'hair.halfup', top: 'top.vest', bottom: 'bottom.robe', shoes: 'shoes.leather', chest: 'chest.apron', neck: null },
 ];
 
 async function build(parts: Record<string, string | null> = {}) {
@@ -38,22 +40,41 @@ describe('PSX look', () => {
       [{ body }],
     );
 
-  it('stays within its triangle budget in every outfit', () => {
-    for (const body of ['body.female', 'body.average']) {
-      const count = (parts: Record<string, string | null>) => {
-        const { body: skin, hair } = psxModel(parts);
-        return skin.triangles + hair.triangles;
-      };
-      // Hair adds the same to every outfit, so each needs counting only once.
-      const bald = outfits(body).map(count);
-      const styles = [null, ...registry.partsFor('hair').map((p) => p.id)];
-      const hair = styles.map((id) => count({ body, hair: id }) - count({ body }));
-      const dressed = { body, top: 'top.robe', bottom: 'bottom.sarong', shoes: 'shoes.boots', gloves: 'gloves.full', neck: 'acc.scarf' };
-      expect(styles.map((id) => count({ ...dressed, hair: id }) - count(dressed))).toEqual(hair);
-      expect(Math.max(...bald) + Math.max(...hair), body).toBeLessThanOrEqual(1357);
-      expect(Math.min(...bald) + Math.min(...hair), body).toBeGreaterThan(900);
-    }
+  it.each(['body.female', 'body.average'])('stays within its triangle budget in every outfit: %s', (body) => {
+    const count = (parts: Record<string, string | null>) => {
+      const { body: skin, hair } = psxModel(parts);
+      return skin.triangles + hair.triangles;
+    };
+    // Hair adds the same to every outfit, so each needs counting only once.
+    const bald = outfits(body).map(count);
+    const styles = [null, ...registry.partsFor('hair').map((p) => p.id)];
+    const hair = styles.map((id) => count({ body, hair: id }) - count({ body }));
+    const dressed = { body, top: 'top.robe', bottom: 'bottom.sarong', shoes: 'shoes.boots', gloves: 'gloves.full', neck: 'acc.scarf' };
+    expect(styles.map((id) => count({ ...dressed, hair: id }) - count(dressed))).toEqual(hair);
+    expect(Math.max(...bald) + Math.max(...hair), body).toBeLessThanOrEqual(1357);
+    expect(Math.min(...bald) + Math.min(...hair), body).toBeGreaterThan(900);
   }, 120_000);
+
+  it('keeps the horned villager within the budget too, horns and apron included', () => {
+    const { parts } = createFromPreset(registry, PLACEHOLDER_CHARACTERS.find((c) => c.id === 'kazka')!).character;
+    const count = (change: Record<string, string | null> = {}) => {
+      const { body, hair } = psxModel({ ...parts, ...change });
+      return body.triangles + hair.triangles;
+    };
+    expect(parts).toMatchObject({ race: 'race.fiendkin', chest: 'chest.apron', hair: 'hair.halfup' });
+    expect(count()).toBeLessThanOrEqual(1357);
+    // On top of an outfit from the budget above, both stay this small.
+    const [apron, horns] = [count() - count({ chest: null }), count() - count({ race: 'race.human' })];
+    expect(apron).toBeGreaterThan(0);
+    expect(horns).toBeGreaterThan(0);
+    expect(apron + horns).toBeLessThanOrEqual(140);
+  });
+
+  it('gives pointed ears to the races that have them', () => {
+    const wide = (race: string) => psxModel({ body: 'body.average', race }).body.geometry([...HUMANOID_BONES]).getAttribute('position').array;
+    expect(wide('race.elf')).not.toEqual(wide('race.human'));
+    expect(wide('race.dwarf')).toEqual(wide('race.human'));
+  });
 
   it('has a shape of its own for every hairstyle and garment', () => {
     for (const slot of ['hair', 'top', 'bottom', 'shoes']) {

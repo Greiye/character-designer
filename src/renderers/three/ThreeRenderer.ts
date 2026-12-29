@@ -4,7 +4,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey, type ViewOptions } from '../../core/options';
 import type { PartRegistry } from '../../core/registry';
 import type { OptionIcons } from '../../core/icons';
-import type { CharacterRenderer } from '../../core/renderer';
+import { withStandIns, type CharacterRenderer } from '../../core/renderer';
 import type { SkinPlace } from '../../core/skin';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -512,7 +512,7 @@ export class ThreeRenderer implements CharacterRenderer {
 
   async render(character: CharacterData): Promise<void> {
     this.source = character;
-    character = withHidden(this.registry, character, this.view.hidden);
+    character = withStandIns(this.registry, withHidden(this.registry, character, this.view.hidden), (id) => !!this.pack.parts[id]);
     const token = ++this.token;
     this.dropGrips();
     this.last = character;
