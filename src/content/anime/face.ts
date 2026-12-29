@@ -6,6 +6,7 @@
  */
 import type { CharacterData } from '../../core';
 import type { LiveState } from '../../renderers/three/types';
+import { isFemale } from '../placeholder/bodies';
 import { resolveFace, type BrowPose, type EyeKind, type MouthKind, type ResolvedFace } from '../placeholder/face';
 import { mix, withAlpha } from '../placeholder/face-realistic';
 import { EYE_X, EYE_Y, FACE_BOTTOM, FACE_CM, MOUTH_Y, NOSE_Y } from './head';
@@ -121,7 +122,7 @@ export function drawFaceAtlas(canvas: HTMLCanvasElement, character: CharacterDat
   const g = canvas.getContext('2d')!;
   g.lineCap = g.lineJoin = 'round';
   const skin = character.tints.skin ?? '#f2d0b5';
-  const lashes = character.parts.body === 'body.female';
+  const lashes = isFemale(character.parts);
   const browColor = mix(character.tints.hair ?? '#3b2a2a', '#241a22', 0.55);
   const neutral = resolveFace(character, { expression: 'neutral' });
   names.forEach((name, i) => {

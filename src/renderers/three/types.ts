@@ -58,6 +58,8 @@ export interface ProceduralBinding {
   build(ctx: BuildContext): Object3D;
   /** Rebuild this part when the part in this slot (or one of these) changes, e.g. armor follows `body`. */
   variantsBy?: SlotId | readonly SlotId[];
+  /** Rebuild it when this changes too, e.g. for sliders that need a new body. */
+  variantKey?(character: CharacterData): string;
   /**
    * Attach point (a key of the pack's `anchors`) to build this part under.
    * The part is then built around the anchor's origin, so a hat only knows

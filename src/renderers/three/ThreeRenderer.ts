@@ -509,7 +509,7 @@ export class ThreeRenderer implements CharacterRenderer {
       const binding = part ? this.pack.parts[part] : undefined;
       if (!part || !binding) continue;
       const variant = [binding.variantsBy ?? []].flat().map((s) => character.parts[s] ?? '').join('|');
-      wanted.set(slot.id, { part, key: `${part}|${variant}`, binding });
+      wanted.set(slot.id, { part, key: `${part}|${variant}|${binding.kind === 'procedural' ? (binding.variantKey?.(character) ?? '') : ''}`, binding });
     }
 
     // Build what changed. Builds are async for glTF, so check the token after.

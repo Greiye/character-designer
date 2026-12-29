@@ -7,6 +7,8 @@
  * only stores the values.
  */
 
+import type { CategoryId } from './types';
+
 export type ShapeId = string;
 
 export interface ShapeSliderDef {
@@ -18,6 +20,8 @@ export interface ShapeSliderDef {
   min?: number;
   /** Looks that show this slider, for a hint in the UI. Omit when all do. */
   looks?: string[];
+  /** UI tab it shows under, e.g. body proportions on the body tab. Omit for the face shape tab. */
+  category?: CategoryId;
 }
 
 /** Slider id -> value. Sliders at 0 are left out. */
@@ -43,7 +47,7 @@ export function clampShape(def: ShapeSliderDef, value: number): number {
 /** Sets one slider. Returns a new object; 0 removes the entry. */
 export function setShapeValue(defs: ShapeSliderDef[], shape: ShapeData | undefined, id: ShapeId, value: number): ShapeData {
   const def = defs.find((d) => d.id === id);
-  if (!def) throw new Error(`Unknown face slider "${id}"`);
+  if (!def) throw new Error(`Unknown slider "${id}"`);
   if (!Number.isFinite(value)) throw new Error(`Not a number: ${value}`);
   const next = { ...(shape ?? {}) };
   const v = clampShape(def, value);

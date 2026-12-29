@@ -33,7 +33,7 @@ export function retargetClip(clip: THREE.AnimationClip, bind: BindPose): THREE.A
   const align = alignment(bind);
   const scale = MOUNTED.has(clip.name) ? 1 : legLength(bind) / legLength(HUMANOID_BIND);
   const from = HUMANOID_BIND.joints.hips;
-  const to = MOUNTED.has(clip.name) ? from : bind.joints.hips;
+  const to = MOUNTED.has(clip.name) ? from.clone().setY(from.y + (bind.floor ?? 0)) : bind.joints.hips;
   const q = new THREE.Quaternion();
   const tracks = clip.tracks.map((track) => {
     const values = Float32Array.from(track.values);

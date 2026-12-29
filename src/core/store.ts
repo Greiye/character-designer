@@ -7,7 +7,7 @@ import {
   setTint,
   type RandomizeOptions,
 } from './character';
-import type { LockId } from './locks';
+import { shapeLock, type LockId } from './locks';
 import { defaultFace, isPaint, type ExpressionDef, type ExpressionId } from './face';
 import { pickTrait, rollPersonality, type PersonalityDef, type RollTableId } from './personality';
 import { defaultStats, randomStats, setStat, type StatId, type StatsDef } from './stats';
@@ -17,7 +17,7 @@ import { addOutfit, removeOutfit, renameOutfit, replaceOutfit, syncOutfit, wearO
 import type { PoseDef, PoseId } from './pose';
 import type { PartRegistry } from './registry';
 import { createRng, randomSeed } from './rng';
-import type { CharacterData, OutfitId, PartId, PieceId, SlotId, TintChannelId } from './types';
+import type { CategoryId, CharacterData, OutfitId, PartId, PieceId, SlotId, TintChannelId } from './types';
 
 export type Listener = (character: CharacterData) => void;
 
@@ -118,9 +118,12 @@ export class CharacterStore {
       const pick = this.expressions[Math.floor(rng() * this.expressions.length)]!;
       next.face = { ...(next.face ?? defaultFace(this.expressions)), expression: pick.id };
     }
-    if (this.shape && open('shape')) {
-      next.shape = randomShape(this.shape, rng);
-      delete next.likeness; // a random person is not the scanned one
+    if (this.shape) {
+      const kept = this.shape.filter((d) => !open(shapeLock(d.category))).map((d) => d.id);
+      const old = Object.entries(this.current.shape ?? {}).filter(([id]) => kept.includes(id));
+      const rolled = Object.entries(randomShape(this.shape, rng)).filter(([id]) => !kept.includes(id));
+      if (kept.length < this.shape.length) next.shape = Object.fromEntries([...old, ...rolled]);
+      if (open('shape')) delete next.likeness; // a random person is not the scanned one
     }
     this.set(next);
   }
@@ -155,16 +158,17 @@ export class CharacterStore {
     this.set({ ...rest, ...(pose ? { pose } : {}), updated: new Date().toISOString() });
   }
 
-  /** Move one face slider. */
+  /** Move one slider. */
   setShape(id: ShapeId, value: number): void {
     if (!this.shape) throw new Error('This store has no face sliders');
     this.set({ ...this.current, shape: setShapeValue(this.shape, this.current.shape, id, value), updated: new Date().toISOString() });
   }
 
-  /** All face sliders back to 0. */
-  resetShape(): void {
-    const { shape: _old, ...rest } = this.current;
-    this.set({ ...rest, updated: new Date().toISOString() });
+  /** The sliders of one tab back to 0: the face's, or those of a `category`. */
+  resetShape(category?: CategoryId): void {
+    const { shape: old = {}, ...rest } = this.current;
+    const other = Object.entries(old).filter(([id]) => this.shape?.find((d) => d.id === id)?.category !== category);
+    this.set({ ...rest, ...(other.length ? { shape: Object.fromEntries(other) } : {}), updated: new Date().toISOString() });
   }
 
   /** Put a face scan on the character, or take it off with null. */
