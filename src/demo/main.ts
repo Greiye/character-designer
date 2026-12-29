@@ -82,6 +82,14 @@ const designer = new Designer(document.getElementById('app')!, {
       },
     },
     {
+      id: 'psx',
+      label: 'PSX',
+      create: async () => {
+        const [{ ThreeRenderer }, { psxPack }] = await Promise.all([import('../renderers/three'), import('../content/psx')]);
+        return onMount(new ThreeRenderer(registry, psxPack), attachAnimationTest);
+      },
+    },
+    {
       id: 'portrait',
       label: 'Portrait',
       create: async () => {

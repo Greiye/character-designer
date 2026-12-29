@@ -1,6 +1,6 @@
 # Character Designer
 
-A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **anime 3D**, **low-poly 3D**, a moving anime **portrait** and **2D sprites facing eight directions**. It has tabs for race, hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
+A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **anime 3D**, **low-poly 3D**, a **PSX** heroine, a moving anime **portrait** and **2D sprites facing eight directions**. It has tabs for race, hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
 - **Sprites** (`src/renderers/sprites`, `src/sprites`): draws the character as eight-direction sprite sheets, and plays them in a game. See [2D sprites](#2d-sprites).
@@ -9,6 +9,7 @@ A "create your character" editor built as a module. One character profile shows 
 - **Stylized look** (`src/content/stylized`, assets in `public/stylized`): hand-painted characters on Quaternius' base bodies, with face sliders, expressions, cloth, swaying hair and private face scans.
 - **Anime look** (`src/content/anime`): the stylized bodies and clothes with an anime head, layered hair and soft two-tone shading. No asset files of its own.
 - **Portrait look** (`src/renderers/portrait`, `src/content/portrait`): a visual-novel style bust drawn live on a canvas. It breathes, blinks, talks, and its hair sways. See [Portraits](#portraits).
+- **PSX look** (`src/content/psx`): one original heroine in the style of late-1990s games. 1,356 triangles, a 512 px texture for body and face and a 256 px one for the hair, both painted in code. She takes the character's colors, eyes, brows, mouth, expression and face paint and plays all of the Humanoid clips. Her outfit, body and ponytail are her own, so clothes, armor, hairstyles, body types and accessories don't show in this view. The **Wayfarer** set under Clothes puts on her colors.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes, low-poly three.js characters, canvas-drawn face decals and stats, so everything runs before real art exists.
 
@@ -24,7 +25,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in the stylized look; **Anime**, **Low poly**, **Portrait** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
+The demo opens in the stylized look; **Anime**, **Low poly**, **PSX**, **Portrait** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -48,6 +49,7 @@ Entry points:
 | `@greiye/character-designer/content/placeholder` | placeholder registry + 2D pack |
 | `@greiye/character-designer/content/placeholder/three` | placeholder 3D pack |
 | `@greiye/character-designer/content/portrait` | portrait art (`portraitArt`, `drawPortrait`) |
+| `@greiye/character-designer/content/psx` | PSX 3D pack |
 | `@greiye/character-designer/content/stylized` | stylized 3D pack, face scan reader and store |
 | `@greiye/character-designer/stylized/*` | its asset files (about 19 MB), to serve from your own site |
 

@@ -20,6 +20,7 @@ export default defineConfig({
         'content-placeholder': 'src/content/placeholder/index.ts',
         'content-portrait': 'src/content/portrait/index.ts',
         'content-stylized': 'src/content/stylized/index.ts',
+        'content-psx': 'src/content/psx/index.ts',
         'content-placeholder-three': 'src/content/placeholder/three.ts',
       },
     },
