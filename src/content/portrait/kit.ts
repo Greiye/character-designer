@@ -46,11 +46,11 @@ function ramp(kind: string, color: HexColor, make: () => Ramp): Ramp {
 /** Skin shadows go warm. */
 export const skinRamp = (c: HexColor): Ramp =>
   ramp('s', c, () => ({
-    light: mix(c, '#fffaf0', 0.45),
-    base: mix(c, '#fff4e6', 0.12),
-    shade: multiply(c, '#f6bda8'),
-    deep: multiply(c, '#dc9484'),
-    line: multiply(c, '#80453f'),
+    light: mix(c, '#fffaf4', 0.5),
+    base: mix(c, '#fff3ec', 0.2),
+    shade: multiply(c, '#f6d0c4'),
+    deep: multiply(c, '#c98583'),
+    line: mix(multiply(c, '#74474a'), INK, 0.3),
   }));
 
 /** Hair and cloth shadows go cool. Dark colors get a lifted base, so their folds stay visible. */
@@ -61,8 +61,8 @@ export const clothRamp = (c: HexColor): Ramp =>
     return {
       light: mix(base, '#ffffff', 0.16 + dark * 0.35),
       base,
-      shade: multiply(base, '#bfb0cc'),
-      deep: multiply(base, '#8c7ba3'),
+      shade: multiply(base, '#d3c6d2'),
+      deep: multiply(base, '#a18fae'),
       line: mix(multiply(base, '#4b3a55'), INK, 0.45),
     };
   });
@@ -74,13 +74,20 @@ export function fill(ctx: Ctx, shape: Shape, style: string | CanvasGradient): vo
   ctx.fill();
 }
 
-export function stroke(ctx: Ctx, shape: Shape, style: string, width = 2.6): void {
+export function stroke(ctx: Ctx, shape: Shape, style: string, width = 2): void {
   ctx.beginPath();
   shape(ctx);
   ctx.strokeStyle = style;
   ctx.lineWidth = width;
   ctx.stroke();
 }
+
+/** Hair shadows keep the hair's own warmth. */
+export const hairRamp = (c: HexColor): Ramp =>
+  ramp('h', c, () => {
+    const r = clothRamp(c);
+    return { ...r, light: mix(r.base, '#fffdf5', 0.34), shade: multiply(r.base, '#e3cfb6'), deep: multiply(r.base, '#bfa595'), line: mix(multiply(r.base, '#6b4f4a'), INK, 0.42) };
+  });
 
 /** Runs `draw` with everything outside `shape` masked off. */
 export function inside(ctx: Ctx, shape: Shape, draw: () => void): void {

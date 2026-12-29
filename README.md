@@ -26,7 +26,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in the stylized look; **Anime**, **Low poly**, **PSX**, **Portrait** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
+The demo opens in the stylized look; **Anime**, **Low poly**, **PSX**, **Portrait** and **2D** switch the view of the same character (drag to orbit; in **Portrait** too, dragging sideways turns the figure all the way round, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -419,9 +419,12 @@ await face.talk('We made it!');     // moves the lips
 void face.react('laugh', 1500);     // shows an expression, then goes back
 ```
 
+- **Turns all the way round.** Drag sideways, use the arrow keys, or double-click to face front again; `setTurn(90)` does it from code (degrees to the viewer's right). Hair trails behind a quick turn. **Auto-rotate** in the options works here too.
+- **Looks at the mouse** with eyes and head, or at a finger while it is down. **Look at the mouse** in the options (`setOptions({ lookAtPointer: false })`) switches it off; `lookAt({ clientX, clientY })` points it anywhere. `{ interactive: false }` leaves out dragging and mouse following, e.g. for a dialogue box.
+- **One drawing for every side** (`space.ts`): clothes, armor and faces are drawn flat, once from ahead and once from behind, on a context from `onto(ctx, seen, side)` that wraps each line around a `Surface` (half width, front and back depth at every height). New clothes need a `front` and a `back` in `clothes.ts`; nothing else about turning.
 - **No image files.** Everything is canvas paths in 900 × 960 units, so it is sharp at any size and takes any color. The art is original.
 - **Faces are numbers** (`FacePose` in `face.ts`): lids, brows, mouth width, opening and curve. Expressions and mouth shapes are lists of those numbers, so any face eases into any other. Unknown expressions show the neutral face.
-- **Hair is a list of tapered locks** (`STYLES` in `hair.ts`): points from root to tip and a width. `free` says how far a lock swings. Hair trails the head on two springs and follows the hair and wind options.
+- **Hair is a shell with tapered locks on it** (`STYLES` in `hair.ts`): `hem` says how far down it reaches at each angle around the head, a lock is points from root to tip (degrees around the head and height, or places in space for tails and spikes) and a width. `free` says how far a lock swings. Hair trails the head on two springs and follows the hair and wind options.
 - **Same parts and colors** as the other looks: race (ears, horns, tusks and face shape, not height), hair, eyes, brows, mouth, beard, tops, hats, glasses, earrings, neckwear, chest and shoulder armor, backpack. Parts below the chest are out of frame. Face paint and face scans don't show here.
 - **In a game loop:** pass `{ animate: false, canvas }` and call `portrait.update(dt)`. For a texture or a single still, call `drawPortrait(ctx, character, frame)` yourself.
 - **New art style:** implement `PortraitArt` (`facePose`, `mixPose`, `draw`) and give it to the renderer.

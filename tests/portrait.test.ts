@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VIEW_OPTIONS, PartRegistry, createCharacter, type CharacterData } from '../src/core';
 import { PLACEHOLDER_EXPRESSIONS, placeholderRegistry } from '../src/content/placeholder';
 import { PORTRAIT_HAIR, facePose, mixPose, portraitArt } from '../src/content/portrait';
-import { PortraitMotion, PortraitRenderer } from '../src/renderers/portrait';
+import { Seen, curve, onto, project, viewAt, wrapAngle, type Surface } from '../src/content/portrait/space';
+import { PortraitMotion, PortraitRenderer, type PortraitFrame } from '../src/renderers/portrait';
 
 const registry = new PartRegistry(placeholderRegistry);
 
@@ -33,7 +34,7 @@ function recorder() {
 
 const still = { blink: 0, lookX: 0, lookY: 0, breath: 0, tilt: 0, turn: 0, nod: 0, hair: 0, hairTip: 0, wave: 0, clock: 0 };
 
-function draw(c: CharacterData, frame: Partial<typeof still> = {}, expression = 'neutral'): string {
+function draw(c: CharacterData, frame: Partial<PortraitFrame> = {}, expression = 'neutral'): string {
   const r = recorder();
   portraitArt.draw(r.ctx, c, { ...still, ...frame, face: facePose(c, expression) });
   expect(r.depth()).toBe(0);
@@ -87,6 +88,25 @@ describe('portrait art', () => {
     }
   });
 
+  it.each(registry.slots.map((s) => s.id))('draws every option of %s from every side', (slot) => {
+    for (const part of registry.partsFor(slot)) {
+      for (const yaw of [-2.4, -Math.PI / 2, 0.7, Math.PI]) draw(wearing({ [slot]: part.id }), { yaw, pitch: 0.1, spin: 0.4 });
+    }
+  });
+
+  it('looks different from each side and the same after a full turn', () => {
+    const c = createCharacter(registry);
+    const sides = [0, 45, 90, 135, 180, 225, 270, 315].map((d) => draw(c, { yaw: (d * Math.PI) / 180 }));
+    expect(new Set(sides).size).toBe(sides.length);
+    expect(draw(c, { yaw: Math.PI * 2 })).toBe(sides[0]);
+  });
+
+  it('shows the face from the front and not from behind', () => {
+    const eyes = (yaw: number) => draw(createCharacter(registry), { yaw }).includes('#fdfbff');
+    expect([0, 0.8, -0.8].map(eyes)).toEqual([true, true, true]);
+    expect([Math.PI, 2.5, -2.5].map(eyes)).toEqual([false, false, false]);
+  });
+
   it('puts talking lips over the expression and eases between faces', () => {
     const c = createCharacter(registry);
     const angry = facePose(c, 'angry');
@@ -94,6 +114,49 @@ describe('portrait art', () => {
     expect(talking.browIn).toBe(angry.browIn);
     expect(talking.mouthOpen).toBeGreaterThan(angry.mouthOpen);
     expect(mixPose(angry, talking, 0.5).mouthOpen).toBeCloseTo((angry.mouthOpen + talking.mouthOpen) / 2);
+  });
+});
+
+describe('flat art wrapped around a figure', () => {
+  const post: Surface = { half: () => 100, front: () => 80, back: () => -80 };
+
+  it('turns points and keeps angles within half a turn', () => {
+    expect(wrapAngle(Math.PI * 3)).toBeCloseTo(Math.PI);
+    expect(wrapAngle(-0.5 - Math.PI * 4)).toBeCloseTo(-0.5);
+    // The nose points to the viewer's right after a quarter turn.
+    const [x, , near] = project(viewAt(Math.PI / 2), [0, 0, 80]);
+    expect([x, near].map(Math.round)).toEqual([530, 0]);
+  });
+
+  it('draws smooth curves that stay between their keys', () => {
+    const c = curve([[0, 0], [10, 5], [20, 5], [30, 0]]);
+    expect([c(-5), c(10), c(20), c(99)]).toEqual([0, 5, 5, 0]);
+    for (let y = 0; y <= 30; y += 0.7) expect(c(y)).toBeGreaterThanOrEqual(0);
+    for (let y = 0; y <= 30; y += 0.7) expect(c(y)).toBeLessThan(5.0001);
+  });
+
+  it('knows how wide a figure looks from each side', () => {
+    const wide = (yaw: number) => {
+      const { left, right } = new Seen(post, viewAt(yaw)).sides(0, 10);
+      return right[0]![0] - left[0]![0];
+    };
+    expect(wide(0)).toBeCloseTo(200);
+    expect(wide(Math.PI / 2)).toBeCloseTo(160);
+  });
+
+  it('hides front art from behind and folds it to the edge from the side', () => {
+    const square = (yaw: number) => {
+      const r = recorder();
+      const ctx = onto(r.ctx, new Seen(post, viewAt(yaw)), 'front');
+      ctx.beginPath();
+      ctx.rect(430, 0, 40, 40);
+      ctx.fill();
+      return r.calls;
+    };
+    expect(square(0).filter((c) => c.startsWith('fill')).length).toBe(1);
+    expect(square(Math.PI).filter((c) => c.startsWith('fill')).length).toBe(0);
+    const xs = square(1.3).flatMap((c) => /To\((-?[\d.]+)/.exec(c)?.[1] ?? []).map(Number);
+    expect(Math.max(...xs)).toBeLessThan(533);
   });
 });
 
@@ -120,6 +183,56 @@ describe('PortraitMotion', () => {
   it('holds still with idle movement off', () => {
     const last = run({ idle: false }).at(-1)!;
     for (const key of ['breath', 'tilt', 'turn', 'nod', 'hair', 'hairTip', 'wave', 'lookX'] as const) expect(last[key], key).toBeCloseTo(0, 5);
+  });
+
+  const settle = (motion: PortraitMotion, view: Partial<typeof DEFAULT_VIEW_OPTIONS> = {}, seconds = 2) => {
+    const options = { ...DEFAULT_VIEW_OPTIONS, idle: false, ...view };
+    for (let i = 0; i < seconds * 60; i++) motion.step(1 / 60, options);
+    return motion.frame(options);
+  };
+
+  it('turns with a drag, runs on a little after a flick, and goes all the way round', () => {
+    const motion = new PortraitMotion();
+    for (let i = 0; i < 10; i++) {
+      motion.dragBy(0.1, 1 / 60);
+      motion.step(1 / 60, DEFAULT_VIEW_OPTIONS);
+    }
+    expect(motion.yaw).toBeCloseTo(1);
+    // The hair trails behind.
+    expect(motion.frame(DEFAULT_VIEW_OPTIONS).spin).toBeGreaterThan(0.05);
+    motion.release();
+    settle(motion);
+    const stopped = motion.yaw;
+    expect(stopped).toBeGreaterThan(1.1);
+    settle(motion);
+    expect(motion.yaw).toBeCloseTo(stopped, 2);
+    motion.dragBy(Math.PI * 2, 1);
+    expect(motion.yaw).toBeCloseTo(stopped, 2);
+    motion.release();
+    motion.turnTo(3);
+    settle(motion);
+    motion.turnTo(-3);
+    settle(motion, {}, 0.1);
+    // The short way, past the back.
+    expect(Math.abs(motion.yaw)).toBeGreaterThan(2.9);
+  });
+
+  it('looks at a place with eyes and head, less so from the side and not from behind', () => {
+    const looking = (yaw: number, view = {}) => {
+      const motion = new PortraitMotion();
+      motion.turnTo(yaw, true);
+      motion.lookAt([0.8, 0.5]);
+      return settle(motion, view);
+    };
+    const front = looking(0);
+    expect(front.lookX).toBeGreaterThan(0.4);
+    expect(front.lookY).toBeCloseTo(0.5, 1);
+    expect(front.turn).toBeGreaterThan(1);
+    expect(Math.abs(looking(-Math.PI / 2).turn)).toBeLessThan(front.turn / 2);
+    const behind = looking(Math.PI);
+    expect(behind.lookX).toBeCloseTo(0);
+    expect(behind.turn).toBeCloseTo(0);
+    expect(looking(0, { lookAtPointer: false }).lookX).toBeCloseTo(0);
   });
 
   it('keeps hair stiff without physics and blows it away from the wind', () => {
@@ -161,5 +274,53 @@ describe('PortraitRenderer', () => {
     expect(seen.at(-1)!.blink).toBe(0);
     view.dispose();
     expect(box.children.length).toBe(0);
+  });
+
+  const pointer = (type: string, x: number, y = 0) =>
+    Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }), { pointerId: 1, pointerType: 'mouse' });
+
+  it('turns when dragged, by key and by double click, and looks at the mouse', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(recorder().ctx as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 300, height: 320 } as DOMRect);
+    let last: PortraitFrame | undefined;
+    const view = new PortraitRenderer(registry, { ...portraitArt, draw: (_c, _ch, f) => void (last = f) }, { animate: false });
+    document.body.append(view.canvas);
+    view.mount(document.body);
+    await view.render(createCharacter(registry));
+    const wait = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) view.update(1 / 60); };
+
+    window.dispatchEvent(pointer('pointermove', 900, 115));
+    wait(1);
+    expect(last!.lookX).toBeGreaterThan(0.3);
+
+    view.canvas.dispatchEvent(pointer('pointerdown', 100));
+    view.canvas.dispatchEvent(pointer('pointermove', 200));
+    expect(view.turn).toBeCloseTo(90);
+    wait(1);
+    view.canvas.dispatchEvent(pointer('pointerup', 200));
+    wait(1);
+    expect(view.turn).toBeCloseTo(90, 0);
+    view.canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    wait(2);
+    expect(view.turn).toBeCloseTo(75, 0);
+    view.canvas.dispatchEvent(new MouseEvent('dblclick'));
+    wait(2);
+    expect(Math.cos((view.turn * Math.PI) / 180)).toBeCloseTo(1, 3);
+    view.setTurn(180, true);
+    expect(last!.yaw).toBeCloseTo(Math.PI);
+
+    view.dispose();
+    view.canvas.dispatchEvent(pointer('pointerdown', 100));
+    view.canvas.dispatchEvent(pointer('pointermove', 200));
+    expect(view.turn).toBeCloseTo(180);
+  });
+
+  it('leaves the pointer alone when not interactive', () => {
+    const view = new PortraitRenderer(registry, portraitArt, { animate: false, interactive: false });
+    view.mount(document.createElement('div'));
+    view.canvas.dispatchEvent(pointer('pointerdown', 100));
+    view.canvas.dispatchEvent(pointer('pointermove', 200));
+    expect(view.turn).toBe(0);
+    expect(view.viewOptions).not.toContain('lookAtPointer');
   });
 });
