@@ -5,9 +5,10 @@ const MESH = { looks: ['stylized', 'anime', 'three', '2d'] };
 const HEAD = { looks: ['stylized', 'anime'] };
 const PORTRAIT = { looks: [...HEAD.looks, 'portrait'] };
 const FINE = { looks: ['stylized'] };
+const BODY = { category: 'body', looks: ['stylized', 'anime', 'three', 'psx', '2d'] };
 
 /**
- * Face sliders every character carries. The stylized look uses all of
+ * Face and body sliders every character carries. Those with a `category` show on that tab, the rest on the face shape tab. The stylized look uses all of
  * them, the anime look the broad ones; the low-poly look and the 2D sprites drawn from it use the ones that list them, or have no `looks`.
  */
 export const PLACEHOLDER_SHAPE: ShapeSliderDef[] = [
@@ -38,4 +39,13 @@ export const PLACEHOLDER_SHAPE: ShapeSliderDef[] = [
   def('Mouth', 'mouthWidth', 'Mouth width'),
   def('Mouth', 'mouthHeight', 'Mouth height'),
   def('Mouth', 'lips', 'Lip fullness', FINE),
+  // Proportions, on top of the build (bodies.ts).
+  def('Proportions', 'height', 'Height', BODY),
+  def('Proportions', 'shoulders', 'Shoulders', BODY),
+  def('Proportions', 'waist', 'Waist', BODY),
+  def('Proportions', 'hips', 'Hips', BODY),
+  def('Proportions', 'armLength', 'Arm length', BODY),
+  def('Proportions', 'armSize', 'Arm size', BODY),
+  def('Proportions', 'legLength', 'Leg length', BODY),
+  def('Proportions', 'legSize', 'Leg size', BODY),
 ];

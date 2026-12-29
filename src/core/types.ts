@@ -48,6 +48,13 @@ export interface SlotDef {
   tintChannels?: TintChannelId[];
   /** Chance Randomize leaves this optional slot empty, when it differs from the rest. */
   emptyChance?: number;
+  /** Splits a long slot in the UI, e.g. bodies into male and female: one group shows at a time. */
+  groups?: PartGroupDef[];
+}
+
+export interface PartGroupDef {
+  id: string;
+  label: string;
 }
 
 /** A piece of a part that can be left off, e.g. one of two shoulder caps. */
@@ -65,6 +72,8 @@ export interface PartDef {
   id: PartId;
   slot: SlotId;
   label: string;
+  /** One of the slot's `groups`. Parts of different groups with the same label belong together: switching groups goes from one to the other. */
+  group?: string;
   /** Free-form tags (style, faction, unlock group...). */
   tags?: string[];
   /**

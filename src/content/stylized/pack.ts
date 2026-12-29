@@ -9,14 +9,17 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { CharacterData } from '../../core';
 import type { ViewOptions } from '../../core/options';
 import { Pinch, bindPoint, mainBone, type Grip } from '../../renderers/three/grab';
+import type { SoftBodyDef } from '../../renderers/three/softbody';
 import { springJoint } from '../../renderers/three/springs';
 import type { AnchorDef, BodyRig, BuildContext, LiveState, ThreeBinding, ThreePack, UpdateResult } from '../../renderers/three/types';
 import { HUMANOID_ANIMATIONS } from '../humanoid/animations';
 import { HUMANOID_PROPS } from '../humanoid/props';
+import { Warp, recent } from '../humanoid/physique';
 import { animationsFor, clipShouldersFor, propsFor } from '../humanoid/retarget';
 import { HUMANOID_BONES, type BindPose, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
 import { animeGlasses } from '../anime/glasses';
 import { AnimeHead, animeBody, headFrame, belowHead, shadeAnime, slimBody, type AnimeOptions } from '../anime/look';
+import { BUILDS, DEFAULT_BODY, bodyKey, buildOf, isFemale, physiqueOf, type Physique } from '../placeholder/bodies';
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { headAccessories } from './accessories';
 import { ClothSheet, fastNormals, type LegCapsule, type SheetPoint } from './cloth';
@@ -40,7 +43,7 @@ import { raceMeshes, shapeEars } from './race';
 import { decodeBase64, type FaceScan, type FaceScanStore } from './likeness';
 import { PINCH_FLEX, eyeTexture, fabricMaterial, outfitMaterial, setDetail, skinMaterial, swayingHair, swayingShadow, type Fabric, type HairPinch } from './materials';
 import { paintSkin } from './skin';
-import { SOFT_BODIES, SoftCage } from './soft';
+import { FEMALE_SOFT_BODIES, SoftCage } from './soft';
 import { WORN_PARTS, WORN_SLOTS, dress, ramp, type BodySpot, type Outfit } from './wear';
 
 /** Hair and beard parts, and the models they wear. */
@@ -96,11 +99,56 @@ export async function loadStylizedAssets(baseUrl: string): Promise<StylizedAsset
   };
 }
 
-const DEFAULT_BODY = 'body.average';
-const bodyInfo = (asset: HumanAsset, id: string | null | undefined): [string, BodyInfo] => {
-  const key = id && asset.meta.bodies[id] ? id : DEFAULT_BODY;
-  return [key, asset.meta.bodies[key]!];
-};
+/** A character's body in the bind pose: a modeled one, or a mix, taken to its build and proportions. */
+interface Shaped {
+  key: string;
+  info: BodyInfo;
+  /** The cage, and the points of the visible skin that ride on it. */
+  cage: Float32Array;
+  skin: Float32Array;
+  physique: Physique;
+  soft: SoftBodyDef[];
+  /** Height of the floor under its feet. */
+  floor: number;
+}
+
+const bodies = new WeakMap<HumanAsset, ReturnType<typeof recent<Shaped>>>();
+function shapedBody(human: HumanAsset, character: CharacterData): Shaped {
+  let kept = bodies.get(human);
+  if (!kept) bodies.set(human, (kept = recent<Shaped>(6)));
+  const key = bodyKey(character);
+  return kept(key, () => {
+    const { base, blend, sex: who } = buildOf(character.parts.body);
+    const at = human.meta.bodies[base]!;
+    const other = blend && human.meta.bodies[blend[0]]!;
+    const k = blend?.[1] ?? 0;
+    const mixed = <T extends ArrayLike<number>>(a: T, b: T | undefined) => (b ? Array.from(a, (v, i) => v + (b[i]! - v) * k) : Array.from(a));
+    const points = (name: (id: string) => string) => {
+      const own = human.floats(name(base.slice(5)));
+      return other ? Float32Array.from(mixed(own, human.floats(name(blend![0].slice(5))))) : own;
+    };
+    // Every measure of the head and joints mixes like the points do.
+    const measures = Object.fromEntries(Object.entries(at).map(([name, v]) => {
+      const b = other?.[name as keyof BodyInfo];
+      if (typeof v === 'number') return [name, mixed([v], b === undefined ? undefined : [b as number])[0]];
+      return [name, Array.isArray(v) ? mixed(v, b as number[] | undefined) : v];
+    })) as unknown as BodyInfo;
+    const joints = Object.fromEntries(Object.entries(at.joints).map(([name, v]) => [name, mixed(v, other?.joints[name])])) as BodyInfo['joints'];
+    const physique = physiqueOf(character);
+    const warp = new Warp(joints, physique);
+    const tips = Object.fromEntries(Object.entries(joints).filter(([name]) => name.endsWith('Tip')).map(([name, v]) => [name, warp.byBone(name.slice(0, -3) as HumanoidBone, v)]));
+    const skin = `skin.${at.sex}`;
+    return {
+      key,
+      info: { ...measures, joints: { ...warp.joints, ...tips } },
+      cage: warp.points(points((id) => `pos.${id}`), human.raw('skinIndex'), human.raw('skinWeight')),
+      skin: warp.points(points((id) => `${skin}.pos.${id}`), human.raw(`${skin}.si`), human.raw(`${skin}.sw`)),
+      physique,
+      soft: who === 'female' ? FEMALE_SOFT_BODIES.map((def) => warp.soft(def)) : [],
+      floor: warp.floor,
+    };
+  });
+}
 const v3 = (p: [number, number, number]) => new THREE.Vector3(...p);
 
 interface BoundMesh {
@@ -184,7 +232,7 @@ class Figure {
   private readonly bound = new Map<string, BoundMesh>();
   private readonly eyes: { mesh: THREE.Mesh; verts: Uint16Array }[] = [];
   private readonly info: BodyInfo;
-  private readonly bodyId: string;
+  private readonly body: Shaped;
   private readonly skinCanvas: HTMLCanvasElement;
   private readonly skinMap: THREE.CanvasTexture;
   private readonly eyeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 0 });
@@ -233,8 +281,9 @@ class Figure {
     private readonly anime?: AnimeOptions,
   ) {
     const { human } = assets;
-    [this.bodyId, this.info] = bodyInfo(human, character.parts.body);
-    this.cage = human.floats(`pos.${this.bodyId.slice(5)}`);
+    this.body = shapedBody(human, character);
+    this.info = this.body.info;
+    this.cage = this.body.cage;
     this.modeledOn = human.floats(`pos.${MODELED_ON[this.sex]}`);
     this.positions = new Float32Array(human.meta.count * 3);
     this.scalp = new Float32Array(human.meta.count * 3);
@@ -261,8 +310,9 @@ class Figure {
     this.group.add(this.rootBone);
     this.group.updateMatrixWorld(true);
     this.skeleton = new THREE.Skeleton(HUMANOID_BONES.map((b) => this.bones[b]!));
-    const softBodies = SOFT_BODIES[this.bodyId];
-    this.soft = softBodies ? new SoftCage(softBodies, this.skeleton, this.cage, (v) => this.armShare(v)) : null;
+    const softBodies = this.body.soft;
+    this.group.position.y = -this.body.floor; // stands on the floor
+    this.soft = softBodies.length ? new SoftCage(softBodies, this.skeleton, this.cage, (v) => this.armShare(v)) : null;
 
     this.skinCanvas = document.createElement('canvas');
     this.skinCanvas.width = this.skinCanvas.height = assets.images[`skin.${this.sex}`].naturalWidth;
@@ -365,7 +415,7 @@ class Figure {
   private addSkin(): void {
     const { human } = this.assets;
     const id = `skin.${this.sex}`;
-    const rest = human.floats(`${id}.pos.${this.bodyId.slice(5)}`);
+    const rest = this.body.skin;
     const [ref, bary, src, tris] = ['ref', 'b', 'src', 'tris'].map((n) => human.raw(`${id}.${n}`)) as [Uint16Array, Uint8Array, Uint16Array, Uint16Array];
     const [si, sw, ao] = ['si', 'sw', 'ao'].map((n) => human.raw(`${id}.${n}`)) as [Uint8Array, Uint8Array, Uint8Array];
     // `rest` has every point once; the mesh repeats them along texture seams.
@@ -609,6 +659,11 @@ class Figure {
         if (k < 1) for (let c = 0; c < 3; c++) off[i * 3 + c] = off[i * 3 + c]! * k;
       }
     }
+    // Round waists bulge between the belt's points, so it needs more room there.
+    if (name === 'belt') {
+      const room = 0.025 * Math.max(0, Math.max(...this.body.physique.waist) - 1);
+      if (room) for (let i = 0; i < count; i++) h[i] = h[i]! + room;
+    }
     if (back) for (let i = 2; i < off.length; i += 3) off[i] = off[i]! - back;
     const geometry = new THREE.BufferGeometry();
     const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
@@ -666,7 +721,7 @@ class Figure {
         }
         const l = h[i]! / (Math.hypot(nx, ny, nz) || 1);
         p[i * 3] = x + nx * l + off[i * 3]!;
-        p[i * 3 + 1] = Math.max(0.001, y + ny * l + off[i * 3 + 1]!); // soles rest on the floor
+        p[i * 3 + 1] = Math.max(this.body.floor + 0.001, y + ny * l + off[i * 3 + 1]!); // soles rest on the floor
         p[i * 3 + 2] = z + nz * l + off[i * 3 + 2]!;
       }
       move(null);
@@ -705,7 +760,7 @@ class Figure {
         return { slack: slack * free, inward: inward * free, give: free };
       });
       const triangles = human.raw(def.net) as Uint16Array;
-      const legs = def.legs ? LEGS : [];
+      const legs = def.legs ? LEGS.map((l) => ({ ...l, r0: l.r0 * this.body.physique.leg, r1: l.r1 * this.body.physique.leg })) : [];
       const sheet = new ClothSheet(verts, triangles, points, { index, weight }, this.skeleton, human.meta.count, legs);
       sheet.under = this.softDelta;
       this.sheets.push({ sheet, parts });
@@ -1067,7 +1122,7 @@ class Figure {
     const size = this.skinCanvas.width;
     const S = human.raw(`skin.${this.sex}.src`);
     const uv = human.raw(`skin.${this.sex}.uv`);
-    const base = human.floats(`skin.${this.sex}.pos.${this.bodyId.slice(5)}`);
+    const base = this.body.skin;
     const eye = this.info.eye;
     // Paint space matches the low-poly head's: eyes at (±21.6, 104), mouth line at 163, of 256.
     const unit = this.info.eyeX / 21.6;
@@ -1100,7 +1155,7 @@ class Figure {
     }
     if (this.anime) {
       const src = human.raw(`skin.${this.sex}.src`);
-      const rest = human.floats(`skin.${this.sex}.pos.${this.bodyId.slice(5)}`);
+      const rest = this.body.skin;
       for (let i = 0; i < all.length; i++) {
         const v = src[all[i]!]! * 3;
         const t = Math.floor(i / 3);
@@ -1213,8 +1268,8 @@ function anchorsFor(info: BodyInfo): Record<string, [number, number, number]> {
 }
 
 /** A closed loop lying on the neck: from `back` to `front` (heights from the neck joint), `lift` off the skin, `over` more in front to clear clothes. */
-function neckLoop(human: HumanAsset, info: BodyInfo, anime: boolean, name: string, back: number, front: number, lift: number, over = 0): THREE.CatmullRomCurve3 {
-  const p = human.floats(`pos.${name}`);
+function neckLoop({ cage, info }: Shaped, anime: boolean, back: number, front: number, lift: number, over = 0): THREE.CatmullRomCurve3 {
+  const p = Float32Array.from(cage);
   if (anime) slimBody(info, p);
   const [, ny, nz] = info.joints.neck!;
   const near: [number, number, number][] = []; // angle (0 = front), height, radius
@@ -1258,15 +1313,14 @@ const heightAt = (angle: number, back: number, front: number) => back + (front -
 function neckParts(human: HumanAsset, anime: boolean): Record<string, ThreeBinding> {
   const make = (build: (ctx: BuildContext, loop: (back: number, front: number, lift: number, over?: number) => THREE.CatmullRomCurve3) => THREE.Object3D[]): ThreeBinding => ({
     kind: 'procedural',
-    variantsBy: 'body',
+    variantKey: bodyKey,
     anchor: 'neck',
     build: (ctx) => {
-      const name = (ctx.character.parts.body ?? 'body.average').slice(5);
-      const info = human.meta.bodies[`body.${name}`] ?? human.meta.bodies['body.average']!;
+      const body = shapedBody(human, ctx.character);
       const group = new THREE.Group();
       const inner = new THREE.Group();
-      inner.position.fromArray(anchorsFor(info).neck!).negate();
-      inner.add(...build(ctx, (back, front, lift, over) => neckLoop(human, info, anime, name, back, front, lift, over)));
+      inner.position.fromArray(anchorsFor(body.info).neck!).negate();
+      inner.add(...build(ctx, (back, front, lift, over) => neckLoop(body, anime, back, front, lift, over)));
       return group.add(inner);
     },
   });
@@ -1311,7 +1365,7 @@ function neckParts(human: HumanAsset, anime: boolean): Record<string, ThreeBindi
       // Leans out over the chest instead of hanging through it.
       const tail = new THREE.Group();
       tail.position.copy(knotAt);
-      const chest = ctx.character.parts.body === 'body.female';
+      const chest = isFemale(ctx.character.parts);
       tail.rotation.x = chest ? -0.8 : -0.42;
       if (chest) tail.scale.y = 0.75;
       tail.add(knot);
@@ -1410,22 +1464,21 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     joints: Object.fromEntries(HUMANOID_BONES.map((b) => [b, v3(info.joints[b]!)])) as Record<HumanoidBone, THREE.Vector3>,
     tips: Object.fromEntries(['head', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot'].map((b) => [b, v3(info.joints[`${b}Tip`]!)])),
   });
-  const rigs = new Map<string, BodyRig>();
+  const rigs = recent<BodyRig>(8);
   const rig = (character: CharacterData): BodyRig => {
-    const [id, info] = bodyInfo(human, character.parts.body);
-    let r = rigs.get(id);
-    if (!r) {
-      const bind = bindOf(info);
-      r = { anchors: anchorsFor(wearing(info)), animations: animationsFor(bind, STANCE), clipShoulders: clipShouldersFor(bind) };
-      rigs.set(id, r);
-    }
-    return r;
+    const { key, info, floor } = shapedBody(human, character);
+    return rigs(key, () => {
+      const bind = { ...bindOf(info), floor };
+      const anchors = Object.fromEntries(Object.entries(anchorsFor(wearing(info))).map(([name, [x, y, z]]) => [name, [x, y - floor, z] as [number, number, number]]));
+      return { anchors, animations: animationsFor(bind, STANCE), clipShoulders: clipShouldersFor(bind) };
+    });
   };
 
   const parts: Record<string, ThreeBinding> = {};
-  for (const id of Object.keys(meta.bodies)) {
+  for (const id of Object.keys(BUILDS)) {
     parts[id] = {
       kind: 'procedural',
+      variantKey: bodyKey,
       build: (ctx) => {
         const figure = new Figure(assets, { spots }, ctx.character, options.anime);
         figure.group.name = 'human';

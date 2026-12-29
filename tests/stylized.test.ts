@@ -10,7 +10,7 @@ import { shapeEars } from '../src/content/stylized/race';
 import { ClothSheet } from '../src/content/stylized/cloth';
 import { memoryFaceScans, readFaceScan, type FaceScan } from '../src/content/stylized/likeness';
 import { stylizedPack, type StylizedAssets } from '../src/content/stylized/pack';
-import { SOFT_BODIES, SoftCage } from '../src/content/stylized/soft';
+import { FEMALE_SOFT_BODIES, SoftCage } from '../src/content/stylized/soft';
 import { WORN_PARTS, WORN_SLOTS, dress } from '../src/content/stylized/wear';
 
 const file = (name: string) => readFileSync(new URL(`../public/stylized/${name}`, import.meta.url));
@@ -361,7 +361,7 @@ describe('soft weight', () => {
     bone.position.set(...meta.bodies['body.female']!.joints[bone.name]!);
     bone.updateMatrixWorld(true);
   }
-  const soft = new SoftCage(SOFT_BODIES['body.female']!, new THREE.Skeleton(bones), cage, () => 0);
+  const soft = new SoftCage(FEMALE_SOFT_BODIES, new THREE.Skeleton(bones), cage, () => 0);
 
   it('follows only the chest and the hips, front and back', () => {
     let count = 0;

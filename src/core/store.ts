@@ -14,7 +14,7 @@ import { randomShape, setShapeValue, type LikenessData, type ShapeId, type Shape
 import { setPiece } from './pieces';
 import type { PartRegistry } from './registry';
 import { createRng, randomSeed } from './rng';
-import type { CharacterData, PartId, PieceId, SlotId, TintChannelId } from './types';
+import type { CategoryId, CharacterData, PartId, PieceId, SlotId, TintChannelId } from './types';
 
 export type Listener = (character: CharacterData) => void;
 
@@ -117,16 +117,17 @@ export class CharacterStore {
     this.set(next);
   }
 
-  /** Move one face slider. */
+  /** Move one slider. */
   setShape(id: ShapeId, value: number): void {
     if (!this.shape) throw new Error('This store has no face sliders');
     this.set({ ...this.current, shape: setShapeValue(this.shape, this.current.shape, id, value), updated: new Date().toISOString() });
   }
 
-  /** All face sliders back to 0. */
-  resetShape(): void {
-    const { shape: _old, ...rest } = this.current;
-    this.set({ ...rest, updated: new Date().toISOString() });
+  /** The sliders of one tab back to 0: the face's, or those of a `category`. */
+  resetShape(category?: CategoryId): void {
+    const { shape: old = {}, ...rest } = this.current;
+    const other = Object.entries(old).filter(([id]) => this.shape?.find((d) => d.id === id)?.category !== category);
+    this.set({ ...rest, ...(other.length ? { shape: Object.fromEntries(other) } : {}), updated: new Date().toISOString() });
   }
 
   /** Put a face scan on the character, or take it off with null. */
