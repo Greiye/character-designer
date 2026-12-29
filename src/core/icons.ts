@@ -11,6 +11,8 @@ export interface OptionIcons {
    * `signal` drops a drawing that is no longer needed.
    */
   draw(target: HTMLCanvasElement, character: CharacterData, slot: SlotId, part: PartId, signal?: AbortSignal): Promise<boolean>;
+  /** Draws the character as it is, whole and in its pose: for outfits and poses. Works like `draw`. */
+  drawLook?(target: HTMLCanvasElement, character: CharacterData, signal?: AbortSignal): Promise<boolean>;
   /** The view's options; only those that change the style matter here (filters, texture style). */
   setOptions?(options: ViewOptions): void;
   /** Set by the designer: called when the pictures look different for a reason of the view's own. */
@@ -47,7 +49,7 @@ export function iconCharacter(registry: PartRegistry, character: CharacterData, 
       return [s.id, wear && s.id in wear ? wear[s.id]! : registry.defaultPartFor(s.id)];
     }),
   );
-  const { piecesOff: _whole, ...rest } = character;
+  const { piecesOff: _whole, pose: _pose, ...rest } = character;
   return {
     ...rest,
     parts: worn,
@@ -60,8 +62,8 @@ export function iconCharacter(registry: PartRegistry, character: CharacterData, 
 }
 
 /** What a drawing of the character depends on. */
-function drawingKey({ parts, tints, shape, likeness }: CharacterData): string {
-  return JSON.stringify([parts, tints, shape ?? null, likeness?.id ?? null]);
+function drawingKey({ parts, piecesOff, tints, shape, likeness, pose, face }: CharacterData): string {
+  return JSON.stringify([parts, tints, shape ?? null, likeness?.id ?? null, piecesOff ?? null, pose ?? null, face?.expression ?? null]);
 }
 
 const KEPT = 240;

@@ -1,6 +1,9 @@
 import type { Viseme } from '../../core/animator';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
 
+/** Radians the head turns on the shoulders at `turn` 1. */
+export const TURN = 0.15;
+
 /** One moment of a moving portrait. Lengths are in the art's own units. */
 export interface PortraitFrame<Pose = unknown> {
   face: Pose;
@@ -11,7 +14,11 @@ export interface PortraitFrame<Pose = unknown> {
   lookY: number;
   /** Chest, 0 out to 1 in. */
   breath: number;
-  /** Head: lean in radians, turn -1 to 1, up and down. */
+  /** The whole figure turned, in radians: 0 faces the viewer, a quarter turn faces right, half a turn faces away. */
+  yaw?: number;
+  /** Head looking down (positive) or up, as how far near points slide against far ones. */
+  pitch?: number;
+  /** Head on the shoulders: lean in radians, turn (1 is a small idle turn of `TURN`, more is allowed), up and down. */
   tilt: number;
   turn: number;
   nod: number;
@@ -19,6 +26,8 @@ export interface PortraitFrame<Pose = unknown> {
   hair: number;
   hairTip: number;
   wave: number;
+  /** How far the tips lag behind a turn, in radians around the head. */
+  spin?: number;
   /** Seconds, for the ripple. */
   clock: number;
 }

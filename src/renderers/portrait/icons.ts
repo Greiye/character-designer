@@ -18,8 +18,18 @@ export class PortraitIcons<Pose> implements OptionIcons {
   draw(target: HTMLCanvasElement, character: CharacterData, slot: SlotId, part: PartId, signal?: AbortSignal): Promise<boolean> {
     const crop = this.art.icons?.[slot];
     if (!crop) return Promise.resolve(false);
-    const shown = iconCharacter(this.registry, character, slot, part, crop);
-    return this.queue.draw(target, shown, slot, '', signal, async () => {
+    return this.cut(target, iconCharacter(this.registry, character, slot, part, crop), slot, crop, signal);
+  }
+
+  /** The portrait as it is, as tall as fits. */
+  drawLook(target: HTMLCanvasElement, character: CharacterData, signal?: AbortSignal): Promise<boolean> {
+    const { width, height } = this.art.size;
+    const size = Math.min(height, (width * target.height) / target.width);
+    return this.cut(target, character, 'look', { x: (width - (size * target.width) / target.height) / 2, y: height - size, size }, signal);
+  }
+
+  private cut(target: HTMLCanvasElement, shown: CharacterData, kind: string, crop: { x: number; y: number; size: number }, signal?: AbortSignal): Promise<boolean> {
+    return this.queue.draw(target, shown, kind, '', signal, async () => {
       const canvas = document.createElement('canvas');
       canvas.width = target.width;
       canvas.height = target.height;

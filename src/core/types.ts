@@ -9,6 +9,7 @@
 
 import type { FaceData } from './face';
 import type { Personality } from './personality';
+import type { PoseId } from './pose';
 import type { LikenessData, ShapeData } from './shape';
 import type { Stats } from './stats';
 
@@ -18,6 +19,7 @@ export type TintChannelId = string;
 /** One piece of a part, e.g. `shoulders.left`. Unique in the registry. */
 export type PieceId = string;
 export type CategoryId = string;
+export type OutfitId = string;
 
 /** A hex color, `#rrggbb`. */
 export type HexColor = string;
@@ -94,6 +96,8 @@ export interface PartSetDef {
 export interface CategoryDef {
   id: CategoryId;
   label: string;
+  /** Its slots, and the colors only they use, are what a saved outfit holds. */
+  wardrobe?: boolean;
 }
 
 /** Everything a designer needs to know about the available options. */
@@ -113,6 +117,15 @@ export interface RegistryDef {
   retired?: Record<PartId, Record<SlotId, PartId | null>>;
 }
 
+/** One saved look: what goes in the wardrobe slots, and its colors. */
+export interface OutfitData {
+  id: OutfitId;
+  name: string;
+  parts: Record<SlotId, PartId | null>;
+  piecesOff?: PieceId[];
+  tints: Record<TintChannelId, HexColor>;
+}
+
 /** The saved character. This is the portable JSON other projects import. */
 export interface CharacterData {
   format: typeof CHARACTER_FORMAT;
@@ -126,6 +139,12 @@ export interface CharacterData {
   /** Pieces of the worn parts that are left off, e.g. `shoulders.left`. Left out when everything is on. */
   piecesOff?: PieceId[];
   tints: Record<TintChannelId, HexColor>;
+  /** Saved outfits. `parts`, `piecesOff` and `tints` above always say what is on now. */
+  outfits?: OutfitData[];
+  /** The outfit being worn. Left out when the clothes belong to none. */
+  outfit?: OutfitId;
+  /** Clip the character rests in instead of the idle one. Left out when it just stands. */
+  pose?: PoseId;
   /** Free-form data owned by other tools (lore links, stats...). Preserved on import and export. */
   meta: Record<string, unknown>;
   /** Rolled personality traits, if the designer has roll tables. */

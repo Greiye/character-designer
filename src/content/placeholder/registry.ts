@@ -53,10 +53,10 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'race', label: 'Race' },
     { id: 'hair', label: 'Hair' },
     { id: 'face', label: 'Face' },
-    { id: 'outfit', label: 'Clothes' },
-    { id: 'armor', label: 'Armor' },
+    { id: 'outfit', label: 'Clothes', wardrobe: true },
+    { id: 'armor', label: 'Armor', wardrobe: true },
     { id: 'body', label: 'Body Type' },
-    { id: 'extras', label: 'Accessories' },
+    { id: 'extras', label: 'Accessories', wardrobe: true },
   ],
   slots: [
     // Size, ears, face shape and skin tones; see races.ts. Any race goes with any body type.

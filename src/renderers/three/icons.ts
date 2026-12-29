@@ -50,14 +50,22 @@ export class ThreeIcons implements OptionIcons {
     const { registry, pack } = this.studio;
     const shot = this.shots[slot];
     if (!shot || !pack.parts[part]) return Promise.resolve(false);
-    const plain = iconCharacter(registry, character, slot, part, shot);
+    return this.picture(target, iconCharacter(registry, character, slot, part, shot), slot, () => this.aim(shot, target.width / target.height), signal);
+  }
+
+  drawLook(target: HTMLCanvasElement, character: CharacterData, signal?: AbortSignal): Promise<boolean> {
+    const { paint: _paint, ...face } = character.face ?? { expression: 'neutral' };
+    return this.picture(target, { ...character, face }, 'look', () => this.fit(target.width / target.height), signal);
+  }
+
+  private picture(target: HTMLCanvasElement, plain: CharacterData, kind: string, aim: () => IconCamera, signal?: AbortSignal): Promise<boolean> {
     const shown = this.options.adapt?.(plain) ?? plain;
     const style = Object.fromEntries(STYLE.map((k) => [k, this.view[k]]));
-    return this.queue.draw(target, shown, slot, JSON.stringify([style, this.options.style?.()]), signal, async () => {
+    return this.queue.draw(target, shown, kind, JSON.stringify([style, this.options.style?.()]), signal, async () => {
       this.studio.setOptions(style);
       await this.studio.render(shown);
       this.studio.settle();
-      const view = this.aim(shot, target.width / target.height);
+      const view = aim();
       return this.options.shoot?.(view, target.width, target.height) ?? this.studio.photograph(view.camera, target.width, target.height);
     });
   }
@@ -69,8 +77,18 @@ export class ThreeIcons implements OptionIcons {
     });
   }
 
+  /** The whole figure with what it holds or sits on, a little from its left. */
+  private fit(aspect: number): IconCamera {
+    const box = this.studio.bounds();
+    const middle = box.getCenter(new THREE.Vector3());
+    const turn = THREE.MathUtils.degToRad(22);
+    const { x, y, z } = box.getSize(new THREE.Vector3());
+    const wide = x * Math.cos(turn) + z * Math.sin(turn);
+    return this.place(middle, Math.max(y, wide / aspect) * 1.06, turn, 0, aspect);
+  }
+
   private aim(shot: IconShot, aspect: number): IconCamera {
-    const { camera, studio } = this;
+    const { studio } = this;
     const { object } = studio;
     object.updateMatrixWorld(true);
     const point = (name: string) => (studio.anchor(name) ?? object.getObjectByName(name) ?? object).getWorldPosition(new THREE.Vector3());
@@ -83,6 +101,11 @@ export class ThreeIcons implements OptionIcons {
     target.x += Math.cos(turn) * (shot.right ?? 0) * unit;
     target.z -= Math.sin(turn) * (shot.right ?? 0) * unit;
     target.y += (shot.up ?? 0) * unit;
+    return this.place(target, size, turn, above, aspect);
+  }
+
+  private place(target: THREE.Vector3, size: number, turn: number, above: number, aspect: number): IconCamera {
+    const { camera } = this;
     const distance = size / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     camera.aspect = aspect;
     camera.position

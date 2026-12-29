@@ -44,7 +44,7 @@ const GROUPS: { label: string; rows: Row[] }[] = [
     { type: 'toggle', key: 'clothPhysics', label: 'Physics' },
     { type: 'slider', key: 'clothLooseness', label: 'Looseness', needs: 'clothPhysics', show: percent },
   ] },
-  { label: 'Mouse and touch', rows: [{ type: 'toggle', key: 'drag', label: 'Pull hair and clothes' }] },
+  { label: 'Mouse and touch', rows: [{ type: 'toggle', key: 'drag', label: 'Pull hair and clothes' }, { type: 'toggle', key: 'lookAtPointer', label: 'Look at the mouse' }] },
   { label: 'Body', rows: [
     { type: 'toggle', key: 'bodyPhysics', label: 'Soft chest and hips' },
     { type: 'slider', key: 'bodySoftness', label: 'Softness', needs: 'bodyPhysics', show: percent },

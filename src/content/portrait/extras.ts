@@ -1,36 +1,66 @@
 /** Hats, glasses, earrings and neckwear. */
 import type { CharacterData } from '../../core/types';
-import type { BodyLook } from './body';
+import { bodySurface, seeBody, type BodyLook } from './body';
 import type { HairMotion } from './hair';
-import { EYE_Y } from './face';
-import { CX, INK, clothRamp, ellipse, fill, inside, pen, poly, rgba, stroke, vertical, type Ctx, type Ramp, type Shape } from './kit';
+import { EYE_Y, headSurface } from './face';
+import { CX, INK, clothRamp, ellipse, fill, inside, pen, poly, rgba, stroke, vertical, type Ctx, type Ramp, type Pt, type Shape } from './kit';
+import { Seen, curve, onto, project, type Surface, type Vec3, type View } from './space';
 
 const X = (s: number, o: number) => CX + s * o;
 const GOLD = '#e3b85a';
 
-function piece(ctx: Ctx, shape: Shape, r: Ramp, inner?: () => void, width = 2.8): void {
+function piece(ctx: Ctx, shape: Shape, r: Ramp, inner?: () => void, width = 2.2): void {
   fill(ctx, shape, r.base);
   if (inner) inside(ctx, shape, inner);
   stroke(ctx, shape, r.line, width);
 }
 
-export function drawNeckwear(ctx: Ctx, c: CharacterData, b: BodyLook, m: HairMotion): void {
+const OUT = 420;
+const SIDES = ['back', 'front'] as const;
+
+export function drawNeckwear(ctx: Ctx, c: CharacterData, b: BodyLook, m: HairMotion, view: View): void {
+  const id = c.parts.neck;
+  if (!id) return;
+  const n = b.neck;
+  const wrapped = id === 'acc.scarf';
+  const base = bodySurface(b, wrapped ? 14 : 18);
+  // A scarf is a thick ring; anything else lies on the neck or the clothes.
+  const ring: Surface = {
+    half: curve([[506, n + 22], [530, n + 48], [570, n + 58], [604, n + 44], [640, n + 14]]),
+    front: curve([[506, 62], [540, 92], [590, 112], [640, 104]]),
+    back: curve([[506, -72], [540, -98], [590, -104], [640, -84]]),
+  };
+  const seen = id === 'neck.choker' ? seeBody(b, view, 1.5) : new Seen(wrapped ? ring : base, view);
+  for (const side of SIDES) drawNeckSide(onto(ctx, seen, side), c, b, m, side, onto(ctx, new Seen(base, view), side));
+}
+
+function drawNeckSide(ctx: Ctx, c: CharacterData, b: BodyLook, m: HairMotion, side: 'front' | 'back', chest: Ctx): void {
   const r = clothRamp(c.tints.accent!);
   const n = b.neck;
   if (c.parts.neck === 'neck.choker') {
+    const low = side === 'front' ? 32 : 8;
     const band: Shape = (p) => {
-      p.moveTo(CX - n - 1, 520);
-      p.quadraticCurveTo(CX, 550, CX + n + 1, 520);
-      p.lineTo(CX + n + 2, 538);
-      p.quadraticCurveTo(CX, 570, CX - n - 2, 538);
+      p.moveTo(CX - OUT, 518);
+      p.lineTo(CX - n, 518);
+      p.quadraticCurveTo(CX, 518 + low, CX + n, 518);
+      p.lineTo(CX + OUT, 518);
+      p.lineTo(CX + OUT, 535);
+      p.lineTo(CX + n, 535);
+      p.quadraticCurveTo(CX, 535 + low, CX - n, 535);
+      p.lineTo(CX - OUT, 535);
       p.closePath();
     };
     piece(ctx, band, r);
+    if (side === 'back') return;
     const swing = m.x * 0.15;
-    fill(ctx, ellipse(CX + swing, 566, 8, 9), GOLD);
-    stroke(ctx, ellipse(CX + swing, 566, 8, 9), '#7a5523', 2.2);
-    fill(ctx, ellipse(CX + swing - 2.5, 563, 2.4, 2.4), '#fff');
+    fill(ctx, ellipse(CX + swing, 564, 8, 9), GOLD);
+    stroke(ctx, ellipse(CX + swing, 564, 8, 9), '#7a5523', 2);
+    fill(ctx, ellipse(CX + swing - 2.5, 561, 2.4, 2.4), '#fff');
   } else if (c.parts.neck === 'neck.pendant') {
+    if (side === 'back') {
+      for (const s of [-1, 1]) pen(ctx, [[X(s, n + 14), 556], [X(s, n * 0.6), 552], [CX, 556]], 3.4, '#a87c33');
+      return;
+    }
     const x = CX + m.x * 0.3;
     for (const s of [-1, 1]) pen(ctx, [[X(s, n + 14), 556], [X(s, n * 0.72), 612], [x + s * 5, 664]], 3.4, '#a87c33');
     const gem = poly([[x, 660], [x + 16, 680], [x, 710], [x - 16, 680]]);
@@ -47,19 +77,12 @@ export function drawNeckwear(ctx: Ctx, c: CharacterData, b: BodyLook, m: HairMot
       p.bezierCurveTo(CX - 26 + d * 0.5, 770, CX - 14, 690, CX - 4, 610);
       p.closePath();
     };
-    piece(ctx, tail, r, () => {
-      fill(ctx, (p) => p.rect(CX - 52, 580, 60, 300), r.shade);
-      for (const y of [810, 828]) pen(ctx, [[CX - 130, y - 4], [CX - 60, y + 4], [CX + 10, y]], 6, r.light);
-      pen(ctx, [[CX - 70, 610], [CX - 84, 700], [CX - 78, 800]], 3.4, r.line);
+    if (side === 'front') piece(chest, tail, r, () => {
+      fill(chest, (p) => p.rect(CX - 52, 580, 60, 300), r.shade);
+      for (const y of [810, 828]) pen(chest, [[CX - 130, y - 4], [CX - 60, y + 4], [CX + 10, y]], 6, r.light);
+      pen(chest, [[CX - 70, 610], [CX - 84, 700], [CX - 78, 800]], 3.4, r.line);
     });
-    const wrap: Shape = (p) => {
-      p.moveTo(CX - n - 34, 512);
-      p.bezierCurveTo(CX - 40, 566, CX + 40, 566, CX + n + 34, 512);
-      p.bezierCurveTo(CX + n + 78, 542, CX + n + 74, 598, CX + n + 30, 622);
-      p.bezierCurveTo(CX + 30, 654, CX - 50, 652, CX - n - 40, 616);
-      p.bezierCurveTo(CX - n - 78, 590, CX - n - 72, 540, CX - n - 34, 512);
-      p.closePath();
-    };
+    const wrap = band(rim(n + 35, 518, side === 'front' ? -28 : -4, side), rim(n + 39, 612, side === 'front' ? -26 : 10, side));
     piece(ctx, wrap, r, () => {
       fill(ctx, (p) => {
         p.moveTo(CX - 180, 596);
@@ -73,122 +96,195 @@ export function drawNeckwear(ctx: Ctx, c: CharacterData, b: BodyLook, m: HairMot
   }
 }
 
-export function drawEarrings(ctx: Ctx, c: CharacterData, m: HairMotion): void {
+/** Earrings on the ears nearer or further than the head. */
+export function drawEarrings(ctx: Ctx, c: CharacterData, m: HairMotion, view: View, near: boolean): void {
   const id = c.parts.earrings;
   if (!id) return;
-  const x = 134 + 7 * (c.shape?.faceWidth ?? 0);
+  const w = 121 + 7 * (c.shape?.faceWidth ?? 0);
   for (const s of [-1, 1]) {
+    if (-s * view.sin > 0.1 !== near) continue;
+    const [x, y] = project(view, [s * w, 398, -4]);
     if (id === 'earrings.hoops') {
       const d = m.x * 0.18;
-      stroke(ctx, ellipse(X(s, x) + d, 420, 13, 19), '#7a5523', 6.5);
-      stroke(ctx, ellipse(X(s, x) + d, 420, 13, 19), GOLD, 3.4);
+      const k = 0.35 + 0.65 * Math.abs(view.sin);
+      stroke(ctx, ellipse(x + d, y + 21, 19 * k, 19), '#7a5523', 6);
+      stroke(ctx, ellipse(x + d, y + 21, 19 * k, 19), GOLD, 3.2);
     } else {
       const r = clothRamp(c.tints.accent!);
-      fill(ctx, ellipse(X(s, x - 2), 398, 6.5, 6.5), r.base);
-      stroke(ctx, ellipse(X(s, x - 2), 398, 6.5, 6.5), r.line, 2.2);
-      fill(ctx, ellipse(X(s, x - 2) - 2, 396, 2, 2), '#fff');
+      fill(ctx, ellipse(x, y, 6.5, 6.5), r.base);
+      stroke(ctx, ellipse(x, y, 6.5, 6.5), r.line, 1.9);
+      fill(ctx, ellipse(x - 2, y - 2, 2, 2), '#fff');
     }
   }
 }
 
-export function drawGlasses(ctx: Ctx, c: CharacterData): void {
+export function drawGlasses(flat: Ctx, c: CharacterData, b: BodyLook, view: View): void {
   const id = c.parts.glasses;
   if (!id) return;
   const r = clothRamp(c.tints.accent!);
   const shades = id === 'glasses.shades';
   const y = EYE_Y + 6;
+  // The lenses sit on a gentle bow in front of the eyes.
+  const head = headSurface(c, b);
+  const bow = new Seen({ half: () => 128, front: () => head.front(350) + 16, back: () => -60, mid: () => 10 }, view);
+  const ctx = onto(flat, bow, 'front');
   for (const s of [-1, 1]) {
     const lens: Shape = shades
       ? (p) => {
           p.moveTo(X(s, 18), y - 26);
-          p.lineTo(X(s, 116), y - 30);
-          p.quadraticCurveTo(X(s, 122), y + 22, X(s, 78), y + 30);
+          p.lineTo(X(s, 112), y - 30);
+          p.quadraticCurveTo(X(s, 116), y + 22, X(s, 76), y + 30);
           p.quadraticCurveTo(X(s, 26), y + 32, X(s, 18), y - 26);
           p.closePath();
         }
-      : ellipse(X(s, 68), y, 48, 43);
+      : ellipse(X(s, 66), y, 47, 42);
     if (shades) fill(ctx, lens, vertical(ctx, y - 30, y + 32, [[0, 'rgba(28,24,38,0.96)'], [1, 'rgba(70,58,92,0.84)']]));
-    else fill(ctx, lens, 'rgba(225,240,255,0.16)');
+    else fill(ctx, lens, 'rgba(225,240,255,0.14)');
     inside(ctx, lens, () => {
       const x = X(s, 68) - 16;
-      fill(ctx, poly([[x, y - 50], [x + 17, y - 50], [x - 15, y + 50], [x - 32, y + 50]]), `rgba(255,255,255,${shades ? 0.16 : 0.24})`);
+      fill(ctx, poly([[x, y - 50], [x + 17, y - 50], [x - 15, y + 50], [x - 32, y + 50]]), `rgba(255,255,255,${shades ? 0.16 : 0.22})`);
     });
-    stroke(ctx, lens, INK, 6);
-    stroke(ctx, lens, r.base, 2.6);
-    pen(ctx, [[X(s, 114), y - 10], [X(s, 126), y - 13], [X(s, 134), y - 10]], 6, INK);
+    stroke(ctx, lens, INK, 4.6);
+    stroke(ctx, lens, r.base, 2);
+    // Arm back to the ear, on the side that shows.
+    const side = -s * view.sin;
+    if (side > -0.05) {
+      const arm = ([[s * 113, y - 12, 62], [s * 121, y - 12, 26], [s * 120, y - 8, -8], [s * 119, y + 6, -20]] as Vec3[]).map((at) => project(view, at).slice(0, 2) as unknown as Pt);
+      pen(flat, arm, 5, INK);
+    }
   }
-  pen(ctx, [[CX - 21, y - 8], [CX, y - 15], [CX + 21, y - 8]], 6, INK);
+  pen(ctx, [[CX - 20, y - 8], [CX, y - 15], [CX + 20, y - 8]], 5, INK);
 }
 
-export function drawHat(ctx: Ctx, c: CharacterData): void {
+/** A dome over the hair, from its crown down. */
+const dome = (top: number, w: number, deep: number): Surface => {
+  const round = (k: number) => curve([[top, 0], [top + 1.5, 0.22 * k], [top + 7, 0.42 * k], [top + 20, 0.65 * k], [top + 45, 0.83 * k], [top + 90, 0.96 * k], [top + 150, k]]);
+  const [half, front, back] = [round(w), round(deep), round(-deep - 14)];
+  return { half, front, back };
+};
+
+/**
+ * A level line round a hat `w` wide, tipped back by `tilt`, as flat art. Front
+ * and back meet at the sides.
+ */
+const rim = (w: number, y: number, tilt: number, side: 'front' | 'back'): Pt[] => {
+  const points: Pt[] = [[CX - OUT, y]];
+  for (let i = -20; i <= 20; i++) {
+    const a = (i / 20) * (Math.PI / 2);
+    points.push([CX + w * Math.sin(a), y + (side === 'front' ? -tilt : tilt) * Math.cos(a)]);
+  }
+  return [...points, [CX + OUT, y]];
+};
+const band = (upper: Pt[], lower: Pt[]): Shape => poly([...upper, ...[...lower].reverse()]);
+
+/** The edge of a dome against the sky. */
+function outlineTop(ctx: Ctx, seen: Seen, y0: number, y1: number, color: string): void {
+  const { left, right } = seen.sides(y0, y1, 4);
+  stroke(ctx, poly([...[...left].reverse(), ...right], false), color, 2.2);
+}
+
+/** A line around the head at a height that may change with the angle, as seen from this side. */
+function loop(view: View, at: (a: number) => Vec3, from: number, to: number, n = 40): Pt[] {
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const [x, y] = project(view, at(from + ((to - from) * i) / n));
+    return [x, y] as Pt;
+  });
+}
+
+export function drawHat(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): void {
   const id = c.parts.hat;
   if (!id) return;
   const r = clothRamp(c.tints.accent!);
   if (id === 'acc.headband') {
-    const band: Shape = (p) => {
-      p.moveTo(CX - 141, 250);
-      p.bezierCurveTo(CX - 126, 112, CX + 126, 112, CX + 141, 250);
-      p.lineTo(CX + 134, 262);
-      p.bezierCurveTo(CX + 106, 146, CX - 106, 146, CX - 134, 262);
-      p.closePath();
+    // Over the head from ear to ear, lying on the hair a little in front of the crown.
+    const arc = (z: number) => (a: number): Vec3 => {
+      const k = Math.sqrt(1 - (z / 150) ** 2);
+      return [148 * k * Math.sin(a), 268 - 184 * k * Math.cos(a), z];
     };
-    piece(ctx, band, r, () => {
-      pen(ctx, [[CX - 110, 184], [CX - 40, 144], [CX + 40, 144], [CX + 110, 184]], 8, r.light);
-    });
+    const [front, behind] = [arc(66), arc(38)];
+    const angles = Array.from({ length: 49 }, (_, i) => ((i / 24 - 1) * Math.PI) / 2)
+      .filter((a) => { const [, , near] = project(view, front(a)); return near > -4; });
+    if (angles.length < 2) return;
+    const line = (at: (a: number) => Vec3) => angles.map((a) => project(view, at(a)).slice(0, 2) as unknown as Pt);
+    const [lower, upper] = [line(front), line(behind)];
+    piece(ctx, poly([...upper, ...[...lower].reverse()]), r, () => stroke(ctx, poly(upper, false), r.light, 7));
     return;
   }
-  const crown = (top: number, w: number, brow: number): Shape => (p) => {
-    p.moveTo(CX - w, brow);
-    p.bezierCurveTo(CX - w - 14, top + 50, CX - 96, top, CX, top);
-    p.bezierCurveTo(CX + 96, top, CX + w + 14, top + 50, CX + w, brow);
-    p.quadraticCurveTo(CX, brow - 44, CX - w, brow);
-    p.closePath();
+  const on = (s: Surface, draw: (ctx: Ctx, side: 'front' | 'back') => void) => {
+    const seen = new Seen(s, view);
+    for (const side of SIDES) draw(onto(ctx, seen, side), side);
+    return seen;
   };
-  if (id === 'hat.cap') {
-    piece(ctx, crown(72, 150, 252), r, () => {
-      fill(ctx, (p) => { p.moveTo(CX + 40, 60); p.quadraticCurveTo(CX + 120, 140, CX + 90, 270); p.lineTo(CX + 200, 270); p.lineTo(CX + 200, 60); }, r.shade);
-      for (const s of [-1, 1]) pen(ctx, [[X(s, 4), 74], [X(s, 62), 130], [X(s, 70), 216]], 3, r.line);
+  const shadeSide = (p: Ctx, seen: Surface, y1: number, side: 'front' | 'back') =>
+    fill(p, (q) => {
+      const s = side === 'front' ? 1 : -1;
+      q.moveTo(X(s, 50), 40);
+      q.quadraticCurveTo(X(s, seen.half(180) * 0.75), 140, X(s, seen.half(240) * 0.62), y1);
+      q.lineTo(X(s, OUT), y1);
+      q.lineTo(X(s, OUT), 40);
+    }, r.shade);
+
+  if (id === 'hat.cap' || id === 'hat.beanie') {
+    const cap = id === 'hat.cap';
+    const top = cap ? 72 : 60;
+    const s = cap ? dome(72, 149, 146) : dome(60, 147, 146);
+    on(s, (p, side) => {
+      const crown = band(rim(149, top + 1, 0, side), rim(149, 258, 26, side));
+      fill(p, crown, r.base);
+      inside(p, crown, () => {
+        shadeSide(p, s, 330, side);
+        if (cap) for (const e of [-1, 1]) pen(p, [[X(e, 4), 76], [X(e, 62), 130], [X(e, 72), 226]], 2.4, r.line);
+        else for (let i = -5; i <= 5; i++) pen(p, [[CX + i * 10, 64], [CX + i * 25, 130], [CX + i * 29, 230]], 3.4, r.shade);
+      });
+      stroke(p, poly(rim(149, 258, 26, side), false), r.line, 2.2);
     });
-    piece(ctx, ellipse(CX, 72, 12, 8), r);
-    const brim: Shape = (p) => {
-      p.moveTo(CX - 152, 250);
-      p.quadraticCurveTo(CX, 186, CX + 152, 250);
-      p.bezierCurveTo(CX + 172, 286, CX + 120, 292, CX + 92, 280);
-      p.quadraticCurveTo(CX, 252, CX - 92, 280);
-      p.bezierCurveTo(CX - 120, 292, CX - 172, 286, CX - 152, 250);
-      p.closePath();
-    };
-    piece(ctx, brim, r, () => {
-      fill(ctx, (p) => { p.moveTo(CX - 180, 300); p.quadraticCurveTo(CX, 226, CX + 180, 300); p.lineTo(CX + 180, 320); p.lineTo(CX - 180, 320); }, r.shade);
-      pen(ctx, [[CX - 140, 256], [CX, 212], [CX + 140, 256]], 3, r.light);
-    });
-  } else if (id === 'hat.beanie') {
-    piece(ctx, crown(62, 146, 246), r, () => {
-      for (let i = -5; i <= 5; i++) pen(ctx, [[CX + i * 10, 62], [CX + i * 25, 130], [CX + i * 29, 230]], 4, r.shade);
-    });
-    const cuff: Shape = (p) => {
-      p.moveTo(CX - 154, 214);
-      p.quadraticCurveTo(CX, 146, CX + 154, 214);
-      p.quadraticCurveTo(CX + 160, 250, CX + 148, 274);
-      p.quadraticCurveTo(CX, 206, CX - 148, 274);
-      p.quadraticCurveTo(CX - 160, 250, CX - 154, 214);
-      p.closePath();
-    };
-    piece(ctx, cuff, r, () => {
-      for (let i = -7; i <= 7; i++) pen(ctx, [[CX + i * 21, 176 + i * i * 0.8], [CX + i * 21, 262 + i * i * 0.6]], 5, r.shade);
-    });
-  } else if (id === 'hat.wizard') {
+    outlineTop(ctx, new Seen(s, view), top, 258, r.line);
+    if (!cap) {
+      on(dome(56, 155, 154), (p, side) => {
+        piece(p, band(rim(155, 206, 24, side), rim(155, 268, 24, side)), r, () => {
+          for (let i = -7; i <= 7; i++) pen(p, [[CX + i * 21, 160], [CX + i * 21, 310]], 4.4, r.shade);
+        });
+      });
+      return;
+    }
+    const [bx, by] = project(view, [0, 72, 0]);
+    piece(ctx, ellipse(bx, by, 12, 8), r);
+    // The visor: a curved tongue over the eyes. From behind the head hides it.
+    if (view.cos < -0.35) return;
+    const near = (a: number): Vec3 => [148 * Math.sin(a), 262 - 34 * Math.cos(a), 144 * Math.cos(a)];
+    const far = (a: number): Vec3 => [156 * Math.sin(a), 284 - 14 * Math.cos(a), 142 * Math.cos(a) + 88 * Math.max(0, Math.cos(a)) ** 0.6];
+    const q = Math.PI / 2 - 0.04;
+    // Each half by itself, or the two would cancel out from the side.
+    const halves = [-q, q].sort((a, b) => project(view, far(a))[2] - project(view, far(b))[2])
+      .map((end) => ({ inner: loop(view, near, end, 0), outer: loop(view, far, 0, end) }));
+    for (const h of halves) stroke(ctx, poly([...h.inner, ...h.outer]), r.line, 4.4);
+    for (const h of halves) {
+      fill(ctx, poly([...h.inner, ...h.outer]), r.base);
+      const lip = h.outer.map(([x, y], i) => {
+        const [ix, iy] = h.inner[h.inner.length - 1 - i]!;
+        return [x + (ix - x) * 0.3, y + (iy - y) * 0.3] as Pt;
+      });
+      fill(ctx, poly([...h.outer, ...lip.reverse()]), r.shade);
+    }
+    return;
+  }
+  if (id === 'hat.wizard') {
+    // Round, so it looks the same from every side; only the bent tip turns.
+    const lean = view.cos * 0.8 - view.sin * 0.6;
+    const e = lean < 0 ? -1 : 1;
+    const at = (x: number) => CX + e * x;
+    const tip = (x: number, off = 0) => CX + x * lean + e * off;
     const cone: Shape = (p) => {
-      p.moveTo(CX - 128, 226);
-      p.bezierCurveTo(CX - 100, 130, CX - 50, 60, CX + 6, 14);
-      p.quadraticCurveTo(CX + 50, -4, CX + 96, 30);
-      p.quadraticCurveTo(CX + 58, 30, CX + 60, 60);
-      p.bezierCurveTo(CX + 90, 110, CX + 116, 170, CX + 128, 226);
+      p.moveTo(at(-128), 226);
+      p.bezierCurveTo(at(-100), 130, tip(28, -72), 66, tip(6, -8), 14);
+      p.quadraticCurveTo(tip(50), -4, tip(96, 8), 30);
+      p.quadraticCurveTo(tip(58, 8), 30, tip(34, 26), 62);
+      p.bezierCurveTo(at(92), 110, at(116), 170, at(128), 226);
       p.closePath();
     };
     piece(ctx, cone, r, () => {
       fill(ctx, (p) => { p.moveTo(CX + 30, 0); p.quadraticCurveTo(CX + 20, 120, CX + 70, 240); p.lineTo(CX + 200, 240); p.lineTo(CX + 200, 0); }, r.shade);
-      pen(ctx, [[CX - 70, 130], [CX - 10, 150], [CX + 30, 134]], 4, r.line);
+      pen(ctx, [[at(-70), 130], [at(-10), 150], [at(30), 134]], 3, r.line);
       fill(ctx, (p) => { p.moveTo(CX - 140, 186); p.quadraticCurveTo(CX, 146, CX + 140, 186); p.lineTo(CX + 140, 240); p.lineTo(CX - 140, 240); }, GOLD);
     });
     const brim: Shape = (p) => {
@@ -200,25 +296,38 @@ export function drawHat(ctx: Ctx, c: CharacterData): void {
       p.closePath();
     };
     piece(ctx, brim, r, () => fill(ctx, (p) => { p.moveTo(CX - 240, 270); p.quadraticCurveTo(CX, 200, CX + 240, 270); }, r.shade));
-  } else if (id === 'hat.helmet') {
+    return;
+  }
+  if (id === 'hat.helmet') {
     const a = clothRamp(c.tints.armor!);
-    const shell: Shape = (p) => {
-      p.moveTo(CX - 158, 356);
-      p.bezierCurveTo(CX - 176, 170, CX - 110, 62, CX, 62);
-      p.bezierCurveTo(CX + 110, 62, CX + 176, 170, CX + 158, 356);
-      p.lineTo(CX + 126, 356);
-      p.quadraticCurveTo(CX + 128, 282, CX + 106, 262);
-      p.quadraticCurveTo(CX, 226, CX - 106, 262);
-      p.quadraticCurveTo(CX - 128, 282, CX - 126, 356);
-      p.closePath();
-    };
-    piece(ctx, shell, a, () => {
-      fill(ctx, (p) => p.rect(0, 50, 900, 320), vertical(ctx, 62, 356, [[0, a.light], [0.35, a.base], [1, a.shade]]));
-      fill(ctx, (p) => { p.moveTo(CX + 70, 50); p.quadraticCurveTo(CX + 130, 160, CX + 100, 370); p.lineTo(CX + 220, 370); p.lineTo(CX + 220, 50); }, rgba(a.shade, 0.8));
-      pen(ctx, [[CX - 150, 262], [CX, 196], [CX + 150, 262]], 5, a.line);
-      pen(ctx, [[CX - 90, 130], [CX - 30, 96], [CX + 24, 94]], 9, rgba(a.light, 0.9));
-    }, 3.4);
-    piece(ctx, poly([[CX - 27, 168], [CX + 27, 168], [CX + 22, 214], [CX - 22, 214]]), clothRamp(c.tints.straps!));
-    for (const s of [-1, 1]) piece(ctx, ellipse(X(s, 142), 300, 13, 13), a);
+    const s = dome(62, 159, 158);
+    on(s, (p, side) => {
+      const shell: Shape = side === 'front'
+        ? (q) => {
+            q.moveTo(CX - OUT, 63);
+            q.lineTo(CX + OUT, 63);
+            q.lineTo(CX + OUT, 372);
+            q.lineTo(CX + 138, 372);
+            q.quadraticCurveTo(CX + 134, 286, CX + 108, 262);
+            q.quadraticCurveTo(CX, 226, CX - 108, 262);
+            q.quadraticCurveTo(CX - 134, 286, CX - 138, 372);
+            q.lineTo(CX - OUT, 372);
+            q.closePath();
+          }
+        : band(rim(159, 63, 0, side), rim(159, 372, 14, side));
+      fill(p, shell, a.base);
+      inside(p, shell, () => {
+        fill(p, (q) => q.rect(CX - OUT, 30, 2 * OUT, 380), vertical(ctx, 62, 372, [[0, a.light], [0.35, a.base], [1, a.shade]]));
+        stroke(p, poly(rim(159, 262, side === 'front' ? 34 : 20, side), false), a.line, 2.4);
+        if (side === 'front') pen(p, [[CX - 90, 130], [CX - 30, 96], [CX + 24, 94]], 8, rgba(a.light, 0.9));
+      });
+      stroke(p, shell, a.line, 2.6);
+      if (side === 'front') piece(p, poly([[CX - 27, 168], [CX + 27, 168], [CX + 22, 214], [CX - 22, 214]]), clothRamp(c.tints.straps!));
+    });
+    outlineTop(ctx, new Seen(s, view), 62, 240, a.line);
+    for (const e of [-1, 1]) {
+      const [x, y, z] = project(view, [e * 158, 300, 0]);
+      if (z > -20) piece(ctx, ellipse(x, y, 5 + 8 * Math.abs(view.sin), 13), a);
+    }
   }
 }

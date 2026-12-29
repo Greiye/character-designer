@@ -26,7 +26,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in the stylized look; **Anime**, **Low poly**, **PSX**, **Portrait** and **2D** switch the view of the same character (drag to orbit, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
+The demo opens in the stylized look; **Anime**, **Low poly**, **PSX**, **Portrait** and **2D** switch the view of the same character (drag to orbit; in **Portrait** too, dragging sideways turns the figure all the way round, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -85,6 +85,7 @@ const { character, warnings } = importCharacter(jsonText, registry);
 
 The designer pictures every option in the style of the open view. A renderer offers this with `icons()`:
 
+- **Outfits and poses** are pictured whole, with `drawLook`.
 - **3D looks** photograph their own models. `ThreePack.icons` says how each slot is framed (`IconShot`: what to look at, how close, from where, and what stays on). Both placeholder looks use `OPTION_SHOTS` in `src/content/placeholder/icons.ts`. Filters and texture styles show in the icons too.
 - **2D sprites** draw the same shots as sprites. **Portraits** cut squares out of the drawing (`PortraitArt.icons`).
 - Options a view has no picture of fall back to `thumbnails`: slots below a portrait's edge, and armor, hats, glasses and jewelry in the PSX look.
@@ -257,6 +258,14 @@ For clothes that need a different drawing per body type, use `variantsBy: 'body'
 
 A 2D part that is out of frame on the character (shoes on a bust) has empty `layers` and an `icon`: layers that picture it alone, for its thumbnail.
 
+## Outfits, poses and the sidebar
+
+- **Outfits:** a character can hold up to 24 saved looks. `outfits` lists them, `outfit` names the one that is on, and `parts`, `piecesOff` and `tints` always say what the character wears now, so tools that ignore outfits still draw it right. An outfit holds the slots of the categories marked `wardrobe` (clothes, armor, accessories) and the colors only those slots use. Changing clothes changes the outfit that is on; Randomize and Reset step out of it first. In a game: `wearOutfit(registry, character, 'beach')` returns the character in that outfit, ready to render.
+- **Poses:** `pose` is the clip the character rests in, e.g. `sit`. 3D looks play it in place of the idle clip and bring its props along; other clips still play over it and come back to it. The 2D view shows it as its animation; sprite sheets draw whatever clips are asked for. Portraits ignore it. The designer offers `PLACEHOLDER_POSES`. To add a held pose, put it in `src/content/humanoid/poses.ts` and list it there.
+- **Locks:** `store.randomize(seed, { locks: new Set(['slot:hair', 'tint:hair', 'shape']) })` leaves those alone. In the designer they are the padlocks next to each option and color.
+- **Sidebar:** locks, favorites and whether the sidebar is closed belong to the person, so they are kept in the browser (`<storageKey>:sidebar`), not in the character. `designer.setSidebar(false)` closes it.
+- Files stay on format v3: all three fields are optional.
+
 ## Races and heritage
 
 The Race tab has two slots. `race` (required, default `race.human`): human, elf, dwarf, halfling, orc, goblin, fiendkin, catfolk. `heritage` (may be empty): nine human heritages. Any race goes with any body type, hair, clothes and armor. They are looks only, like stats; games can read `parts.race` for flavor.
@@ -419,9 +428,12 @@ await face.talk('We made it!');     // moves the lips
 void face.react('laugh', 1500);     // shows an expression, then goes back
 ```
 
+- **Turns all the way round.** Drag sideways, use the arrow keys, or double-click to face front again; `setTurn(90)` does it from code (degrees to the viewer's right). Hair trails behind a quick turn. **Auto-rotate** in the options works here too.
+- **Looks at the mouse** with eyes and head, or at a finger while it is down. **Look at the mouse** in the options (`setOptions({ lookAtPointer: false })`) switches it off; `lookAt({ clientX, clientY })` points it anywhere. `{ interactive: false }` leaves out dragging and mouse following, e.g. for a dialogue box.
+- **One drawing for every side** (`space.ts`): clothes, armor and faces are drawn flat, once from ahead and once from behind, on a context from `onto(ctx, seen, side)` that wraps each line around a `Surface` (half width, front and back depth at every height). New clothes need a `front` and a `back` in `clothes.ts`; nothing else about turning.
 - **No image files.** Everything is canvas paths in 900 × 960 units, so it is sharp at any size and takes any color. The art is original.
 - **Faces are numbers** (`FacePose` in `face.ts`): lids, brows, mouth width, opening and curve. Expressions and mouth shapes are lists of those numbers, so any face eases into any other. Unknown expressions show the neutral face.
-- **Hair is a list of tapered locks** (`STYLES` in `hair.ts`): points from root to tip and a width. `free` says how far a lock swings. Hair trails the head on two springs and follows the hair and wind options.
+- **Hair is a shell with tapered locks on it** (`STYLES` in `hair.ts`): `hem` says how far down it reaches at each angle around the head, a lock is points from root to tip (degrees around the head and height, or places in space for tails and spikes) and a width. `free` says how far a lock swings. Hair trails the head on two springs and follows the hair and wind options.
 - **Same parts and colors** as the other looks: race (ears, horns, tusks and face shape, not height), hair, eyes, brows, mouth, beard, tops, hats, glasses, earrings, neckwear, chest and shoulder armor, backpack. Parts below the chest are out of frame. Face paint and face scans don't show here.
 - **In a game loop:** pass `{ animate: false, canvas }` and call `portrait.update(dt)`. For a texture or a single still, call `drawPortrait(ctx, character, frame)` yourself.
 - **New art style:** implement `PortraitArt` (`facePose`, `mixPose`, `draw`) and give it to the renderer.

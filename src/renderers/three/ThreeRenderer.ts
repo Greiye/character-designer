@@ -126,6 +126,9 @@ export class ThreeRenderer implements CharacterRenderer {
   /** Eye height of the current body over the pack's default one. */
   private headLift = 0;
   private closeUpLift = 0;
+  /** How far the close-up went after a head that a pose holds elsewhere, and how long it still follows (seconds). */
+  private readonly poseShift = new THREE.Vector3();
+  private following = 0;
   private faceState: { mouth?: string | null; blink?: number } = {};
 
   constructor(
@@ -313,6 +316,7 @@ export class ThreeRenderer implements CharacterRenderer {
     const view = on === 'head' ? cam?.head : cam;
     if (!view) return;
     this.closeUp = on === 'head';
+    this.poseShift.set(0, 0, 0);
     this.frameBody();
     this.closeUpLift = this.closeUp ? this.headLift : 0;
     const lift = new THREE.Vector3(0, this.closeUpLift, 0);
@@ -322,6 +326,8 @@ export class ThreeRenderer implements CharacterRenderer {
       this.controls.target.copy(target);
       this.controls.update();
     } else this.camera.lookAt(target);
+    this.following = 0.4;
+    this.followPose(0);
     this.requestFrame();
   }
 
@@ -551,6 +557,7 @@ export class ThreeRenderer implements CharacterRenderer {
     const resized = stature.some((v, i) => v !== this.root.scale.getComponent(i));
     if (resized) this.root.scale.set(...stature);
     if (rigChanged) this.bindRig(character);
+    else this.changeRest();
     if (resized || rigChanged) this.followHead(character);
     if (resized) {
       this.springs.rebuild();
@@ -626,6 +633,7 @@ export class ThreeRenderer implements CharacterRenderer {
     if (previous && previous !== action) previous.crossFadeTo(action, fade, false);
     this.currentAction = action;
     this.currentClip = name;
+    this.showProps();
     this.loop();
     return new Promise((resolve) => {
       const onFinish = (event: { action: THREE.AnimationAction }) => {
@@ -647,6 +655,7 @@ export class ThreeRenderer implements CharacterRenderer {
     const action = this.currentAction;
     this.endCurrent();
     if (!action) return;
+    this.showProps();
     if (this.idleAction) {
       this.idleAction.reset().play();
       action.crossFadeTo(this.idleAction, fade, false);
@@ -654,24 +663,30 @@ export class ThreeRenderer implements CharacterRenderer {
     this.loop();
   }
 
-  /** The clip to come back to: the idle clip, or the T-pose while that option is on. */
+  /** The clip to come back to: the T-pose while that option is on, else the character's pose, else the idle clip. */
   private get restAnimation(): string | undefined {
-    return (this.view.tPose && this.pack.tPoseAnimation) || this.pack.idleAnimation;
+    if (this.view.tPose && this.pack.tPoseAnimation) return this.pack.tPoseAnimation;
+    const pose = this.last?.pose;
+    return pose && this.clips[pose] ? pose : this.pack.idleAnimation;
   }
 
-  /** Swaps the clip under everything else after `tPose` changes. */
+  /** Swaps the clip under everything else after `tPose` or the character's pose changes. */
   private changeRest(fade = 0.2): void {
     const clip = this.restAnimation ? this.clips[this.restAnimation] : undefined;
     const old = this.idleAction;
     if (!clip || !old || old.getClip() === clip) return;
     const next = this.mixer.clipAction(clip);
     this.idleAction = next;
+    next.timeScale = this.view.idle ? 1 : 0;
     if (this.currentAction === next) this.endCurrent(); // it was played on its own
     else if (this.currentAction) old.stop(); // `stop` starts the new one
     else {
       next.reset().play();
       old.crossFadeTo(next, fade, false);
     }
+    this.showProps();
+    this.following = 0.4;
+    this.loop();
   }
 
   /** The clip playing now (the idle clip when nothing else does). */
@@ -691,10 +706,22 @@ export class ThreeRenderer implements CharacterRenderer {
    * Shows these props (keys of the pack's `props`) and hides the rest: a
    * weapon in the hand, a chair or a horse at the character's feet. `[]`
    * clears them. `play` doesn't change props, so games choose their own;
-   * `pack.animationInfo[name].props` lists what a clip is made for.
+   * `pack.animationInfo[name].props` lists what a clip is made for. A
+   * character resting in a pose has that pose's props on top.
    */
   setProps(names: readonly string[]): void {
     this.propNames = [...names];
+    this.showProps();
+  }
+
+  /** The props set, and those of the pose while the character rests in it. */
+  private get wantedProps(): string[] {
+    const rest = this.currentClip ? undefined : this.restAnimation;
+    return [...new Set([...this.propNames, ...((rest && this.pack.animationInfo?.[rest]?.props) || [])])];
+  }
+
+  private showProps(): void {
+    const names = this.wantedProps;
     for (const [name, object] of this.propObjects) {
       if (names.includes(name)) continue;
       object.removeFromParent();
@@ -707,7 +734,7 @@ export class ThreeRenderer implements CharacterRenderer {
 
   /** Builds missing props and hangs them on their bones. */
   private attachProps(character: CharacterData): void {
-    for (const name of this.propNames) {
+    for (const name of this.wantedProps) {
       const def = this.pack.props?.[name];
       if (!def || this.propObjects.has(name)) continue;
       const parent = def.bone ? this.root.getObjectByName(def.bone) : this.root;
@@ -745,8 +772,28 @@ export class ThreeRenderer implements CharacterRenderer {
   private updateBody(dt: number): void {
     this.hands?.restore();
     this.mixer.update(dt);
-    this.hands?.apply(!!this.currentClip && !!this.pack.animationInfo?.[this.currentClip]?.placedHands, dt);
+    const { playing } = this;
+    this.hands?.apply(!!playing && !!this.pack.animationInfo?.[playing]?.placedHands, dt);
     this.moveProps();
+    this.followPose(dt);
+  }
+
+  /** Keeps the head in the close-up when the character sits, kneels or lies in its pose. Stops once the pose is held. */
+  private followPose(dt: number): void {
+    if (!this.closeUp || this.following <= 0 || this.currentClip) return;
+    this.following -= dt;
+    const eyes = this.anchors.get('eyes');
+    const rest = this.pack.anchors?.eyes?.position;
+    if (!eyes || !rest) return;
+    const shift = new THREE.Vector3();
+    if (this.last?.pose && this.restAnimation === this.last.pose) {
+      this.root.updateWorldMatrix(true, true);
+      this.holder.worldToLocal(eyes.getWorldPosition(shift)).sub(new THREE.Vector3(rest[0], rest[1] + this.headLift, rest[2]));
+    }
+    const move = shift.clone().sub(this.poseShift);
+    this.poseShift.copy(shift);
+    this.camera.position.add(move);
+    if (this.controls) this.controls.target.add(move);
   }
 
   /**
@@ -900,11 +947,29 @@ export class ThreeRenderer implements CharacterRenderer {
     return new ThreeIcons(studio, this.pack.icons);
   }
 
-  /** Stands still in the idle pose, hair and cloth at rest: for pictures of a character that was just put together. */
+  /** Stands still in its pose, hair and cloth at rest: for pictures of a character that was just put together. */
   settle(): void {
     this.stop(0);
+    this.updateBody(0.5); // past any blending
+    if (this.idleAction) this.idleAction.time = 0;
     this.updateBody(1e-3);
     this.springs.reset();
+  }
+
+  /** Room the character takes up right now, with what it holds or sits on. */
+  bounds(): THREE.Box3 {
+    this.root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const at = new THREE.Vector3();
+    const head = (this.anchors.get('crown') ?? this.root).getWorldPosition(new THREE.Vector3());
+    this.root.traverse((o) => {
+      if ((o as THREE.Bone).isBone) box.expandByPoint(o.getWorldPosition(at));
+    });
+    if (box.isEmpty()) return box.setFromObject(this.root);
+    box.expandByPoint(head);
+    box.expandByScalar(0.15 * this.root.scale.y); // hands, soles and hair go past the joints
+    for (const object of this.propObjects.values()) box.expandByObject(object);
+    return box;
   }
 
   /** Draws the character through another camera. The canvas is this renderer's own: copy it before the next frame. */
