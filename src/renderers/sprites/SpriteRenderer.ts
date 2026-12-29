@@ -1,10 +1,11 @@
-import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptions } from '../../core/options';
+import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey, type ViewOptions } from '../../core/options';
 import type { PartRegistry } from '../../core/registry';
-import type { CharacterRenderer } from '../../core/renderer';
+import type { CharacterRenderer, StageChoice } from '../../core/renderer';
 import type { CharacterData } from '../../core/types';
 import { DIRECTIONS, turnDirection, type Direction } from '../../sprites/directions';
 import { SpritePlayer } from '../../sprites/player';
 import { frameRect } from '../../sprites/sheet';
+import { Backdrop } from '../backdrop';
 import type { AnimationInfo, ThreePack } from '../three/types';
 import { DEFAULT_SPRITE_OPTIONS, SpriteBaker, type SpriteOptions, type SpriteSheet } from './SpriteBaker';
 
@@ -21,7 +22,9 @@ function withFollowers(clips: Record<string, AnimationInfo>, name: string): stri
  */
 export class SpriteRenderer implements CharacterRenderer {
   readonly kind = 'sprites';
-  readonly viewOptions = ['speed', 'hidden', 'zoom', 'background'] as const;
+  readonly viewOptions: readonly ViewOptionKey[];
+  readonly scenes: readonly StageChoice[];
+  private readonly backdrop: Backdrop;
   readonly canvas = document.createElement('canvas');
   private readonly baker: SpriteBaker;
   private options: SpriteOptions = { ...DEFAULT_SPRITE_OPTIONS };
@@ -43,7 +46,12 @@ export class SpriteRenderer implements CharacterRenderer {
   constructor(
     readonly registry: PartRegistry,
     pack: ThreePack,
+    /** `scenes`: backgrounds people can pick (the `scene` view option); their `image` fills the view, not the sprites. */
+    options: { scenes?: readonly StageChoice[] } = {},
   ) {
+    this.backdrop = new Backdrop(options.scenes, () => this.paint());
+    this.scenes = this.backdrop.scenes;
+    this.viewOptions = ['speed', 'hidden', 'zoom', ...(this.scenes.length ? (['scene'] as const) : []), 'background'];
     this.baker = new SpriteBaker(registry, pack);
     this.clip = pack.idleAnimation ?? Object.keys(this.baker.clips)[0]!;
     this.canvas.className = 'cd-canvas-3d cd-canvas-sprites';
@@ -142,6 +150,7 @@ export class SpriteRenderer implements CharacterRenderer {
   setOptions(options: Partial<ViewOptions>): void {
     const hidden = this.view.hidden.join();
     this.view = mergeViewOptions(this.view, options);
+    this.backdrop.show(this.view.scene);
     if (this.character && hidden !== this.view.hidden.join()) void this.bake().catch(() => {});
     this.paint();
   }
@@ -223,6 +232,8 @@ export class SpriteRenderer implements CharacterRenderer {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    this.backdrop.draw(ctx, w, h);
     const clip = player.clips[player.playing]!;
     // Sized by the character, not the frame, so a wide swing doesn't shrink it unless it has to.
     const { size } = this.options;

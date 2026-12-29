@@ -32,3 +32,13 @@ describe('view options', () => {
     expect(withHidden(registry, character, [])).toBe(character);
   });
 });
+
+describe('surroundings options', () => {
+  it('keeps the scene and elements only when they are ids', () => {
+    const on = mergeViewOptions(DEFAULT_VIEW_OPTIONS, { scene: 'white', elements: ['chest', 4, 'chest', 'tree'], tPose: true });
+    expect([on.scene, on.elements, on.tPose]).toEqual(['white', ['chest', 'tree'], true]);
+    expect(mergeViewOptions(on, { scene: 5, elements: 'tree', tPose: 'no' })).toEqual(on);
+    expect(mergeViewOptions(on, { scene: null }).scene).toBeNull();
+    expect(DEFAULT_VIEW_OPTIONS.elements).toEqual([]);
+  });
+});

@@ -54,7 +54,12 @@
       "types": "./dist/types/content/psx/index.d.ts",
       "import": "./dist/lib/content-psx.js"
     },
-    "./stylized/*": "./dist/stylized/*"
+    "./content/stage": {
+      "types": "./dist/types/content/stage/index.d.ts",
+      "import": "./dist/lib/content-stage.js"
+    },
+    "./stylized/*": "./dist/stylized/*",
+    "./stage/*": "./dist/stage/*"
   },
   "files": [
     "dist"
@@ -62,7 +67,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:lib": "vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json && node scripts/copy-stylized.mjs",
+    "build:lib": "vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
     "prepare": "npm run build:lib",
     "preview": "vite preview",
     "test": "vitest run",

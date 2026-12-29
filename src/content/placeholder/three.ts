@@ -54,6 +54,7 @@ export const placeholderPackThree: ThreePack = {
   props: HUMANOID_PROPS,
   clipShoulders: HUMANOID_CLIP_SHOULDERS,
   idleAnimation: 'idle',
+  tPoseAnimation: 'tPose',
   // The face is geometry; the texture only carries what people paint on it.
   face: {
     size: 512,

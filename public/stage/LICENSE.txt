@@ -1,0 +1,14 @@
+Models of the backgrounds and props (fantasy.glb, village.glb, scifi.glb, nature.glb)
+
+By Quaternius, https://quaternius.com, from the free Standard versions of:
+- Fantasy Props MegaKit
+- Medieval Village MegaKit
+- Modular Sci-Fi MegaKit
+- Stylized Nature MegaKit
+
+License: CC0 1.0 Universal (public domain dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Downloaded from https://opengameart.org/users/quaternius. scripts/stage/build.mjs
+picked single models, shrank their textures and packed them. The pictures in
+scenes/ were rendered from them.

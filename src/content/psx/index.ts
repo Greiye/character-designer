@@ -126,6 +126,7 @@ export const psxPack: ThreePack = {
   props: HUMANOID_PROPS,
   clipShoulders: HUMANOID_CLIP_SHOULDERS,
   idleAnimation: 'idle',
+  tPoseAnimation: 'tPose',
   face: {
     size: 512,
     draw: (ctx, character, options) => drawFace(ctx, character, { ...options, layout: PSX_FACE_LAYOUT, features: ['eyes', 'brows', 'mouth'] }),

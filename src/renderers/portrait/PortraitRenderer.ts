@@ -1,8 +1,9 @@
 import type { FaceAnimationTarget, FaceState, Viseme } from '../../core/animator';
-import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptions } from '../../core/options';
+import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey, type ViewOptions } from '../../core/options';
 import type { PartRegistry } from '../../core/registry';
-import type { CharacterRenderer } from '../../core/renderer';
+import type { CharacterRenderer, StageChoice } from '../../core/renderer';
 import type { CharacterData } from '../../core/types';
+import { Backdrop } from '../backdrop';
 import { PortraitMotion } from './motion';
 import type { PortraitArt } from './types';
 
@@ -17,6 +18,8 @@ export interface PortraitOptions {
   animate?: boolean;
   /** Canvas to draw on, e.g. one of a game's. */
   canvas?: HTMLCanvasElement;
+  /** Backgrounds people can pick (the `scene` view option); their `image` fills the canvas. */
+  scenes?: readonly StageChoice[];
 }
 
 /**
@@ -25,10 +28,9 @@ export interface PortraitOptions {
  */
 export class PortraitRenderer<Pose = unknown> implements CharacterRenderer, FaceAnimationTarget {
   readonly kind = 'portrait';
-  readonly viewOptions = [
-    'idle', 'blink', 'speed', 'hairPhysics', 'hairBounce', 'wind', 'windStrength', 'windDirection',
-    'hidden', 'background', 'quality',
-  ] as const;
+  readonly viewOptions: readonly ViewOptionKey[];
+  readonly scenes: readonly StageChoice[];
+  private readonly backdrop: Backdrop;
   readonly canvas: HTMLCanvasElement;
   private view: ViewOptions = { ...DEFAULT_VIEW_OPTIONS };
   private readonly motion = new PortraitMotion();
@@ -44,6 +46,12 @@ export class PortraitRenderer<Pose = unknown> implements CharacterRenderer, Face
     readonly art: PortraitArt<Pose>,
     private readonly options: PortraitOptions = {},
   ) {
+    this.backdrop = new Backdrop(options.scenes, () => this.draw());
+    this.scenes = this.backdrop.scenes;
+    this.viewOptions = [
+      'idle', 'blink', 'speed', 'hairPhysics', 'hairBounce', 'wind', 'windStrength', 'windDirection',
+      'hidden', ...(this.scenes.length ? (['scene'] as const) : []), 'background', 'quality',
+    ];
     this.canvas = options.canvas ?? document.createElement('canvas');
     this.canvas.classList.add('cd-canvas-2d');
     this.resizeCanvas();
@@ -63,6 +71,7 @@ export class PortraitRenderer<Pose = unknown> implements CharacterRenderer, Face
     const quality = this.view.quality;
     this.view = mergeViewOptions(this.view, options);
     if (this.view.quality !== quality) this.resizeCanvas();
+    this.backdrop.show(this.view.scene);
     this.draw();
   }
 
@@ -133,7 +142,7 @@ export class PortraitRenderer<Pose = unknown> implements CharacterRenderer, Face
     const { width, height } = this.canvas;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    if (this.view.background) {
+    if (!this.backdrop.draw(ctx, width, height) && this.view.background) {
       ctx.fillStyle = this.view.background;
       ctx.fillRect(0, 0, width, height);
     }

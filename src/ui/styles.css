@@ -512,6 +512,40 @@
   display: none;
 }
 
+.cd-scenes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.cd-scene {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 3px 3px 5px;
+  border: 1px solid var(--cd-line);
+  border-radius: 9px;
+  background: var(--cd-panel-2);
+  color: var(--cd-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cd-scene-picture {
+  height: 58px;
+  border-radius: 6px;
+  background: var(--cd-panel) center 60% / cover no-repeat;
+}
+
+.cd-scene.is-selected {
+  border-color: var(--cd-accent);
+  box-shadow: inset 0 0 0 1px var(--cd-accent);
+  color: var(--cd-accent);
+}
+
 .cd-stat-left {
   margin-left: auto;
   font-size: 13px;
@@ -787,6 +821,7 @@
 .cd-view-btn:focus-visible,
 .cd-close-up:focus-visible,
 .cd-chip:focus-visible,
+.cd-scene:focus-visible,
 .cd-options-reset:focus-visible,
 .cd-designer input[type='range']:focus-visible {
   outline: 3px solid #7fb2ff;

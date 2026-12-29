@@ -90,6 +90,29 @@ function axe(ctx: BuildContext) {
   return g;
 }
 
+function dagger(ctx: BuildContext) {
+  const g = new THREE.Group();
+  add(g, rod(0.013, 0.11), flat(ctx, LEATHER), [0, 0, -0.005]);
+  add(g, new THREE.OctahedronGeometry(0.018), flat(ctx, GOLD), [0, 0, -0.07]);
+  add(g, box(0.022, 0.09, 0.02), flat(ctx, GOLD), [0, 0, 0.06]);
+  const blade = add(g, rod(0.026, 0.24, 4, 0.002), flat(ctx, STEEL), [0, 0, 0.19]);
+  blade.scale.x = 0.3;
+  return g;
+}
+
+function staff(ctx: BuildContext) {
+  const g = new THREE.Group();
+  add(g, rod(0.017, 1.5, 6, 0.021), flat(ctx, WOOD), [0, 0, 0.05]);
+  add(g, rod(0.03, 0.05), flat(ctx, GOLD), [0, 0, 0.78]);
+  for (const a of [0, 1, 2]) {
+    const s = new THREE.Vector3(0, 0.055, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), (a * Math.PI * 2) / 3);
+    limb(g, flat(ctx, GOLD), [0, 0, 0.79], [s.x, s.y, 0.86], 0.01, 0.009, 4);
+    limb(g, flat(ctx, GOLD), [s.x, s.y, 0.86], [s.x * 0.5, s.y * 0.5, 0.94], 0.009, 0.003, 4);
+  }
+  add(g, new THREE.OctahedronGeometry(0.036).scale(1, 1, 1.4), ctx.material(null, { color: '#6fd3ff', unlit: true }), [0, 0, 0.87]);
+  return g;
+}
+
 function shield(ctx: BuildContext) {
   const g = new THREE.Group();
   add(g, rod(0.27, 0.03, 10, 0.25), flat(ctx, WOOD), [0, 0, 0.03]);
@@ -321,6 +344,8 @@ export const HUMANOID_PROPS: Record<string, PropDef> = {
   rifle: held(GRIPS.rifle, rifle),
   bow: held(GRIPS.bow, bow, bowMotion),
   sword: held(GRIPS.blade, sword),
+  dagger: held(GRIPS.blade, dagger),
+  staff: held(GRIPS.blade, staff),
   axe: held(GRIPS.blade, axe),
   torch: held(GRIPS.bladeLeft, torch),
   lantern: held(GRIPS.blade, lantern, lanternMotion),

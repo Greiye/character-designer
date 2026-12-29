@@ -20,7 +20,7 @@ export const HUMANOID_BONES = [
 ] as const;
 export type HumanoidBone = (typeof HUMANOID_BONES)[number];
 
-const PARENT: Partial<Record<HumanoidBone, HumanoidBone>> = {
+export const PARENT: Partial<Record<HumanoidBone, HumanoidBone>> = {
   spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck',
   leftUpperArm: 'chest', leftLowerArm: 'leftUpperArm', leftHand: 'leftLowerArm',
   rightUpperArm: 'chest', rightLowerArm: 'rightUpperArm', rightHand: 'rightLowerArm',
@@ -210,11 +210,12 @@ export interface BindPose {
   /** Ends of the bones without a child joint. */
   tips: Partial<Record<HumanoidBone, THREE.Vector3>>;
 }
-const HUMANOID_BIND: BindPose = {
+export const HUMANOID_BIND: BindPose = {
   joints: BIND,
   tips: Object.fromEntries(Object.entries(TIPS_CM).map(([b, p]) => [b, new THREE.Vector3(...p).multiplyScalar(0.01)])),
 };
-const bindDir = (bone: HumanoidBone, bind: BindPose): THREE.Vector3 => {
+/** Which way a bone points at rest. */
+export const bindDir = (bone: HumanoidBone, bind: BindPose): THREE.Vector3 => {
   const child = CHILD[bone];
   const tip = child ? bind.joints[child] : bind.tips[bone]!;
   return tip.clone().sub(bind.joints[bone]).normalize();
@@ -252,6 +253,15 @@ const ARMS_DOWN: HumanoidPose = {
 /** Named poses the clips are built from. */
 export const HUMANOID_POSES = {
   bind: {},
+  /** Straight out and straight down, for checking clothes and for rigging tools. */
+  tPose: {
+    leftUpperArm: { aim: [1, 0, 0] }, leftLowerArm: { aim: [1, 0, 0] }, leftHand: { aim: [1, 0, 0] },
+    rightUpperArm: { aim: [-1, 0, 0] }, rightLowerArm: { aim: [-1, 0, 0] }, rightHand: { aim: [-1, 0, 0] },
+  },
+  aPose: {
+    leftUpperArm: { aim: [1, -1, 0] }, leftLowerArm: { aim: [1, -1, 0] }, leftHand: { aim: [1, -1, 0] },
+    rightUpperArm: { aim: [-1, -1, 0] }, rightLowerArm: { aim: [-1, -1, 0] }, rightHand: { aim: [-1, -1, 0] },
+  },
   idle: { ...ARMS_DOWN },
   breathe: { ...ARMS_DOWN, chest: { turn: [-0.03, 0, 0] }, head: { turn: [0.03, 0, 0] } },
   crouch: {
@@ -355,7 +365,7 @@ export function poseClip(name: string, keys: [number, HumanoidPose][], bind: Bin
 const P = HUMANOID_POSES;
 
 /**
- * Ready-made clips: `idle` (a held relaxed pose), actions, and a talking gesture loop.
+ * Ready-made clips: `idle` (a held relaxed pose), T-pose and A-pose, actions, and a talking gesture loop.
  * `stance` fills in bones a pose leaves alone, for bodies whose bind pose isn't a standing pose.
  */
 export function humanoidClips(bind: BindPose = HUMANOID_BIND, stance: HumanoidPose = {}): Record<string, THREE.AnimationClip> {
@@ -367,6 +377,8 @@ export function humanoidClips(bind: BindPose = HUMANOID_BIND, stance: HumanoidPo
     attack: clip('attack', [[0, P.idle], [0.18, P.windup], [0.3, P.punch], [0.5, P.punch], [0.8, P.idle]]),
     hit: clip('hit', [[0, P.idle], [0.08, P.flinch], [0.35, P.flinch], [0.75, P.idle]]),
     cheer: clip('cheer', [[0, P.idle], [0.2, P.cheer], [0.4, P.cheerWave], [0.6, P.cheer], [0.8, P.cheerWave], [1.0, P.cheer], [1.3, P.idle]]),
+    tPose: clip('tPose', [[0, P.tPose], [1, P.tPose]]),
+    aPose: clip('aPose', [[0, P.aPose], [1, P.aPose]]),
     talk: clip('talk', [[0, P.idle], [0.35, P.explain], [0.9, P.explain], [1.3, P.explain2], [1.8, P.explain2], [2.2, P.idle]]),
   };
 }

@@ -12,6 +12,7 @@ import {
   placeholderStats,
 } from '../content/placeholder';
 import { HUMANOID_FACE_LAYOUT } from '../content/humanoid';
+import { createStage } from '../content/stage';
 import { Layered2DRenderer, ImageCache } from '../renderers/layered2d';
 import { readFaceScan } from '../content/stylized/likeness';
 import { Designer } from '../ui';
@@ -25,6 +26,8 @@ const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPac
 // One face ships with the demo; scans people add are kept in their browser only.
 const scans = demoFaceScans(`${import.meta.env.BASE_URL}faces/my-face.face.json`, 'my-face');
 
+const stage = createStage(`${import.meta.env.BASE_URL}stage/`);
+
 /** The stylized and anime looks share their asset files, so switching between them downloads nothing. */
 let stylizedAssets: Promise<StylizedAssets> | null = null;
 async function stylizedRenderer(options: StylizedOptions): Promise<ThreeRendererType> {
@@ -34,7 +37,7 @@ async function stylizedRenderer(options: StylizedOptions): Promise<ThreeRenderer
   ]);
   stylizedAssets ??= loadStylizedAssets(`${import.meta.env.BASE_URL}stylized/`);
   stylizedAssets.catch(() => (stylizedAssets = null)); // try again next time
-  const renderer = new ThreeRenderer(registry, stylizedPack(await stylizedAssets, options));
+  const renderer = new ThreeRenderer(registry, stylizedPack(await stylizedAssets, options), { stage });
   return onMount(renderer, attachAnimationTest);
 }
 
@@ -77,7 +80,7 @@ const designer = new Designer(document.getElementById('app')!, {
           import('../renderers/three'),
           import('../content/placeholder/three'),
         ]);
-        const renderer = new ThreeRenderer(registry, placeholderPackThree);
+        const renderer = new ThreeRenderer(registry, placeholderPackThree, { stage });
         return onMount(renderer, attachAnimationTest);
       },
     },
@@ -86,7 +89,7 @@ const designer = new Designer(document.getElementById('app')!, {
       label: 'PSX',
       create: async () => {
         const [{ ThreeRenderer }, { psxPack }] = await Promise.all([import('../renderers/three'), import('../content/psx')]);
-        return onMount(new ThreeRenderer(registry, psxPack), attachAnimationTest);
+        return onMount(new ThreeRenderer(registry, psxPack, { stage }), attachAnimationTest);
       },
     },
     {
@@ -94,7 +97,7 @@ const designer = new Designer(document.getElementById('app')!, {
       label: 'Portrait',
       create: async () => {
         const [{ PortraitRenderer }, { portraitArt }] = await Promise.all([import('../renderers/portrait'), import('../content/portrait')]);
-        const renderer = new PortraitRenderer(registry, portraitArt);
+        const renderer = new PortraitRenderer(registry, portraitArt, { scenes: stage.scenes });
         return onMount(renderer, attachTalkTest);
       },
     },
@@ -107,7 +110,7 @@ const designer = new Designer(document.getElementById('app')!, {
           import('../content/placeholder/three'),
           import('./sprites'),
         ]);
-        const renderer = new SpriteRenderer(registry, placeholderPackThree);
+        const renderer = new SpriteRenderer(registry, placeholderPackThree, { scenes: stage.scenes });
         void renderer.setSpriteOptions(savedSpriteOptions());
         attachSpriteControls(renderer, { name: () => designer.store.get().name, download: window.self === window.top });
         return renderer;
@@ -131,7 +134,7 @@ const REACTIONS: Record<string, { expression: string; ms: number; line?: string 
   wave: { expression: 'laugh', ms: 1600, line: 'Hey!' },
 };
 
-/** For packs without `animationInfo` (the stylized and anime looks have only these clips). */
+/** For packs without `animationInfo`. */
 const BASIC_CLIPS: Record<string, AnimationInfo> = Object.fromEntries(
   ['Jump', 'Attack', 'Hit', 'Cheer'].map((label) => [label.toLowerCase(), { label, group: 'Basics' }]),
 );
@@ -200,7 +203,7 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     );
   select.onchange = showGroup;
   showGroup();
-  row().append(select, btn('Stop', () => playClip('idle')), input, btn('Talk', talk));
+  row().append(select, btn('Stop', stop), input, btn('Talk', talk));
 
   function playClip(name: string) {
     renderer.setProps(info[name]?.props ?? []);
@@ -209,6 +212,11 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     if (!reaction) return;
     void current.react(reaction.expression, reaction.ms);
     if (reaction.line) void current.talk(reaction.line);
+  }
+  /** Back to standing: the idle clip, or the T-pose while that option is on. */
+  function stop() {
+    renderer.setProps([]);
+    renderer.stop();
   }
   function talk() {
     void current.talk(input.value);
