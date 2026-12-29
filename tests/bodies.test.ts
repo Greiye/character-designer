@@ -31,7 +31,7 @@ const file = (path: string) => readFileSync(`${process.cwd()}/public/stylized/${
 const binary = (path: string) => { const b = file(path); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
 const human = new HumanAsset(JSON.parse(file('body.json').toString()) as HumanMeta, binary('body.bin'), {
   meta: JSON.parse(file('gear.json').toString()) as GearMeta, buffer: binary('gear.bin'),
-});
+}, { meta: JSON.parse(file('wardrobe.json').toString()) as GearMeta, buffer: binary('wardrobe.bin') });
 
 describe('body types', () => {
   it('are male or female, with the same five builds for both and two more female ones', () => {

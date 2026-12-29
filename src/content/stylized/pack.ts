@@ -87,18 +87,20 @@ async function fetchOk(url: string): Promise<Response> {
   return response;
 }
 
-/** Loads the stylized asset folder (`body`, `gear` and the textures). */
+/** Loads the stylized asset folder (`body`, `gear`, `wardrobe` and the textures). */
 export async function loadStylizedAssets(baseUrl: string): Promise<StylizedAssets> {
   const at = (file: string) => `${baseUrl.replace(/\/?$/, '/')}${file}`;
-  const [meta, buffer, gearMeta, gear, images] = await Promise.all([
+  const [meta, buffer, gearMeta, gear, wardrobeMeta, wardrobe, images] = await Promise.all([
     fetchOk(at('body.json')).then((r) => r.json() as Promise<HumanMeta>),
     fetchOk(at('body.bin')).then((r) => r.arrayBuffer()),
     fetchOk(at('gear.json')).then((r) => r.json() as Promise<GearMeta>),
     fetchOk(at('gear.bin')).then((r) => r.arrayBuffer()),
+    fetchOk(at('wardrobe.json')).then((r) => r.json() as Promise<GearMeta>),
+    fetchOk(at('wardrobe.bin')).then((r) => r.arrayBuffer()),
     Promise.all(TEXTURES.map((f) => loadImage(at(`${f}.webp`)))),
   ]);
   return {
-    human: new HumanAsset(meta, buffer, { meta: gearMeta, buffer: gear }),
+    human: new HumanAsset(meta, buffer, { meta: gearMeta, buffer: gear }, { meta: wardrobeMeta, buffer: wardrobe }),
     images: Object.fromEntries(TEXTURES.map((name, i) => [name, images[i]!])) as StylizedAssets['images'],
   };
 }
@@ -205,6 +207,13 @@ const CLOTH: { parts: string[]; net: string; legs?: boolean; point(s: ClothSpot)
     net: 'drape.idx',
     // Tucked under the belt; the sleeves are wide and hollow.
     point: ({ along }) => ({ slack: along >= 0 ? 0.004 + 0.13 * ramp(along, 0.45, 1) : 0, inward: 0.004 + 0.035 * ramp(along, 0.6, 1) }),
+  },
+  {
+    // Knee-length: it follows the thighs, and swings below them.
+    parts: ['fullSkirt'],
+    net: 'skirt.idx',
+    legs: true,
+    point: ({ y, hips }) => ({ slack: 0.12 * ramp(hips - 0.12 - y, 0, 0.35), inward: 0.002 }),
   },
   {
     parts: ['robeSkirt'],
@@ -606,7 +615,8 @@ class Figure {
 
   /** Asset name of a garment; the ready-made outfits have a cut for each body mesh. */
   private garmentId(name: string): string {
-    return name.startsWith('q.') ? `${name}.${this.sex}` : `g.${name}`;
+    const own = `${name.startsWith('q.') ? '' : 'g.'}${name}.${this.sex}`; // fitted to each sex
+    return this.assets.human.garment(own) ? own : `g.${name}`;
   }
 
   /** A piece of a ready-made Quaternius outfit: rides on the clothing base as it was modeled. */
@@ -653,7 +663,7 @@ class Figure {
   private addGarment(name: string, outfit: Outfit): void {
     if (name.startsWith('q.')) return this.addOutfitPiece(name);
     const { human } = this.assets;
-    const id = `g.${name}`;
+    const id = this.garmentId(name);
     const made = this.shared.cuts.get(name, this.sex);
     const info = made ?? human.garment(id)!;
     const seen = outfit.seen[name];
@@ -1166,14 +1176,14 @@ class Figure {
   }
 
   /** Drops skin triangles the outfit covers, so nothing pokes through. */
-  private hideCovered({ garments, seen, kept }: Outfit): void {
+  private hideCovered({ garments, seen, lined, kept }: Outfit): void {
     const { human } = this.assets;
     const all = this.skinIndex;
     const covered = new Uint8Array(Math.ceil(all.length / 24));
     for (const name of garments) {
       const mask = `hide.${this.sex}.${this.garmentId(name)}`;
       // A garment that is partly left out doesn't cover all it could.
-      if (!seen[name] && !kept[name] && human.has(mask)) human.raw(mask).forEach((bits, i) => (covered[i] = covered[i]! | bits));
+      if ((!seen[name] || lined.includes(name)) && !kept[name] && human.has(mask)) human.raw(mask).forEach((bits, i) => (covered[i] = covered[i]! | bits));
     }
     this.shared.cuts.covered(garments.filter((name) => !kept[name]), this.sex, seen)?.forEach((bits, i) => (covered[i] = covered[i]! | bits));
     if (this.anime) {

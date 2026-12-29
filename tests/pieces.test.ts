@@ -106,7 +106,7 @@ describe('leaving a piece off', () => {
     const bin = file(name);
     return bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer;
   };
-  const human = new HumanAsset(JSON.parse(file('body.json').toString()) as HumanMeta, buffer('body.bin'), { meta: JSON.parse(file('gear.json').toString()) as GearMeta, buffer: buffer('gear.bin') });
+  const human = new HumanAsset(JSON.parse(file('body.json').toString()) as HumanMeta, buffer('body.bin'), { meta: JSON.parse(file('gear.json').toString()) as GearMeta, buffer: buffer('gear.bin') }, { meta: JSON.parse(file('wardrobe.json').toString()) as GearMeta, buffer: buffer('wardrobe.bin') });
   const [px, sy, sz] = [human.floats('pos.average'), human.floats('spot.y'), human.floats('spot.z')];
   /** Middles of the shapes of a garment that are worn. */
   const shapes = (c: CharacterData, name: string) => {

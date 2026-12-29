@@ -50,9 +50,13 @@ beforeAll(() => {
 const open = () => {
   const bin = file('body.bin');
   const gear = file('gear.bin');
+  const wardrobe = file('wardrobe.bin');
   const human = new HumanAsset(JSON.parse(file('body.json').toString()) as HumanMeta, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer, {
     meta: JSON.parse(file('gear.json').toString()) as GearMeta,
     buffer: gear.buffer.slice(gear.byteOffset, gear.byteOffset + gear.byteLength) as ArrayBuffer,
+  }, {
+    meta: JSON.parse(file('wardrobe.json').toString()) as GearMeta,
+    buffer: wardrobe.buffer.slice(wardrobe.byteOffset, wardrobe.byteOffset + wardrobe.byteLength) as ArrayBuffer,
   });
   const image = document.createElement('img');
   const renderer = new ThreeRenderer(registry, stylizedPack({ human, images: new Proxy({}, { get: () => image }) } as unknown as StylizedAssets));

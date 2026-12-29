@@ -72,34 +72,42 @@ export interface Morph {
   scale: number;
 }
 
-/** `gear.json`: more garments on the same base vertices, with their own binary file. */
+/** `gear.json` and `wardrobe.json`: more garments on the same base vertices, each with its own binary file. */
 export type GearMeta = Pick<HumanMeta, 'parts' | 'sections'>;
 
-/** Decoded view on `body.bin`, and on `gear.bin` if there is one. */
+/** Decoded view on `body.bin`, and on the garment files that come with it. */
 export class HumanAsset {
   private readonly cache = new Map<string, Morph | null>();
+  private readonly files: readonly { meta: GearMeta; buffer: ArrayBuffer }[];
   constructor(
     readonly meta: HumanMeta,
-    private readonly buffer: ArrayBuffer,
-    private readonly gear?: { meta: GearMeta; buffer: ArrayBuffer },
-  ) {}
+    buffer: ArrayBuffer,
+    ...garments: readonly { meta: GearMeta; buffer: ArrayBuffer }[]
+  ) {
+    this.files = [{ meta, buffer }, ...garments];
+  }
 
   has(name: string): boolean {
     return !!this.section(name);
   }
 
+  private fileOf(name: string): { meta: GearMeta; buffer: ArrayBuffer } | undefined {
+    return this.files.find(({ meta }) => name in meta.sections);
+  }
+
   private section(name: string): Section | undefined {
-    return this.meta.sections[name] ?? this.gear?.meta.sections[name];
+    return this.fileOf(name)?.meta.sections[name];
   }
 
   garment(name: string): GarmentInfo | undefined {
-    return this.meta.parts[name] ?? this.gear?.meta.parts[name];
+    return this.files.find(({ meta }) => name in meta.parts)?.meta.parts[name];
   }
 
   raw(name: string): Num {
-    const s = this.section(name);
-    if (!s) throw new Error(`Stylized asset has no "${name}"`);
-    const buffer = name in this.meta.sections ? this.buffer : this.gear!.buffer;
+    const file = this.fileOf(name);
+    if (!file) throw new Error(`Stylized asset has no "${name}"`);
+    const { buffer } = file;
+    const s = file.meta.sections[name]!;
     switch (s.t) {
       case 'i16': return new Int16Array(buffer, s.o, s.n);
       case 'u16': return new Uint16Array(buffer, s.o, s.n);

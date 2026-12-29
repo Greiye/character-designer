@@ -97,6 +97,10 @@ export const ICONS_2D: Record<string, LayerDef[]> = {
     [shape('M 170 160 H 342 V 200 H 170 Z'), 'outfitSecondary'],
   ),
   'bottom.skirt': icon([shape('M 172 172 H 340 Q 372 330 398 500 Q 256 530 114 500 Q 140 330 172 172 Z') + line('M 168 208 Q 256 218 344 208') + mirrored(line('M 214 240 Q 196 380 180 500'))+ line('M 256 240 V 512'), 'pants']),
+  'bottom.dress': icon([shape('M 160 172 H 352 L 372 600 H 286 L 256 300 L 226 600 H 140 Z') + line('M 256 178 V 300') + line('M 162 206 H 350') + mirrored(line('M 200 240 L 184 590', LIGHT, 6)), 'pants']),
+  'bottom.fullSkirt': icon([shape('M 190 172 H 322 Q 350 300 424 520 Q 380 556 340 536 Q 298 566 256 542 Q 214 566 172 536 Q 132 556 88 520 Q 162 300 190 172 Z') + mirrored(line('M 214 200 Q 200 380 172 530')) + line('M 256 220 V 536'), 'pants']),
+  'bottom.pencil': icon([shape('M 186 172 H 326 Q 366 260 362 340 L 344 560 H 168 L 150 340 Q 146 260 186 172 Z') + mirrored(line('M 212 180 Q 206 214 210 240')) + line('M 170 536 H 342'), 'pants']),
+  'bottom.gown': icon([shape('M 200 140 H 312 Q 344 220 336 320 L 330 430 Q 346 520 426 592 Q 256 636 86 592 Q 166 520 182 430 L 176 320 Q 168 220 200 140 Z') + mirrored(line('M 216 420 Q 206 520 160 600')) + line('M 256 430 V 610'), 'pants']),
   'bottom.trunks': icon(
     [shape('M 156 192 H 356 L 386 480 H 272 L 256 340 L 240 480 H 126 Z') + shape('M 154 186 H 358 V 226 H 154 Z', LIGHT) + line('M 256 230 V 340'), 'pants'],
     [mirrored(shape('M 152 230 L 174 230 L 148 480 H 126 Z')) + mirrored(line('M 252 212 Q 232 250 240 292', LINE, 8) + line('M 252 212 Q 232 250 240 292', BASE, 4)), 'outfitSecondary'],

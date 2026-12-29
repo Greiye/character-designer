@@ -22,6 +22,10 @@ const BEACH = { tags: ['beach'], random: false };
 const SWIM = ['#e2557f', '#2a9fb0', '#8fce3a', '#f2b63c', '#d9402f', '#2b5fb8', '#22242c', '#f4f1e8'];
 const TRUNKS = ['#2f8f5b', '#c8452f', '#2b6fc2', '#d9b98a', '#f2b63c', '#22242c', '#e2557f', '#f4f1e8'];
 const DENIM = ['#4f7196', '#7f9fbf', '#2f4563', '#22242c', '#e8e4d8', '#8b5a4a'];
+/** Dresses are a top and a skirt cut from one piece: in the same color they read as one. */
+const DRESS = ['#7a6bb0', '#8b1e2d', '#1f6f78', '#22242c', '#d98aa0', '#2d5a3d', '#c9a227', '#f4f1e8'];
+const dressy = (channel: string) => ({ palettes: { [channel]: DRESS } });
+const dress = (top: string, bottom: string, color: string, shoes: string) => ({ parts: clothes(top, bottom), tints: { outfitPrimary: color, pants: color, outfitSecondary: '#f4f1e8', shoes } });
 const swimTop = { palettes: { outfitPrimary: SWIM } };
 const swimBottom = { palettes: { pants: TRUNKS } };
 const beachSet = (id: string, label: string, parts: { top: string; bottom: string; shoes: string; hat?: string; glasses?: string }, tints: Record<string, string>) => ({
@@ -70,7 +74,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'beard', label: 'Facial hair', category: 'hair', optional: true, tintChannels: ['hair'] },
     // Clothes: painted onto the body in 3D, in this order.
     { id: 'bottom', label: 'Bottom', category: 'outfit', defaultPart: 'bottom.pants', tintChannels: ['pants'] },
-    { id: 'top', label: 'Top', category: 'outfit', defaultPart: 'top.jacket', tintChannels: ['outfitPrimary', 'outfitSecondary'] },
+    { id: 'top', label: 'Top', category: 'outfit', defaultPart: 'top.jacket', tintChannels: ['outfitPrimary', 'outfitSecondary', 'accent'] },
     { id: 'shoes', label: 'Shoes', category: 'outfit', defaultPart: 'shoes.basic', tintChannels: ['shoes'] },
     { id: 'gloves', label: 'Gloves', category: 'outfit', optional: true, emptyChance: 0.7, tintChannels: ['gloves'] },
     // Armor: meshes worn over the clothes. Helmets are hats, so it is one or the other.
@@ -143,6 +147,10 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'bottom.shorts', slot: 'bottom', label: 'Shorts' },
     { id: 'bottom.robe', slot: 'bottom', label: 'Robe skirt' },
     { id: 'bottom.skirt', slot: 'bottom', label: 'Skirt' },
+    { id: 'bottom.dress', slot: 'bottom', label: 'Dress trousers' },
+    { id: 'bottom.fullSkirt', slot: 'bottom', label: 'Full skirt', ...dressy('pants') },
+    { id: 'bottom.pencil', slot: 'bottom', label: 'Pencil skirt', ...dressy('pants') },
+    { id: 'bottom.gown', slot: 'bottom', label: 'Gown skirt', ...dressy('pants') },
     { id: 'bottom.trunks', slot: 'bottom', label: 'Swim trunks', ...swimBottom, ...BEACH },
     { id: 'bottom.briefs', slot: 'bottom', label: 'Swim briefs', ...swimBottom, ...BEACH },
     { id: 'bottom.denim', slot: 'bottom', label: 'Denim shorts', palettes: { pants: DENIM }, ...BEACH },
@@ -156,6 +164,10 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'top.shirt', slot: 'top', label: 'Short-sleeve shirt' },
     { id: 'top.sweater', slot: 'top', label: 'Turtleneck' },
     { id: 'top.hoodie', slot: 'top', label: 'Hoodie' },
+    { id: 'top.camisole', slot: 'top', label: 'Camisole', ...dressy('outfitPrimary') },
+    { id: 'top.halter', slot: 'top', label: 'Halter top', ...dressy('outfitPrimary') },
+    { id: 'top.suit', slot: 'top', label: 'Suit jacket and tie' },
+    { id: 'top.tuxedo', slot: 'top', label: 'Dinner jacket' },
     { id: 'top.tank', slot: 'top', label: 'Tank top', ...BEACH },
     { id: 'top.openShirt', slot: 'top', label: 'Open shirt', ...swimTop, ...BEACH },
     { id: 'top.tied', slot: 'top', label: 'Tied top', ...swimTop, ...BEACH },
@@ -290,6 +302,12 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'streetwear', label: 'Streetwear', category: 'outfit', parts: clothes('top.hoodie', 'bottom.cargo'), tints: { outfitPrimary: '#6d7a8c', outfitSecondary: '#ffffff', pants: '#3a4150', shoes: '#e6e1d3' } },
     { id: 'turtleneck', label: 'Turtleneck', category: 'outfit', parts: clothes('top.sweater', 'bottom.fitted'), tints: { outfitPrimary: '#e6e1d3', outfitSecondary: '#c9a227', pants: '#3a4150', shoes: '#6b4423' } },
     { id: 'summer', label: 'Shirt and skirt', category: 'outfit', parts: clothes('top.shirt', 'bottom.skirt'), tints: { outfitPrimary: '#dfe4ea', outfitSecondary: '#1f4e79', pants: '#2d4a6b', shoes: '#6b4423' } },
+    { id: 'dress-summer', label: 'Summer dress', category: 'outfit', ...dress('top.camisole', 'bottom.fullSkirt', '#7a6bb0', '#d8d2c0') },
+    { id: 'dress-midi', label: 'Halter dress', category: 'outfit', ...dress('top.halter', 'bottom.pencil', '#1f6f78', '#2b2220') },
+    { id: 'dress-gown', label: 'Evening gown', category: 'outfit', ...dress('top.halter', 'bottom.gown', '#8b1e2d', '#1a1a1a') },
+    { id: 'suit', label: 'Suit and tie', category: 'outfit', parts: clothes('top.suit', 'bottom.dress'), tints: { outfitPrimary: '#2a3350', outfitSecondary: '#e9eef4', pants: '#2a3350', shoes: '#2b2220', accent: '#b5323a' } },
+    { id: 'suit-skirt', label: 'Skirt suit', category: 'outfit', parts: clothes('top.suit', 'bottom.pencil'), tints: { outfitPrimary: '#4a4f57', outfitSecondary: '#ffffff', pants: '#4a4f57', shoes: '#1a1a1a', accent: '#7d4fa0' } },
+    { id: 'tuxedo', label: 'Tuxedo', category: 'outfit', parts: clothes('top.tuxedo', 'bottom.dress'), tints: { outfitPrimary: '#f4f1e8', outfitSecondary: '#ffffff', pants: '#1e1f24', shoes: '#1a1a1a', accent: '#1e1f24' } },
     beachSet('trunks', 'Beach: trunks', { top: 'top.none', bottom: 'bottom.trunks', shoes: 'shoes.flipflops', glasses: 'glasses.shades' }, { outfitPrimary: '#2f8f5b', outfitSecondary: '#ffffff', pants: '#2f8f5b', shoes: '#d9b98a' }),
     beachSet('tank', 'Beach: tank top', { top: 'top.tank', bottom: 'bottom.trunks', shoes: 'shoes.sandals', hat: 'hat.capBack' }, { outfitPrimary: '#f4f1e8', outfitSecondary: '#2b5fb8', pants: '#c8452f', shoes: '#6b4423', accent: '#2980b9' }),
     beachSet('shirt', 'Beach: open shirt', { top: 'top.openShirt', bottom: 'bottom.trunks', shoes: 'shoes.flipflops' }, { outfitPrimary: '#2a9fb0', outfitSecondary: '#f4f1e8', pants: '#d9b98a', shoes: '#6b4423' }),
