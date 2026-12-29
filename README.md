@@ -74,7 +74,7 @@ const { character, warnings } = importCharacter(jsonText, registry);
 
 ## View options
 
-**Options** over the preview has switches and sliders for idle movement, blinking, animation speed, hair and accessory physics, cloth physics, soft chest and hips, wind, which extras show, detail, light, camera, background and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
+**Options** over the preview has switches and sliders for idle movement, blinking, animation speed, hair and accessory physics, cloth physics, soft chest and hips, wind, which extras show, a filter, detail, light, camera, background and quality. Each view lists what it supports. They describe how a character is shown, not the character, so they are kept in the browser (next to the autosave) and never go into the JSON.
 
 Games set the same things on the renderer, or give the designer other starting values:
 
@@ -83,6 +83,14 @@ renderer.setOptions({ wind: true, windStrength: 0.8, windDirection: 90, clothLoo
 new Designer(container, { registry, renderers, viewOptions: { quality: 'medium' } });
 designer.setViewOptions({ hidden: ['hat'] });
 ```
+
+**Filters** redraw either 3D look: `flat` (plain colors, no light), `cel` (stepped shade and ink lines), `comic` (halftone dots, heavy lines), `sketch` (pencil hatching) and `pixel` (big pixels). `outline` sets the line thickness, 0 for none:
+
+```ts
+renderer.setOptions({ filter: 'cel', outline: 1.5 });
+```
+
+They work on whatever materials a pack uses (`src/renderers/three/filters.ts`), so new looks and parts get them for free; unlit materials keep their color. A game that draws `renderer.object` in its own scene can use the shading without the lines and pixels: `const f = new CharacterFilters(); f.set('cel', 1, 1);` then `f.prepare(renderer.object)` after each `render(character)`.
 
 `ViewOptions` in `src/core/options.ts` documents every field, with defaults and ranges. Only optional slots and those marked `hideable` can be hidden, so a character is always dressed. A pack adds its own options with `viewOptions` and `setOptions`. `designer.stageFooter` is a bar under the preview for a page's own controls.
 

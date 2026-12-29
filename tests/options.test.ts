@@ -14,6 +14,12 @@ describe('view options', () => {
     expect(DEFAULT_VIEW_OPTIONS.hidden).toEqual([]);
   });
 
+  it('takes known filters only and keeps the outline in range', () => {
+    const next = mergeViewOptions(DEFAULT_VIEW_OPTIONS, { filter: 'cel', outline: 9 });
+    expect([next.filter, next.outline]).toEqual(['cel', 2]);
+    expect(mergeViewOptions(next, { filter: 'sepia' }).filter).toBe('cel');
+  });
+
   it('hides hair, gloves, armor and extras, never the body, face or clothes that must be worn', () => {
     expect(hideableSlots(registry).map((s) => s.id)).toEqual([
       'hair', 'beard', 'gloves', 'chest', 'shoulders', 'arms', 'belt', 'legs', 'back', 'hat', 'glasses', 'earrings', 'neck',

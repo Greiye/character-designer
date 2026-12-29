@@ -9,11 +9,11 @@ type ToggleKey = { [K in ViewOptionKey]: ViewOptions[K] extends boolean ? K : ne
 
 type Row =
   | { type: 'toggle'; key: ToggleKey; label: string }
-  /** `needs`: the toggle that has to be on for the slider to do anything. */
-  | { type: 'slider'; key: NumberKey; label: string; needs?: ToggleKey; show(value: number): string }
+  /** `needs`: the toggle that has to be on, or the test that has to pass, for the slider to do anything. */
+  | { type: 'slider'; key: NumberKey; label: string; needs?: ToggleKey | ((values: ViewOptions) => boolean); show(value: number): string }
   | { type: 'slots'; key: 'hidden' }
   | { type: 'color'; key: 'background'; label: string }
-  | { type: 'choice'; key: 'quality' | 'textureStyle'; label: string; choices: [string, string][] };
+  | { type: 'choice'; key: 'quality' | 'textureStyle' | 'filter'; label: string; choices: [string, string][] };
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const degrees = (v: number) => `${Math.round(v)}°`;
@@ -21,6 +21,10 @@ const SIDES = ['Front', 'Front right', 'Right', 'Back right', 'Back', 'Back left
 const side = (v: number) => SIDES[((Math.round(v / 45) % 8) + 8) % 8]!;
 
 const GROUPS: { label: string; rows: Row[] }[] = [
+  { label: 'Filter', rows: [
+    { type: 'choice', key: 'filter', label: 'Filter', choices: [['none', 'None'], ['flat', 'Flat'], ['cel', 'Cel shaded'], ['comic', 'Comic'], ['sketch', 'Sketch'], ['pixel', 'Pixel']] },
+    { type: 'slider', key: 'outline', label: 'Outline', needs: (v) => v.filter !== 'none' && v.filter !== 'flat', show: percent },
+  ] },
   { label: 'Motion', rows: [
     { type: 'toggle', key: 'idle', label: 'Idle movement' },
     { type: 'toggle', key: 'blink', label: 'Blinking' },
@@ -163,7 +167,7 @@ export class OptionsPanel {
         if (Number(input.value) !== now) input.value = String(now);
         value.textContent = row.show(now);
         input.setAttribute('aria-valuetext', row.show(now));
-        input.disabled = !!row.needs && !this.values[row.needs];
+        input.disabled = typeof row.needs === 'function' ? !row.needs(this.values) : !!row.needs && !this.values[row.needs];
         line.classList.toggle('is-off', input.disabled);
       });
       return [line];
