@@ -15,6 +15,8 @@ import type { Stats } from './stats';
 export type SlotId = string;
 export type PartId = string;
 export type TintChannelId = string;
+/** One piece of a part, e.g. `shoulders.left`. Unique in the registry. */
+export type PieceId = string;
 export type CategoryId = string;
 
 /** A hex color, `#rrggbb`. */
@@ -48,6 +50,16 @@ export interface SlotDef {
   emptyChance?: number;
 }
 
+/** A piece of a part that can be left off, e.g. one of two shoulder caps. */
+export interface PieceDef {
+  id: PieceId;
+  label: string;
+  /** Row it shows in, e.g. `Elbows` for a left and a right one. Defaults to the slot's label. */
+  group?: string;
+  /** What the other pieces sit on: without it, none of the part is worn. */
+  base?: boolean;
+}
+
 /** One option for a slot. Renderer assets live in asset packs keyed by `id`. */
 export interface PartDef {
   id: PartId;
@@ -61,6 +73,8 @@ export interface PartDef {
    * first one here; a custom color stays.
    */
   palettes?: Record<TintChannelId, HexColor[]>;
+  /** Pieces that can be worn one by one. The slot must be optional. */
+  pieces?: PieceDef[];
 }
 
 /** Parts (and colors) put on together, e.g. a full armor set. The character only stores the parts. */
@@ -107,6 +121,8 @@ export interface CharacterData {
   registry: string;
   /** Equipped part per slot. `null` means an optional slot left empty. */
   parts: Record<SlotId, PartId | null>;
+  /** Pieces of the worn parts that are left off, e.g. `shoulders.left`. Left out when everything is on. */
+  piecesOff?: PieceId[];
   tints: Record<TintChannelId, HexColor>;
   /** Free-form data owned by other tools (lore links, stats...). Preserved on import and export. */
   meta: Record<string, unknown>;

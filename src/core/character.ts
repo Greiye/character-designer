@@ -1,4 +1,5 @@
 import { hslToHex, normalizeHex } from './color';
+import { keepPiecesOff } from './pieces';
 import type { PartRegistry } from './registry';
 import { pick, type Rng } from './rng';
 import {
@@ -56,7 +57,7 @@ export function defaultTints(registry: PartRegistry): Record<TintChannelId, HexC
   return tints;
 }
 
-/** Equip a part (or clear an optional slot with `null`). Returns a new object. */
+/** Equip a part with all its pieces (or clear an optional slot with `null`). Returns a new object. */
 export function setPart(
   registry: PartRegistry,
   character: CharacterData,
@@ -71,7 +72,7 @@ export function setPart(
     throw new Error(`Part "${partId}" doesn't fit slot "${slot}"`);
   }
   const parts = { ...character.parts, [slot]: partId };
-  return { ...character, parts, tints: recolor(registry, character, parts), updated: now() };
+  return keepPiecesOff(registry, { ...character, parts, tints: recolor(registry, character, parts), updated: now() }, [slot]);
 }
 
 /** Moves colors that came from the old parts' palettes onto the new ones' (a race's skin tones). Custom colors stay. */
@@ -102,15 +103,16 @@ export function setTint(
 export function applySet(registry: PartRegistry, character: CharacterData, setId: string): CharacterData {
   const set = registry.sets.find((s) => s.id === setId);
   if (!set) throw new Error(`Unknown set "${setId}"`);
-  return { ...character, parts: { ...character.parts, ...set.parts }, tints: { ...character.tints, ...set.tints }, updated: now() };
+  const next = { ...character, parts: { ...character.parts, ...set.parts }, tints: { ...character.tints, ...set.tints }, updated: now() };
+  return keepPiecesOff(registry, next, Object.keys(set.parts));
 }
 
-/** Whether the character wears every part of a set, in the set's colors. */
+/** Whether the character wears every part of a set, whole and in the set's colors. */
 export function wearsSet(registry: PartRegistry, character: CharacterData, setId: string): boolean {
   const set = registry.sets.find((s) => s.id === setId);
   return (
     !!set &&
-    Object.entries(set.parts).every(([slot, part]) => (character.parts[slot] ?? null) === part) &&
+    Object.entries(set.parts).every(([slot, part]) => (character.parts[slot] ?? null) === part && !character.piecesOff?.some((id) => registry.pieceOwner(id)?.slot === slot)) &&
     Object.entries(set.tints ?? {}).every(([channel, color]) => character.tints[channel] === color)
   );
 }
@@ -121,7 +123,7 @@ export function wearsSet(registry: PartRegistry, character: CharacterData, setId
  * sliders to 0, and a face scan is taken off.
  */
 export function resetCharacter(registry: PartRegistry, character: CharacterData, defaultExpression?: string): CharacterData {
-  const { shape: _shape, likeness: _likeness, ...rest } = character;
+  const { shape: _shape, likeness: _likeness, piecesOff: _pieces, ...rest } = character;
   return {
     ...rest,
     ...(character.face ? { face: { expression: defaultExpression ?? character.face.expression } } : {}),
@@ -177,5 +179,5 @@ export function randomizeCharacter(
         : hslToHex(rng() * 360, 0.35 + rng() * 0.5, 0.3 + rng() * 0.45);
   }
 
-  return { ...character, parts, tints, updated: now() };
+  return keepPiecesOff(registry, { ...character, parts, tints, updated: now() }, slots);
 }

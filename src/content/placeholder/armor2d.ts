@@ -3,7 +3,7 @@
  * legs (and pants, shoes, gloves) only has a picture for its option thumbnail.
  */
 import { Z, type LayerDef } from '../../renderers/layered2d/types';
-import { BASE, CX, DEEP, FLARE, LIGHT, LINE, SHADE, layer, mirrored, type BodyShape } from './kit2d';
+import { BASE, CX, DEEP, FLARE, LIGHT, LINE, SHADE, layer, mirrored, pair, type BodyShape } from './kit2d';
 
 const shape = (d: string, fill = BASE, width = 4) =>
   `<path d="${d}" fill="${fill}" stroke="${LINE}" stroke-width="${width}" stroke-linejoin="round"/>`;
@@ -21,41 +21,41 @@ export const ARMOR_2D: Record<string, (body: BodyShape) => LayerDef[]> = {
     return [
       layer(
         mirrored(shape(`M ${CX - top - 6} 412 L ${CX - top + 20} 408 L ${CX - top + 26} 480 L ${CX - top - 8} 480 Z`)) +
+          shape(`M ${CX - top + 3} 463 Q ${CX} 481 ${CX + top - 3} 463 L ${CX + chest - 3} 512 L ${CX + chest - 6} 580 H ${CX - chest + 6} L ${CX - chest + 3} 512 Z`) +
           shape(`M ${CX - chest - 14} 560 L ${CX + chest + 14} 560 L ${CX + waist + 12} 690 Q ${CX} 706 ${CX - waist - 12} 690 Z`) +
           [590, 620, 650].map((y) => line(`M ${CX - waist - 10} ${y} H ${CX + waist + 10}`)).join(''),
         Z.CHEST_ARMOR,
         'straps',
       ),
+      layer([596, 626, 656].map((y) => plate(y, waist - 26)).join(''), Z.ARMOR_TRIM, 'armor', 'chest.belly'),
       layer(
-        [596, 626, 656].map((y) => plate(y, waist - 26)).join('') +
-          shape(`M ${CX - top} 460 Q ${CX} 478 ${CX + top} 460 L ${CX + chest} 510 L ${CX + chest - 4} 578 Q ${CX} 616 ${CX - chest + 4} 578 L ${CX - chest} 510 Z`) +
+        shape(`M ${CX - top} 460 Q ${CX} 478 ${CX + top} 460 L ${CX + chest} 510 L ${CX + chest - 4} 578 Q ${CX} 616 ${CX - chest + 4} 578 L ${CX - chest} 510 Z`) +
           mirrored(shape(`M ${CX - top + 4} 464 L ${CX - 30} 600 Q ${CX - chest + 40} 594 ${CX - chest + 5} 577 L ${CX - chest + 1} 511 Z`, LIGHT, 3)),
         Z.ARMOR_TRIM,
         'armor',
+        'chest.front',
       ),
     ];
   },
   'shoulders.soldier': ({ sw }) => {
     const x = CX - sw;
-    return [
-      layer(
-        mirrored(
-          shape(`M ${x - 24} 520 L ${x + 20} 510 L ${x + 24} 556 L ${x - 14} 568 Z`, SHADE) +
-            shape(`M ${x - 30} 482 L ${x + 24} 474 L ${x + 26} 520 L ${x - 22} 532 Z`, LIGHT) +
-            shape(`M ${x - 28} 494 C ${x - 36} 440 ${x} 408 ${x + 46} 416 L ${x + 34} 452 L ${x + 28} 490 Z`) +
-            line(`M ${x - 10} 470 Q ${x} 440 ${x + 28} 434`),
-        ),
-        Z.SHOULDER_ARMOR,
-        'armor',
-      ),
-    ];
+    return pair(
+      shape(`M ${x - 24} 520 L ${x + 20} 510 L ${x + 24} 556 L ${x - 14} 568 Z`, SHADE) +
+        shape(`M ${x - 30} 482 L ${x + 24} 474 L ${x + 26} 520 L ${x - 22} 532 Z`, LIGHT) +
+        shape(`M ${x - 28} 494 C ${x - 36} 440 ${x} 408 ${x + 46} 416 L ${x + 34} 452 L ${x + 28} 490 Z`) +
+        line(`M ${x - 10} 470 Q ${x} 440 ${x + 28} 434`),
+      Z.SHOULDER_ARMOR,
+      'armor',
+      'shoulders',
+    );
   },
   'belt.soldier': ({ sw, sides = FLARE }) => {
     const w = sw + sides[2] + 2;
     const pouch = (x: number, size: number) =>
       shape(`M ${x} 700 h ${size} v 52 q 0 8 -8 8 h ${16 - size} q -8 0 -8 -8 Z`) + shape(`M ${x - 3} 698 h ${size + 6} v 20 h ${-size - 6} Z`, LIGHT, 3);
     return [
-      layer(shape(`M ${CX - w} 696 Q ${CX} 712 ${CX + w} 696 L ${CX + w + 1} 728 Q ${CX} 744 ${CX - w - 1} 728 Z`, SHADE) + mirrored(pouch(CX - w + 6, 44) + pouch(CX - w + 62, 36)), Z.CHEST_ARMOR, 'straps'),
+      layer(shape(`M ${CX - w} 696 Q ${CX} 712 ${CX + w} 696 L ${CX + w + 1} 728 Q ${CX} 744 ${CX - w - 1} 728 Z`, SHADE), Z.CHEST_ARMOR, 'straps'),
+      ...pair(pouch(CX - w + 6, 44) + pouch(CX - w + 62, 36), Z.CHEST_ARMOR, 'straps', 'belt.pouches'),
       layer(shape(`M ${CX - 24} 702 h 48 v 34 h -48 Z`) + shape(`M ${CX - 12} 711 h 24 v 16 h -24 Z`, SHADE, 3), Z.ARMOR_TRIM, 'armor'),
     ];
   },

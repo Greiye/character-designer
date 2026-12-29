@@ -14,6 +14,12 @@ describe('view options', () => {
     expect(DEFAULT_VIEW_OPTIONS.hidden).toEqual([]);
   });
 
+  it('takes known filters only and keeps the outline in range', () => {
+    const next = mergeViewOptions(DEFAULT_VIEW_OPTIONS, { filter: 'cel', outline: 9 });
+    expect([next.filter, next.outline]).toEqual(['cel', 2]);
+    expect(mergeViewOptions(next, { filter: 'sepia' }).filter).toBe('cel');
+  });
+
   it('hides hair, gloves, armor and extras, never the body, face or clothes that must be worn', () => {
     expect(hideableSlots(registry).map((s) => s.id)).toEqual([
       'hair', 'beard', 'gloves', 'chest', 'shoulders', 'arms', 'belt', 'legs', 'back', 'hat', 'glasses', 'earrings', 'neck',
@@ -24,5 +30,15 @@ describe('view options', () => {
     expect(shown.likeness?.hair).toBe(false);
     expect(character.parts.hair).toBe('hair.crop');
     expect(withHidden(registry, character, [])).toBe(character);
+  });
+});
+
+describe('surroundings options', () => {
+  it('keeps the scene and elements only when they are ids', () => {
+    const on = mergeViewOptions(DEFAULT_VIEW_OPTIONS, { scene: 'white', elements: ['chest', 4, 'chest', 'tree'], tPose: true });
+    expect([on.scene, on.elements, on.tPose]).toEqual(['white', ['chest', 'tree'], true]);
+    expect(mergeViewOptions(on, { scene: 5, elements: 'tree', tPose: 'no' })).toEqual(on);
+    expect(mergeViewOptions(on, { scene: null }).scene).toBeNull();
+    expect(DEFAULT_VIEW_OPTIONS.elements).toEqual([]);
   });
 });

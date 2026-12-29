@@ -55,6 +55,7 @@ export function planLayers(
     if (!partId) continue;
     const moves = pack.adjust?.(slot.id, character);
     for (const layer of layersForPart(pack, character, partId)) {
+      if (layer.piece && character.piecesOff?.includes(layer.piece)) continue;
       planned.push({
         slot: slot.id,
         part: partId,

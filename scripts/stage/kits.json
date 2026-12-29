@@ -1,0 +1,18 @@
+{
+  "fantasy": {
+    "pack": "fantasy_props_megakitstandard",
+    "models": ["Anvil_Log", "Banner_1_Cloth", "Barrel", "Barrel_Apples", "Bench", "Bookcase_2", "Bottle_1", "Cabinet", "CandleStick_Stand", "CandleStick_Triple", "Cauldron", "Chandelier", "Chest_Wood", "Crate_Wooden", "Dummy", "FarmCrate_Apple", "Mug", "Shield_Wooden", "Stall_Empty", "Stool", "Table_Large", "WeaponStand", "Workbench"]
+  },
+  "village": {
+    "pack": "medieval_village_megakitstandard",
+    "models": ["Corner_Exterior_Brick", "Corner_Exterior_Wood", "DoorFrame_Round_Brick", "Door_1_Round", "Floor_WoodDark", "Prop_Chimney", "Prop_Wagon", "Prop_WoodenFence_Single", "Roof_Front_Brick6", "Roof_RoundTiles_6x8", "Wall_Plaster_Door_Round", "Wall_Plaster_Straight", "Wall_Plaster_Window_Wide_Round", "Wall_UnevenBrick_Door_Round", "Wall_UnevenBrick_Straight", "Wall_UnevenBrick_Window_Wide_Round", "Window_Wide_Round1"]
+  },
+  "scifi": {
+    "pack": "modular_scifi_megakitstandard",
+    "models": ["Platform_DarkPlates", "Prop_Barrel_Large", "Prop_Chest", "Prop_Computer", "Prop_Crate3", "Prop_Light_Floor", "TopAstra_Straight", "TopCables_Straight", "WallAstra_Straight", "WallAstra_Straight_Divided", "WallAstra_Straight_Window"]
+  },
+  "nature": {
+    "pack": "stylized_nature_megakitstandard",
+    "models": ["Bush_Common_Flowers", "Clover_1", "CommonTree_1", "CommonTree_3", "CommonTree_5", "DeadTree_1", "DeadTree_3", "Fern_1", "Flower_3_Group", "Flower_4_Group", "Grass_Common_Short", "Grass_Common_Tall", "Grass_Wispy_Tall", "Mushroom_Common", "Pebble_Round_1", "Pebble_Round_3", "Pine_1", "Pine_3", "Plant_7_Big", "RockPath_Round_Small_1", "Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3", "TwistedTree_1"]
+  }
+}

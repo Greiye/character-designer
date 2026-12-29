@@ -1,5 +1,5 @@
 import type { AssetPack } from '../../core/renderer';
-import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
+import type { CharacterData, PartId, PieceId, SlotId, TintChannelId } from '../../core/types';
 
 /**
  * Standard draw order. Lower draws first (further back). Art packs can use
@@ -39,6 +39,8 @@ export interface LayerDef {
    * grays become shades of it, near-black stays line art.
    */
   tint?: TintChannelId | null;
+  /** Piece of the part this draws. Skipped while the character leaves it off. */
+  piece?: PieceId;
 }
 
 /** The 2D asset for one part. */

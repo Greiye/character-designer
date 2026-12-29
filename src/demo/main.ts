@@ -1,5 +1,6 @@
-import { FaceAnimator, PartRegistry } from '../core';
-import type { AnimationInfo, ThreePack, ThreeRenderer as ThreeRendererType } from '../renderers/three';
+import { FaceAnimator, PartRegistry, type CharacterRenderer, type FaceAnimationTarget } from '../core';
+import type { StylizedAssets, StylizedOptions } from '../content/stylized';
+import type { AnimationInfo, ThreeRenderer as ThreeRendererType } from '../renderers/three';
 import {
   PLACEHOLDER_EXPRESSIONS,
   PLACEHOLDER_SHAPE,
@@ -11,6 +12,7 @@ import {
   placeholderStats,
 } from '../content/placeholder';
 import { HUMANOID_FACE_LAYOUT } from '../content/humanoid';
+import { createStage } from '../content/stage';
 import { Layered2DRenderer, ImageCache } from '../renderers/layered2d';
 import { readFaceScan } from '../content/stylized/likeness';
 import { Designer } from '../ui';
@@ -24,7 +26,20 @@ const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPac
 // One face ships with the demo; scans people add are kept in their browser only.
 const scans = demoFaceScans(`${import.meta.env.BASE_URL}faces/my-face.face.json`, 'my-face');
 
-let stylizedPack: Promise<ThreePack> | null = null;
+const stage = createStage(`${import.meta.env.BASE_URL}stage/`);
+
+/** The stylized and anime looks share their asset files, so switching between them downloads nothing. */
+let stylizedAssets: Promise<StylizedAssets> | null = null;
+async function stylizedRenderer(options: StylizedOptions): Promise<ThreeRendererType> {
+  const [{ ThreeRenderer }, { loadStylizedAssets, stylizedPack }] = await Promise.all([
+    import('../renderers/three'),
+    import('../content/stylized/pack'),
+  ]);
+  stylizedAssets ??= loadStylizedAssets(`${import.meta.env.BASE_URL}stylized/`);
+  stylizedAssets.catch(() => (stylizedAssets = null)); // try again next time
+  const renderer = new ThreeRenderer(registry, stylizedPack(await stylizedAssets, options), { stage });
+  return onMount(renderer, attachAnimationTest);
+}
 
 const designer = new Designer(document.getElementById('app')!, {
   registry,
@@ -53,18 +68,9 @@ const designer = new Designer(document.getElementById('app')!, {
     {
       id: 'stylized',
       label: 'Stylized',
-      create: async () => {
-        const [{ ThreeRenderer }, { loadStylizedPack }] = await Promise.all([
-          import('../renderers/three'),
-          import('../content/stylized/pack'),
-        ]);
-        stylizedPack ??= loadStylizedPack(`${import.meta.env.BASE_URL}stylized/`, { scans });
-        stylizedPack.catch(() => (stylizedPack = null)); // try again next time
-        const renderer = new ThreeRenderer(registry, await stylizedPack);
-        attachAnimationTest(renderer);
-        return renderer;
-      },
+      create: () => stylizedRenderer({ scans }),
     },
+    { id: 'anime', label: 'Anime', create: () => stylizedRenderer({ anime: {} }) },
     {
       id: 'three',
       label: 'Low poly',
@@ -74,12 +80,42 @@ const designer = new Designer(document.getElementById('app')!, {
           import('../renderers/three'),
           import('../content/placeholder/three'),
         ]);
-        const renderer = new ThreeRenderer(registry, placeholderPackThree);
-        attachAnimationTest(renderer);
+        const renderer = new ThreeRenderer(registry, placeholderPackThree, { stage });
+        return onMount(renderer, attachAnimationTest);
+      },
+    },
+    {
+      id: 'psx',
+      label: 'PSX',
+      create: async () => {
+        const [{ ThreeRenderer }, { psxPack }] = await Promise.all([import('../renderers/three'), import('../content/psx')]);
+        return onMount(new ThreeRenderer(registry, psxPack, { stage }), attachAnimationTest);
+      },
+    },
+    {
+      id: 'portrait',
+      label: 'Portrait',
+      create: async () => {
+        const [{ PortraitRenderer }, { portraitArt }] = await Promise.all([import('../renderers/portrait'), import('../content/portrait')]);
+        const renderer = new PortraitRenderer(registry, portraitArt, { scenes: stage.scenes });
+        return onMount(renderer, attachTalkTest);
+      },
+    },
+    {
+      id: '2d',
+      label: '2D',
+      create: async () => {
+        const [{ SpriteRenderer }, { placeholderPackThree }, { attachSpriteControls, savedSpriteOptions }] = await Promise.all([
+          import('../renderers/sprites'),
+          import('../content/placeholder/three'),
+          import('./sprites'),
+        ]);
+        const renderer = new SpriteRenderer(registry, placeholderPackThree, { scenes: stage.scenes });
+        void renderer.setSpriteOptions(savedSpriteOptions());
+        attachSpriteControls(renderer, { name: () => designer.store.get().name, download: window.self === window.top });
         return renderer;
       },
     },
-    { id: '2d', label: '2D', create: () => new Layered2DRenderer(registry, placeholderPack2D, { cache }) },
   ],
 });
 
@@ -98,12 +134,22 @@ const REACTIONS: Record<string, { expression: string; ms: number; line?: string 
   wave: { expression: 'laugh', ms: 1600, line: 'Hey!' },
 };
 
-/** For packs without `animationInfo` (the stylized look has only these clips). */
+/** For packs without `animationInfo`. */
 const BASIC_CLIPS: Record<string, AnimationInfo> = Object.fromEntries(
   ['Jump', 'Attack', 'Hit', 'Cheer'].map((label) => [label.toLowerCase(), { label, group: 'Basics' }]),
 );
 
 let animator: FaceAnimator | null = null;
+
+/** Adds a view's panel once it is on the page: a view that loads after people have moved on never gets there. */
+function onMount<T extends CharacterRenderer>(renderer: T, attach: (renderer: T) => void): T {
+  const mount = renderer.mount.bind(renderer);
+  renderer.mount = (container) => {
+    mount(container);
+    attach(renderer);
+  };
+  return renderer;
+}
 
 function attachAnimationTest(renderer: ThreeRendererType): void {
   animator?.stop();
@@ -157,7 +203,7 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     );
   select.onchange = showGroup;
   showGroup();
-  row().append(select, btn('Stop', () => playClip('idle')), input, btn('Talk', talk));
+  row().append(select, btn('Stop', stop), input, btn('Talk', talk));
 
   function playClip(name: string) {
     renderer.setProps(info[name]?.props ?? []);
@@ -167,6 +213,11 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     void current.react(reaction.expression, reaction.ms);
     if (reaction.line) void current.talk(reaction.line);
   }
+  /** Back to standing: the idle clip, or the T-pose while that option is on. */
+  function stop() {
+    renderer.setProps([]);
+    renderer.stop();
+  }
   function talk() {
     void current.talk(input.value);
     // Mid-ride or aiming, only the face talks.
@@ -175,6 +226,40 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
   input.addEventListener('keydown', (e) => e.key === 'Enter' && talk());
   footer.appendChild(panel);
   // Gone with the 3D view.
+  const dispose = renderer.dispose.bind(renderer);
+  renderer.dispose = () => {
+    current.stop();
+    panel.remove();
+    dispose();
+  };
+}
+
+/** Lines and quick reactions for the portrait, which has a face but no body clips. */
+function attachTalkTest(renderer: CharacterRenderer & FaceAnimationTarget): void {
+  animator?.stop();
+  const current = (animator = new FaceAnimator(renderer));
+  current.start();
+  const panel = document.createElement('div');
+  panel.className = 'anim-test';
+  panel.style.cssText = 'display:flex;gap:6px;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:3px';
+  const input = document.createElement('input');
+  input.value = 'Hey! Ready to fly? Let’s go.';
+  input.setAttribute('aria-label', 'Line to say');
+  input.className = 'cd-roll-select';
+  input.style.cssText = 'flex:1 0 130px;width:200px';
+  const btn = (label: string, run: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.className = 'cd-btn cd-btn-small';
+    b.onclick = run;
+    return b;
+  };
+  const talk = () => void current.talk(input.value);
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && talk());
+  const reactions = PLACEHOLDER_EXPRESSIONS.filter((e) => e.id !== 'neutral');
+  panel.append(input, btn('Talk', talk), ...reactions.map((e) => btn(e.label, () => void current.react(e.id, 1600))));
+  document.querySelector('.cd-stage-footer')?.append(panel);
   const dispose = renderer.dispose.bind(renderer);
   renderer.dispose = () => {
     current.stop();
