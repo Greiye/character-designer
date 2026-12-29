@@ -92,7 +92,8 @@ export class SpriteBaker {
     const size = Math.round(Math.min(384, Math.max(24, options.size)));
     const { shape = {} } = character;
     const more = (id: string) => Math.min(1, Math.max(-1, (shape[id] ?? 0) + options.proportions));
-    await this.view.render({ ...character, shape: { ...shape, proportions: more('proportions'), eyeSize: more('eyeSize') } });
+    // Every clip is drawn as asked, whatever pose the character rests in.
+    await this.view.render({ ...character, pose: undefined, shape: { ...shape, proportions: more('proportions'), eyeSize: more('eyeSize') } });
 
     const clips: Record<string, ClipFrames> = {};
     const shots: Record<string, Shot[][]> = {};

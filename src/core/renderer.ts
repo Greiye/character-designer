@@ -29,6 +29,8 @@ export interface CharacterRenderer {
   resize?(): void;
   /** Close-up of the head, or the whole figure, where the view has a camera. */
   focus?(on: 'head' | 'body'): void;
+  /** False when the view can't show `character.pose`, e.g. a bust. */
+  readonly poses?: boolean;
   /** The `ViewOptions` this renderer acts on. */
   readonly viewOptions?: readonly ViewOptionKey[];
   /** Changes how the character is shown: physics, wind, light, camera, quality... Merges into what was set before. */

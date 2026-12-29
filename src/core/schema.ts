@@ -5,9 +5,11 @@ import { characterChecksum, checkIntegrity, type Integrity } from './integrity';
 import { readPersonality, type PersonalityDef } from './personality';
 import { readLikeness, readShape, type ShapeSliderDef } from './shape';
 import { readStats, type StatsDef } from './stats';
+import { MAX_OUTFITS, MAX_OUTFIT_NAME, currentClothes, syncOutfit } from './outfits';
+import { readPose, type PoseDef } from './pose';
 import { wearOnly, wearsPiece } from './pieces';
 import type { PartRegistry } from './registry';
-import { CHARACTER_FORMAT, CHARACTER_VERSION, type CharacterData } from './types';
+import { CHARACTER_FORMAT, CHARACTER_VERSION, type CharacterData, type OutfitData } from './types';
 
 export class CharacterFormatError extends Error {
   constructor(message: string) {
@@ -81,6 +83,8 @@ export interface ImportOptions {
   expressions?: ExpressionDef[];
   /** Face sliders. Without them any slider id loads. */
   shape?: ShapeSliderDef[];
+  /** Poses the art packs have. Without them any pose loads. */
+  poses?: PoseDef[];
 }
 
 export function importCharacter(
@@ -118,6 +122,33 @@ export function importCharacter(
     warnings.push(`Made with registry "${data.registry}", loading into "${registry.id}"`);
   }
 
+  base = readWorn(data, base, registry, warnings);
+  const outfits = readOutfits(data.outfits, registry, warnings);
+  if (outfits.length) base.outfits = outfits;
+  if (typeof data.outfit === 'string' && outfits.some((o) => o.id === data.outfit)) base = syncOutfit(registry, { ...base, outfit: data.outfit });
+
+  const personality = readPersonality(data.personality, options.personality, warnings);
+  if (personality) base.personality = personality;
+
+  const stats = readStats(data.stats, options.stats, warnings);
+  if (stats) base.stats = stats;
+  if (data.face !== undefined || options.expressions) base.face = readFace(data.face, options.expressions, warnings);
+
+  const shape = readShape(data.shape, options.shape, warnings);
+  if (shape) base.shape = shape;
+  const likeness = readLikeness(data.likeness, warnings);
+  if (likeness) base.likeness = likeness;
+  const pose = readPose(data.pose, options.poses, warnings);
+  if (pose) base.pose = pose;
+
+  if (typeof data.created === 'string') base.created = data.created;
+  if (typeof data.updated === 'string') base.updated = data.updated;
+
+  return { character: base, warnings, integrity };
+}
+
+/** Puts the parts, pieces and colors of a file, or of an outfit in it, on `base`. */
+function readWorn(data: Record<string, unknown>, base: CharacterData, registry: PartRegistry, warnings: string[]): CharacterData {
   const parts = isPlainObject(data.parts) ? (data.parts as Record<string, unknown>) : {};
   const relocated: [string, string][] = [];
   for (const [slotId, partId] of Object.entries(parts)) {
@@ -171,23 +202,33 @@ export function importCharacter(
     if (hex) base.tints[channelId] = hex;
     else warnings.push(`Bad color for "${channelId}", kept the default`);
   }
+  return base;
+}
 
-  const personality = readPersonality(data.personality, options.personality, warnings);
-  if (personality) base.personality = personality;
-
-  const stats = readStats(data.stats, options.stats, warnings);
-  if (stats) base.stats = stats;
-  if (data.face !== undefined || options.expressions) base.face = readFace(data.face, options.expressions, warnings);
-
-  const shape = readShape(data.shape, options.shape, warnings);
-  if (shape) base.shape = shape;
-  const likeness = readLikeness(data.likeness, warnings);
-  if (likeness) base.likeness = likeness;
-
-  if (typeof data.created === 'string') base.created = data.created;
-  if (typeof data.updated === 'string') base.updated = data.updated;
-
-  return { character: base, warnings, integrity };
+function readOutfits(raw: unknown, registry: PartRegistry, warnings: string[]): OutfitData[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    warnings.push('Outfits were not a list, dropped them');
+    return [];
+  }
+  const out: OutfitData[] = [];
+  for (const entry of raw as unknown[]) {
+    const { id, name, ...worn } = (isPlainObject(entry) ? entry : {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || !id || out.some((o) => o.id === id)) {
+      warnings.push('Dropped an outfit that was not readable');
+      continue;
+    }
+    if (out.length >= MAX_OUTFITS) {
+      warnings.push(`Kept the first ${MAX_OUTFITS} outfits`);
+      break;
+    }
+    const label = (typeof name === 'string' && name.trim().slice(0, MAX_OUTFIT_NAME)) || 'Outfit';
+    const notes: string[] = [];
+    const dressed = readWorn(worn, createCharacter(registry), registry, notes);
+    warnings.push(...notes.map((note) => `Outfit "${label}": ${note}`));
+    out.push({ id, name: label, ...currentClothes(registry, dressed) });
+  }
+  return out;
 }
 
 function isPlainObject(value: unknown): boolean {

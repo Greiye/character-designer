@@ -28,6 +28,7 @@ export interface PortraitOptions {
  */
 export class PortraitRenderer<Pose = unknown> implements CharacterRenderer, FaceAnimationTarget {
   readonly kind = 'portrait';
+  readonly poses = false;
   readonly viewOptions: readonly ViewOptionKey[];
   readonly scenes: readonly StageChoice[];
   private readonly backdrop: Backdrop;

@@ -5,6 +5,7 @@
 import type * as THREE from 'three';
 import type { AnimationInfo } from '../../renderers/three/types';
 import { actionClips } from './actions';
+import { POSE_CLIPS, poseClips } from './poses';
 import { LIBRARY_CLIPS, libraryClip } from './library';
 import { humanoidClips, humanoidJoints } from './rig';
 
@@ -173,6 +174,7 @@ export const HUMANOID_ANIMATIONS: Record<string, AnimationInfo> = {
     zombieWalk: loop('Zombie walk'),
     zombieAttack: once('Zombie attack'),
   }),
+  ...group('Poses', Object.fromEntries(Object.entries(POSE_CLIPS).map(([name, { label, props }]) => [name, loop(label, props ? { props } : {})]))),
 };
 
 const joints = humanoidJoints((x, y, z) => [x, y, z]);
@@ -194,7 +196,7 @@ export function humanoidAnimations(): Record<string, THREE.AnimationClip> {
     }
     return clip;
   };
-  const actions = actionClips(get);
+  const actions = { ...actionClips(get), ...poseClips(get) };
   const out: Record<string, THREE.AnimationClip> = {};
   for (const name of [...built.keys(), ...LIBRARY_CLIPS, ...Object.keys(actions)]) {
     Object.defineProperty(out, name, { enumerable: true, configurable: true, get: () => get(name) });

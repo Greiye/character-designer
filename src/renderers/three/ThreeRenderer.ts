@@ -547,6 +547,7 @@ export class ThreeRenderer implements CharacterRenderer {
     const resized = stature.some((v, i) => v !== this.root.scale.getComponent(i));
     if (resized) this.root.scale.set(...stature);
     if (rigChanged) this.bindRig(character);
+    else this.changeRest();
     if (resized || rigChanged) this.followHead(character);
     if (resized) {
       this.springs.rebuild();
@@ -622,6 +623,7 @@ export class ThreeRenderer implements CharacterRenderer {
     if (previous && previous !== action) previous.crossFadeTo(action, fade, false);
     this.currentAction = action;
     this.currentClip = name;
+    this.showProps();
     this.loop();
     return new Promise((resolve) => {
       const onFinish = (event: { action: THREE.AnimationAction }) => {
@@ -643,6 +645,7 @@ export class ThreeRenderer implements CharacterRenderer {
     const action = this.currentAction;
     this.endCurrent();
     if (!action) return;
+    this.showProps();
     if (this.idleAction) {
       this.idleAction.reset().play();
       action.crossFadeTo(this.idleAction, fade, false);
@@ -650,24 +653,29 @@ export class ThreeRenderer implements CharacterRenderer {
     this.loop();
   }
 
-  /** The clip to come back to: the idle clip, or the T-pose while that option is on. */
+  /** The clip to come back to: the T-pose while that option is on, else the character's pose, else the idle clip. */
   private get restAnimation(): string | undefined {
-    return (this.view.tPose && this.pack.tPoseAnimation) || this.pack.idleAnimation;
+    if (this.view.tPose && this.pack.tPoseAnimation) return this.pack.tPoseAnimation;
+    const pose = this.last?.pose;
+    return pose && this.clips[pose] ? pose : this.pack.idleAnimation;
   }
 
-  /** Swaps the clip under everything else after `tPose` changes. */
+  /** Swaps the clip under everything else after `tPose` or the character's pose changes. */
   private changeRest(fade = 0.2): void {
     const clip = this.restAnimation ? this.clips[this.restAnimation] : undefined;
     const old = this.idleAction;
     if (!clip || !old || old.getClip() === clip) return;
     const next = this.mixer.clipAction(clip);
     this.idleAction = next;
+    next.timeScale = this.view.idle ? 1 : 0;
     if (this.currentAction === next) this.endCurrent(); // it was played on its own
     else if (this.currentAction) old.stop(); // `stop` starts the new one
     else {
       next.reset().play();
       old.crossFadeTo(next, fade, false);
     }
+    this.showProps();
+    this.loop();
   }
 
   /** The clip playing now (the idle clip when nothing else does). */
@@ -687,10 +695,22 @@ export class ThreeRenderer implements CharacterRenderer {
    * Shows these props (keys of the pack's `props`) and hides the rest: a
    * weapon in the hand, a chair or a horse at the character's feet. `[]`
    * clears them. `play` doesn't change props, so games choose their own;
-   * `pack.animationInfo[name].props` lists what a clip is made for.
+   * `pack.animationInfo[name].props` lists what a clip is made for. A
+   * character resting in a pose has that pose's props on top.
    */
   setProps(names: readonly string[]): void {
     this.propNames = [...names];
+    this.showProps();
+  }
+
+  /** The props set, and those of the pose while the character rests in it. */
+  private get wantedProps(): string[] {
+    const rest = this.currentClip ? undefined : this.restAnimation;
+    return [...new Set([...this.propNames, ...((rest && this.pack.animationInfo?.[rest]?.props) || [])])];
+  }
+
+  private showProps(): void {
+    const names = this.wantedProps;
     for (const [name, object] of this.propObjects) {
       if (names.includes(name)) continue;
       object.removeFromParent();
@@ -703,7 +723,7 @@ export class ThreeRenderer implements CharacterRenderer {
 
   /** Builds missing props and hangs them on their bones. */
   private attachProps(character: CharacterData): void {
-    for (const name of this.propNames) {
+    for (const name of this.wantedProps) {
       const def = this.pack.props?.[name];
       if (!def || this.propObjects.has(name)) continue;
       const parent = def.bone ? this.root.getObjectByName(def.bone) : this.root;
@@ -741,7 +761,8 @@ export class ThreeRenderer implements CharacterRenderer {
   private updateBody(dt: number): void {
     this.hands?.restore();
     this.mixer.update(dt);
-    this.hands?.apply(!!this.currentClip && !!this.pack.animationInfo?.[this.currentClip]?.placedHands, dt);
+    const { playing } = this;
+    this.hands?.apply(!!playing && !!this.pack.animationInfo?.[playing]?.placedHands, dt);
     this.moveProps();
   }
 
