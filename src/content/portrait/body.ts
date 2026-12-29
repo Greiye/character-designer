@@ -14,13 +14,23 @@ export interface BodyLook {
 }
 
 const BODIES: Record<string, BodyLook> = {
+  'body.female-slim': { shoulder: 182, neck: 38, masc: 0, bust: true },
   'body.female': { shoulder: 194, neck: 41, masc: 0, bust: true },
+  'body.female-athletic': { shoulder: 206, neck: 43, masc: 0.1, bust: true },
+  'body.female-broad': { shoulder: 218, neck: 46, masc: 0.12, bust: true },
+  'body.female-heavy': { shoulder: 228, neck: 50, masc: 0.05, bust: true },
   'body.slim': { shoulder: 214, neck: 46, masc: 0.55, bust: false },
   'body.average': { shoulder: 240, neck: 53, masc: 0.9, bust: false },
+  'body.athletic': { shoulder: 256, neck: 57, masc: 1, bust: false },
+  'body.heavy': { shoulder: 282, neck: 67, masc: 1, bust: false },
   'body.broad': { shoulder: 274, neck: 61, masc: 1.15, bust: false },
 };
 
-export const bodyLook = (c: CharacterData): BodyLook => BODIES[c.parts.body ?? ''] ?? BODIES['body.average']!;
+export function bodyLook(c: CharacterData): BodyLook {
+  const look = BODIES[c.parts.body ?? ''] ?? BODIES['body.average']!;
+  const wide = c.shape?.shoulders ?? 0;
+  return wide ? { ...look, shoulder: Math.round(look.shoulder * (1 + 0.1 * wide)) } : look;
+}
 
 /** Where the arm meets the chest, from the center line. */
 export const armpit = (b: BodyLook): number => b.shoulder * 0.74;

@@ -63,6 +63,14 @@ describe('portrait art', () => {
     }
   });
 
+  it('gives every build its own figure, and widens the shoulders with their slider', () => {
+    const ids = ['slim', 'average', 'athletic', 'broad', 'heavy', 'female', 'female-slim', 'female-athletic', 'female-broad', 'female-heavy'];
+    const pictures = ids.map((id) => draw(wearing({ body: `body.${id}` })));
+    const c = createCharacter(registry);
+    pictures.push(...[-1, 1].map((shoulders) => draw({ ...c, shape: { shoulders } })));
+    expect(new Set(pictures).size).toBe(pictures.length);
+  });
+
   it('leaves off single armor pieces', () => {
     const c = wearing({ chest: 'chest.soldier', shoulders: 'shoulders.soldier' });
     const pictures = [[], ['chest.front'], ['shoulders.left'], ['shoulders.right']].map((piecesOff) => draw({ ...c, piecesOff }));
