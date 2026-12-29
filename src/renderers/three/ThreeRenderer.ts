@@ -5,15 +5,16 @@ import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey,
 import type { PartRegistry } from '../../core/registry';
 import type { OptionIcons } from '../../core/icons';
 import type { CharacterRenderer } from '../../core/renderer';
+import type { SkinPlace } from '../../core/skin';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CharacterFilters } from './filters';
-import { JointGrip, castSkinned, jointAt, type Grip } from './grab';
+import { JointGrip, castSkinned, cornerShares, jointAt, type Grip } from './grab';
 import { HandPlacement } from './hands';
 import { ThreeIcons } from './icons';
 import { SpringBones, markSpringBones } from './springs';
 import { Stage, type StageSet } from './stage';
-import type { BuildContext, GltfBinding, LiveState, MaterialOptions, ThreeBinding, ThreePack } from './types';
+import type { BuildContext, GltfBinding, LiveState, MaterialOptions, SkinSurface, ThreeBinding, ThreePack } from './types';
 
 export interface ThreeRendererOptions {
   /** Let the user orbit the camera with mouse/touch (default true). */
@@ -390,7 +391,7 @@ export class ThreeRenderer implements CharacterRenderer {
   }
 
   /** Aims at a point of the canvas. */
-  private aim(event: PointerEvent): THREE.Raycaster {
+  private aim(event: { clientX: number; clientY: number }): THREE.Raycaster {
     const box = this.renderer!.domElement.getBoundingClientRect();
     const at = new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2);
     this.camera.updateMatrixWorld();
@@ -451,8 +452,15 @@ export class ThreeRenderer implements CharacterRenderer {
     return { grip: found.grip, point: found.point };
   }
 
-  /** What a ray hits first, if it can be pulled. With `look`, nothing is taken hold of. */
-  private touch(ray: THREE.Raycaster, look: boolean): { grip: Grip | null; point: THREE.Vector3 } | null {
+  pickSkin(clientX: number, clientY: number): SkinPlace | null {
+    if (!this.renderer) return null;
+    const hit = this.cast(this.aim({ clientX, clientY }));
+    const skin = hit?.object.userData.skin as SkinSurface | undefined;
+    return (skin && hit?.face && skin.place((hit.object as THREE.Mesh).geometry, hit.face, cornerShares(hit.object as THREE.Mesh, hit).toArray())) ?? null;
+  }
+
+  /** What a ray hits first. */
+  private cast(ray: THREE.Raycaster): THREE.Intersection | null {
     this.root.updateWorldMatrix(true, true);
     const plain: THREE.Object3D[] = [];
     let hit: THREE.Intersection | null = null;
@@ -463,7 +471,12 @@ export class ThreeRenderer implements CharacterRenderer {
       } else if ((o as THREE.Mesh).isMesh) plain.push(o);
     });
     const [other] = ray.intersectObjects(plain, false);
-    if (other && other.distance < ((hit as THREE.Intersection | null)?.distance ?? Infinity)) hit = other;
+    return other && other.distance < ((hit as THREE.Intersection | null)?.distance ?? Infinity) ? other : hit;
+  }
+
+  /** What a ray hits first, if it can be pulled. With `look`, nothing is taken hold of. */
+  private touch(ray: THREE.Raycaster, look: boolean): { grip: Grip | null; point: THREE.Vector3 } | null {
+    const hit = this.cast(ray);
     if (!hit) return null;
     const { joint, blocked } = jointAt(hit);
     if (blocked) return null;
@@ -1120,6 +1133,7 @@ export class ThreeRenderer implements CharacterRenderer {
       paint ? paint.length + paint.slice(-64) : null,
       this.faceState.mouth ?? null,
       this.blinkNow,
+      character.skin ?? null,
     ]);
     if (key === this.faceKey) return;
     const image = paint ? await this.decodePaint(paint) : null;

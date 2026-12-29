@@ -18,6 +18,7 @@ import { button, el } from './dom';
 import { icon } from './icons';
 import { OutfitRow, OutfitsSection, outfitPicture } from './OutfitsPanel';
 import { matches, readPrefs, savePrefs, type SidebarPrefs } from './prefs';
+import { SkinPanel, type SkinOptions } from './SkinPanel';
 import { OptionsPanel } from './OptionsPanel';
 import css from './styles.css?inline';
 
@@ -84,6 +85,8 @@ export interface DesignerOptions {
   shape?: ShapeSliderDef[];
   /** Poses to rest in. Adds a Poses tab. Ignored for the store when `store` is given. */
   poses?: PoseDef[];
+  /** Tattoos, scars, freckles, moles and makeup. Adds a Skin tab. Ignored for the store when `store` is given. */
+  skin?: SkinOptions;
   /** Lets people put a personal face scan on a character (on the Face shape tab). */
   scans?: ScanOptions;
   /** localStorage key for autosave, or null to turn it off. */
@@ -106,6 +109,7 @@ const STATS_TAB = '__stats';
 const SHAPE_TAB = '__shape';
 const OUTFITS_TAB = '__outfits';
 const POSES_TAB = '__poses';
+const SKIN_TAB = '__skin';
 /** How many steps Undo goes back, and how close together changes count as one (dragging a slider). */
 const UNDO_STEPS = 50;
 const UNDO_MERGE_MS = 500;
@@ -153,6 +157,7 @@ export class Designer {
   private readonly scanInput: HTMLInputElement;
   private scanList: ScanInfo[] = [];
   private close = false;
+  private skinPanel: SkinPanel | null = null;
   private paintCanvas: HTMLCanvasElement | null = null;
   private paintBg: HTMLCanvasElement | null = null;
   private paintCommitted: string | undefined;
@@ -183,6 +188,7 @@ export class Designer {
         expressions: options.face?.expressions,
         shape: options.shape,
         poses: options.poses,
+        skin: options.skin,
       });
     this.prefs = readPrefs(this.storageKey(), this.registry);
     this.personality = this.store.personality;
@@ -321,6 +327,14 @@ export class Designer {
       else this.tabs.appendChild(tab);
     }
     if (this.options.poses?.length) addTab('Poses', POSES_TAB);
+    if (options.skin && this.store.skin) {
+      const tab = button('Skin', () => this.showCategory(SKIN_TAB), 'cd-tab');
+      tab.setAttribute('role', 'tab');
+      tab.dataset.category = SKIN_TAB;
+      const before = this.tabs.querySelector(`[data-category="${SHAPE_TAB}"]`) ?? this.tabs.querySelector(`[data-category="${options.face?.category ?? 'face'}"]`);
+      if (before) before.after(tab);
+      else this.tabs.appendChild(tab);
+    }
     if (this.stats) {
       const tab = button('Stats', () => this.showCategory(STATS_TAB), 'cd-tab');
       tab.setAttribute('role', 'tab');
@@ -375,6 +389,7 @@ export class Designer {
       this.optionsButton.hidden = !renderer.viewOptions?.length;
       if (this.optionsButton.hidden) this.showOptions(false);
       if (this.close) renderer.focus?.('head');
+      this.skinPanel?.sync();
       this.markSliders();
       this.markPoses();
       this.setStatus('');
@@ -448,10 +463,11 @@ export class Designer {
 
   /** Whether a change is only a slider or a color, as while dragging one. */
   private sameKind(next: CharacterData): boolean {
-    const { parts, name, face, personality, stats, likeness, pose, outfit, outfits } = this.lastCharacter;
+    const { parts, name, face, personality, stats, likeness, skin, pose, outfit, outfits } = this.lastCharacter;
     const names = (list: CharacterData['outfits']) => JSON.stringify(list?.map((o) => [o.id, o.name]));
     return next.parts === parts && next.name === name && next.face === face
       && next.personality === personality && next.stats === stats && next.likeness === likeness
+      && next.skin?.details?.length === skin?.details?.length
       && next.pose === pose && next.outfit === outfit && names(next.outfits) === names(outfits);
   }
 
@@ -477,6 +493,7 @@ export class Designer {
     this.destroyed = true;
     window.removeEventListener('resize', this.fadeTabs);
     this.unsubscribe();
+    this.skinPanel?.destroy();
     cancelAnimationFrame(this.frame);
     clearTimeout(this.thumbTimer);
     clearTimeout(this.saveTimer);
@@ -528,6 +545,11 @@ export class Designer {
       this.drawThumbnails();
       return;
     }
+    if (id === SKIN_TAB && this.options.skin) {
+      this.skinPanel = new SkinPanel(this.store, this.options.skin, this.stage, () => this.renderer, this.lockButton(['skin'], 'the skin details'));
+      this.body.appendChild(this.skinPanel.element);
+      return;
+    }
     if (id === SHAPE_TAB) {
       this.showShape();
       return;
@@ -565,6 +587,8 @@ export class Designer {
   private clearBody(): void {
     this.body.replaceChildren();
     this.outfits = null;
+    this.skinPanel?.destroy();
+    this.skinPanel = null;
     this.paintCanvas = null;
     this.paintBg = null;
   }
@@ -603,6 +627,14 @@ export class Designer {
       if (channels.length) this.body.appendChild(this.tintSection(channels.map((c) => c.id)));
       const sliders = (this.options.shape ?? []).filter((d) => matches(query, d.label, d.group));
       if (sliders.length) this.body.appendChild(el('section', { class: 'cd-section cd-shape' }, [el('h3', {}, ['Sliders']), ...sliders.map((d) => this.sliderRow(d))]));
+    }
+    const skin = this.onlyFavorites || !this.store.skin ? [] : [
+      ...this.store.skin.designs.map((d) => ({ label: d.label, found: matches(query, d.label, d.kind, 'skin') })),
+      ...this.store.skin.makeup.map((m) => ({ label: m.label, found: matches(query, m.label, 'makeup', 'skin') })),
+    ].filter((s) => s.found);
+    if (skin.length && this.options.skin) {
+      const chips = skin.map(({ label }) => button(label, () => this.showCategory(SKIN_TAB), 'cd-chip'));
+      this.body.appendChild(el('section', { class: 'cd-section' }, [el('h3', {}, ['On the Skin tab']), el('div', { class: 'cd-chips' }, chips)]));
     }
     if (!this.body.childElementCount) {
       this.body.appendChild(el('p', { class: 'cd-dialog-hint cd-nothing' }, [
@@ -1313,6 +1345,7 @@ export class Designer {
     this.syncPieces();
     this.outfitRow.sync();
     this.outfits?.sync();
+    this.skinPanel?.sync();
     const character = this.store.get();
     for (const tile of this.body.querySelectorAll<HTMLElement>('.cd-tile[data-pose]')) {
       const selected = tile.dataset.pose === (character.pose ?? '');
@@ -1339,7 +1372,7 @@ export class Designer {
       chip.classList.toggle('is-selected', worn);
       chip.setAttribute('aria-pressed', String(worn));
     }
-    for (const swatch of this.body.querySelectorAll<HTMLElement>('.cd-swatch')) {
+    for (const swatch of this.body.querySelectorAll<HTMLElement>('.cd-swatch[data-channel]')) {
       swatch.classList.toggle('is-selected', character.tints[swatch.dataset.channel!] === swatch.dataset.color);
     }
     for (const picker of this.body.querySelectorAll<HTMLInputElement>('.cd-picker')) {
@@ -1529,7 +1562,7 @@ export class Designer {
   }
 
   private importOptions() {
-    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions, shape: this.store.shape, poses: this.store.poses };
+    return { personality: this.personality, stats: this.stats, expressions: this.store.expressions, shape: this.store.shape, poses: this.store.poses, skin: this.store.skin };
   }
 
   private save(): void {

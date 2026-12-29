@@ -6,7 +6,7 @@
 import type { PartRegistry } from './registry';
 import type { CategoryId, SlotId, TintChannelId } from './types';
 
-export type LockId = `slot:${SlotId}` | `tint:${TintChannelId}` | 'expression' | 'shape' | `shape:${CategoryId}` | 'stats' | 'personality';
+export type LockId = `slot:${SlotId}` | `tint:${TintChannelId}` | 'expression' | 'shape' | `shape:${CategoryId}` | 'skin' | 'stats' | 'personality';
 
 export const slotLock = (slot: SlotId): LockId => `slot:${slot}`;
 export const tintLock = (channel: TintChannelId): LockId => `tint:${channel}`;
@@ -19,5 +19,5 @@ export function isLock(registry: PartRegistry, id: unknown): id is LockId {
   if (id.startsWith('slot:')) return !!registry.slot(id.slice(5));
   if (id.startsWith('tint:')) return !!registry.channel(id.slice(5));
   if (id.startsWith('shape:')) return registry.categories.some((c) => c.id === id.slice(6));
-  return ['expression', 'shape', 'stats', 'personality'].includes(id);
+  return ['expression', 'shape', 'skin', 'stats', 'personality'].includes(id);
 }
