@@ -49,3 +49,10 @@ https://discord.gg/vJqnRUYRfT
 == Control mesh, shape targets ==
 MakeHuman (http://www.makehumancommunity.org), CC0 1.0 Universal
 https://creativecommons.org/publicdomain/zero/1.0/
+
+== Dresses and suits (wardrobe.bin) ==
+MakeHuman community asset packs "dress01" and "suits01", CC0 1.0 Universal
+Camisole Dress With Full Skirt, Halter Dress Midi, Halter Dress With Fluted Skirt,
+Male Suit 3, Suit With Dinner Jacket, by Margaret Toigo (MRT)
+https://static.makehumancommunity.org/assets/assetpacks.html
+https://creativecommons.org/publicdomain/zero/1.0/

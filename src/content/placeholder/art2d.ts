@@ -344,6 +344,20 @@ function band({ sw, sides = FLARE }: BodyShape, top: number, bottom: number): st
 /** Women always have a swim top under an open shirt, or on its own. */
 const swimBand = (shape: BodyShape, female: boolean) => (female ? [layer(fill(band(shape, 484, 588)) + ink(`M ${CX} 504 Q ${CX - 5} 550 ${CX} 590`, SHADE), Z.OUTFIT, 'outfitSecondary')] : []);
 
+/** A buttoned jacket over a shirt. `edge` is the outer line of the left lapel, which takes the color of `lapel`. */
+function tailored(shape: BodyShape, lapel: string, edge: string): LayerDef[] {
+  const { nw } = shape;
+  const [chest, waist, hem] = shape.sides ?? FLARE;
+  const sw = shape.sw + 8;
+  const front = fill(`M ${CX - nw - 6} 400 C ${CX - nw - 36} 412 ${CX - sw + 18} 418 ${CX - sw - 2} 448 C ${CX - sw - chest} 500 ${CX - sw - waist} 640 ${CX - sw - hem} 768 H ${CX + 4} V 640 L ${CX - nw - 2} 412 Z`);
+  return [
+    layer(fill(torsoPath(shape, 0, 402, 414)) + mirrored(fill(`M ${CX - nw - 4} 392 L ${CX} 432 L ${CX - 26} 452 L ${CX - nw - 14} 408 Z`, LIGHT, 3)), Z.OUTFIT, 'outfitSecondary'),
+    layer(mirrored(front + crease(shape) + ink(`M ${CX - shape.sw + 34} 712 h 56`, DEEP, 7)) + ink(`M ${CX} 640 V 768`), Z.OUTFIT_TRIM, 'outfitPrimary'),
+    layer(mirrored(fill(`M ${CX - nw - 6} 400 L ${CX - nw - 30} 414 ${edge} L ${CX} 644 L ${CX - nw + 2} 480 Z`, lapel === 'accent' ? BASE : LIGHT, 3)), Z.OUTFIT_TRIM, lapel),
+    layer([664, 712].map((y) => `<circle cx="${CX + 8}" cy="${y}" r="7" fill="${INK}"/>`).join(''), Z.OUTFIT_DETAIL),
+  ];
+}
+
 const TOPS: Record<string, OutfitDraw> = {
   'top.tee': (shape) => [
     layer(
@@ -561,6 +575,51 @@ const TOPS: Record<string, OutfitDraw> = {
       layer([neck, arm(1), arm(-1)].map((d) => ink(d, LINE, 11) + ink(d, BASE, 6)).join(''), Z.OUTFIT_TRIM, 'outfitSecondary'),
     ];
   },
+  'top.camisole': (shape) => {
+    const [i, strap] = [shape.nw + 14, shape.nw + 44];
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const half = (s: 1 | -1, back = false) => {
+      const p = [`${CX + s * strap} 414`, `Q ${CX + s * (strap + 4)} 500 ${CX + s * (shape.sw + chest - 6)} 536`, `C ${CX + s * (shape.sw + waist)} 610 ${CX + s * (shape.sw + waist)} 660 ${CX + s * (shape.sw + hem + 2)} 768`];
+      return back ? `C ${CX + s * (shape.sw + waist)} 660 ${CX + s * (shape.sw + waist)} 610 ${CX + s * (shape.sw + chest - 6)} 536 Q ${CX + s * (strap + 4)} 500 ${CX + s * strap} 414` : `L ${p.join(' ')}`;
+    };
+    return [
+      layer(
+        fill(`M ${CX - i} 406 Q ${CX - i + 10} 480 ${CX} 528 Q ${CX + i - 10} 480 ${CX + i} 406 ${half(1)} H ${CX - shape.sw - hem - 2} ${half(-1, true)} Z`) +
+          mirrored(ink(`M ${CX - i - 8} 414 Q ${CX - i + 4} 490 ${CX} 540`, SHADE, 3) + ink(`M ${CX - shape.sw * 0.5} 610 Q ${CX - shape.sw * 0.44} 690 ${CX - shape.sw * 0.56} 768`, SHADE)) +
+          ink(`M ${CX - shape.sw * 0.7} 616 Q ${CX} 640 ${CX + shape.sw * 0.7} 616`, SHADE),
+        Z.OUTFIT,
+        'outfitPrimary',
+      ),
+    ];
+  },
+  'top.halter': (shape, female) => {
+    const w = shape.sw - 10;
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const [x0, x1] = [shape.nw - 2, shape.nw + 22];
+    return [
+      ...(female ? [layer(fill(band(shape, 545, 588)), Z.OUTFIT, 'outfitPrimary')] : []),
+      layer(
+        mirrored(fill(`M ${CX - x0} 396 L ${CX - x1} 408 L ${CX - x1 - 20} 500 H ${CX - x1 + 14} Z`)) +
+          fill(`M ${CX - w} 508 Q ${CX - w * 0.5} 478 ${CX} 490 Q ${CX + w * 0.5} 478 ${CX + w} 508 L ${CX + shape.sw + chest - 4} 548 C ${CX + shape.sw + waist} 620 ${CX + shape.sw + waist} 660 ${CX + shape.sw + hem + 2} 768 H ${CX - shape.sw - hem - 2} C ${CX - shape.sw - waist} 660 ${CX - shape.sw - waist} 620 ${CX - shape.sw - chest + 4} 548 Z`) +
+          ink(`M ${CX - w} 524 Q ${CX - w * 0.5} 496 ${CX} 508 Q ${CX + w * 0.5} 496 ${CX + w} 524`, SHADE, 3) +
+          mirrored(ink(`M ${CX - w * 0.5} 590 Q ${CX - w * 0.4} 660 ${CX - w * 0.52} 768`, SHADE)),
+        Z.OUTFIT_TRIM,
+        'outfitPrimary',
+      ),
+    ];
+  },
+  'top.suit': (shape) => [
+    ...tailored(shape, 'outfitPrimary', `L ${CX - shape.nw - 50} 462 L ${CX - shape.nw - 28} 474 L ${CX - shape.nw - 46} 492`),
+    layer(fill(`M ${CX - 13} 430 H ${CX + 13} L ${CX + 9} 456 L ${CX + 20} 560 L ${CX} 600 L ${CX - 20} 560 L ${CX - 9} 456 Z`, BASE, 3) + ink(`M ${CX - 9} 456 H ${CX + 9}`, LINE, 3), Z.OUTFIT_TRIM, 'accent'),
+  ],
+  'top.tuxedo': (shape) => [
+    ...tailored(shape, 'accent', `Q ${CX - shape.nw - 52} 500 ${CX - shape.nw - 24} 540`),
+    layer(
+      mirrored(fill(`M ${CX} 432 L ${CX - 40} 414 Q ${CX - 46} 434 ${CX - 40} 456 L ${CX} 440 Z`, BASE, 3)) + fill(`M ${CX - 9} 426 H ${CX + 9} V 446 H ${CX - 9} Z`, LIGHT, 3) + [490, 530, 570].map((y) => `<circle cx="${CX}" cy="${y}" r="4.5" fill="${DEEP}"/>`).join(''),
+      Z.OUTFIT_DETAIL,
+      'accent',
+    ),
+  ],
   'top.none': (shape, female) => (female ? swimBand(shape, female) : [layer('', Z.OUTFIT, 'outfitSecondary')]),
 };
 

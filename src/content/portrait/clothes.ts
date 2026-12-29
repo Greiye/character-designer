@@ -5,6 +5,7 @@ import { CX, clothRamp, ellipse, fill, inside, pen, poly, rgba, stroke, vertical
 import { OUT, X, backCollar, button, garment, piece, tint, type Draw, type Garment } from './sewing';
 import { Seen, curve, onto, type Surface, type View } from './space';
 import { drawBodySkin } from './skin';
+import { FORMAL_TOPS } from './formal';
 import { SUMMER_TOPS } from './summer';
 
 /** Crew-neck shirt with a ribbed collar. */
@@ -211,6 +212,7 @@ const TOPS: Record<PartId, Garment> = Object.fromEntries([
   garmentOf(13, 'top.padded', padded),
   garmentOf(8, 'top.field', field),
   ...Object.entries(SUMMER_TOPS),
+  ...Object.entries(FORMAL_TOPS),
 ]);
 
 export function drawTop(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): void {

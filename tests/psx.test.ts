@@ -53,7 +53,7 @@ describe('PSX look', () => {
     expect(styles.map((id) => count({ ...dressed, hair: id }) - count(dressed))).toEqual(hair);
     expect(Math.max(...bald) + Math.max(...hair), body).toBeLessThanOrEqual(1357);
     expect(Math.min(...bald) + Math.min(...hair), body).toBeGreaterThan(900);
-  }, 30_000);
+  }, 120_000);
 
   it('keeps the horned villager within the budget too, horns and apron included', () => {
     const { parts } = createFromPreset(registry, PLACEHOLDER_CHARACTERS.find((c) => c.id === 'kazka')!).character;

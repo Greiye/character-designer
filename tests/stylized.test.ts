@@ -23,7 +23,8 @@ const buffer = (name: string) => {
   return bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer;
 };
 const gear = JSON.parse(file('gear.json').toString()) as GearMeta;
-const human = new HumanAsset(meta, buffer('body.bin'), { meta: gear, buffer: buffer('gear.bin') });
+const wardrobe = JSON.parse(file('wardrobe.json').toString()) as GearMeta;
+const human = new HumanAsset(meta, buffer('body.bin'), { meta: gear, buffer: buffer('gear.bin') }, { meta: wardrobe, buffer: buffer('wardrobe.bin') });
 const registry = new PartRegistry(placeholderRegistry);
 
 const scan: FaceScan = {
@@ -166,7 +167,9 @@ describe('clothes', () => {
 
   it('has every garment, with folds, shading and stitching', () => {
     const names = new Set(WORN_PARTS.flatMap((id) => dress({ [id.split('.')[0]!]: id }).garments).filter((name) => !CUT_GARMENTS.includes(name)));
-    for (const name of names) {
+    // The wardrobe has one for each sex.
+    const fitted = [...names].flatMap((name) => (human.garment(`g.${name}`) ? [name] : [`${name}.m`, `${name}.f`]));
+    for (const name of fitted) {
       const n = human.garment(`g.${name}`)!.verts;
       for (const [key, per] of [['ref', 4], ['w', 4], ['h', 1], ['off', 3], ['ao', 1], ['st', 3], ['uv', 2]] as const) {
         expect(human.raw(`g.${name}.${key}`), `${name}.${key}`).toHaveLength(n * per);
@@ -176,8 +179,8 @@ describe('clothes', () => {
   });
 
   it('wears any top with any bottom and shoes, never bare', () => {
-    const chest = ['tee', 'jacket', 'robeTop', 'under', 'field', 'shirt', 'sweater', 'hoodie', 'tank', 'swimBand', 'swimBandTrim', 'bikini', 'suit', 'suitTop'];
-    const hips = ['pants', 'cargo', 'briefs', 'suit', 'trunks', 'denim'];
+    const chest = ['tee', 'jacket', 'robeTop', 'under', 'field', 'shirt', 'sweater', 'hoodie', 'tank', 'swimBand', 'swimBandTrim', 'bikini', 'suit', 'suitTop', 'camisole', 'halter', 'suitJacket', 'tuxJacket'];
+    const hips = ['pants', 'cargo', 'briefs', 'suit', 'trunks', 'denim', 'suitPants', 'pencil', 'gown'];
     for (const body of ['body.average', 'body.female']) {
       for (const { id: top } of registry.partsFor('top').filter((p) => p.standIn === undefined)) {
         for (const { id: bottom } of registry.partsFor('bottom').filter((p) => p.standIn === undefined)) {

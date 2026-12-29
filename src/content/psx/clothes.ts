@@ -59,7 +59,7 @@ export const paintSkin: Draw = (ctx, c, o) => {
   b.line([[0, torsoY(121)], [0, torsoY(106)]], 4, shadow, 0.35).line([[w, torsoY(142)], [w, torsoY(98)]], 5, shadow, 0.4);
   b.spot(0, torsoY(106), 3, 4, shadow, 0.8).spot(206, torsoY(133), 22, 22, light(c.skin, 0.4), 0.3);
   const cotton = '#d9d5cb';
-  if (o.figure === 'heroine' && ![...SWIM_TOPS, 'top.tank'].includes(o.top?.id ?? '')) {
+  if (o.figure === 'heroine' && ![...SWIM_TOPS, 'top.tank', 'top.camisole', 'top.halter'].includes(o.top?.id ?? '')) {
     // A sports top.
     const cotton = o.top?.id === 'top.tied' ? c.outfitSecondary : '#d9d5cb';
     b.shape([[0, torsoY(133)], [44, torsoY(137)], [56, torsoY(147)], [78, torsoY(147)], [92, torsoY(134)], [150, torsoY(133)], [186, torsoY(147)], [206, torsoY(147)], [214, torsoY(137)], [w, torsoY(135)], [w, torsoY(118)], [0, torsoY(118)]], cotton);
@@ -397,6 +397,34 @@ const TOPS: Record<string, Draw> = {
     for (const line of [front, back]) b.line(line, 4.6, dark(cloth, 0.45), 0.9).line(line, 2.4, c.outfitSecondary);
     b.done();
   },
+  'top.camisole': (ctx, c) => {
+    const front = torsoLine([0, 130], [14, 134], [30, 142], [38, 150]);
+    const arm = torsoLine([78, 150], [82, 142], [96, 133], [128, 128], [164, 133], [180, 142], [184, 150]);
+    const back = torsoLine([208, 150], [226, 141], [256, 139]);
+    bodice(ctx, c, [front, arm, back], [...front, ...arm, ...back], 73);
+  },
+  'top.halter': (ctx, c) => {
+    // Straps from the chest to the neck, cut low at the back.
+    const front = torsoLine([0, 136], [30, 136], [38, 150]);
+    const arm = torsoLine([54, 150], [52, 137], [84, 133], [128, 129], [256, 128]);
+    bodice(ctx, c, [front, arm], [...front, ...arm], 74);
+    const b = onTorso(ctx, 96, 75);
+    b.line(torsoLine([0, 133], [50, 133.4], [84, 130], [128, 126.4]), 1.5, dark(c.outfitPrimary, 0.5), 0.8).done();
+  },
+  'top.suit': (ctx, c) => {
+    const cloth = c.outfitPrimary;
+    tailored(ctx, c, { hem: 85, close: 115, lapel: light(cloth, 0.1), notch: true, trim: dark(cloth, 0.45) });
+    const b = onTorso(ctx, 85, 77);
+    b.shape(torsoLine([0, 147], [6, 147], [4, 142.6], [9, 121], [0, 114]), c.accent).line(torsoLine([6, 147], [4, 142.6], [9, 121], [0, 114]), 1.6, dark(c.accent, 0.5), 0.9).line(torsoLine([0, 142.6], [4, 142.6]), 1.8, dark(c.accent, 0.6), 0.9);
+    b.done();
+  },
+  'top.tuxedo': (ctx, c) => {
+    tailored(ctx, c, { hem: 91, close: 112, lapel: c.accent, notch: false, trim: c.accent });
+    const b = onTorso(ctx, 91, 78);
+    for (const cm of [138, 131, 124, 117.5]) b.spot(1, torsoY(cm), 2.4, 2.4, c.accent, 1);
+    b.shape(torsoLine([0, 146.4], [4, 145.6], [15, 148.4], [15, 142], [4, 144.4], [0, 143.6]), c.accent).line(torsoLine([4, 145.6], [15, 148.4], [15, 142], [4, 144.4]), 1.4, light(c.accent, 0.3), 0.7);
+    b.done();
+  },
   'top.vest': (ctx, c) => {
     const [cloth, linen] = [c.outfitPrimary, c.outfitSecondary];
     const b = onTorso(ctx, 88, 85);
@@ -429,6 +457,44 @@ const TOPS: Record<string, Draw> = {
   },
   'top.none': () => {},
 };
+
+/** The top of a dress: cloth inside `outline`, bound along `edges`. */
+function bodice(ctx: CanvasRenderingContext2D, c: PsxColors, edges: readonly Points[], outline: Points, seed: number): void {
+  const cloth = c.outfitPrimary;
+  const b = onTorso(ctx, 96, seed);
+  const { w, h } = b;
+  within(b, [...outline, [w, h], [0, h]], () => {
+    b.box(0, 0, w, h, cloth).strokes(cloth, 240, 18, 1.4).shade([[0, 0.14], [0.45, 0], [0.95, -0.2]]);
+    creases(b);
+    b.line(torsoLine([62, 129], [58, 116], [64, 97]), 1.4, dark(cloth, 0.5), 0.6).line(torsoLine([0, 97], [w, 97]), 1.4, dark(cloth, 0.55), 0.8);
+  });
+  for (const line of edges) b.line(line, 4.4, dark(cloth, 0.35)).line(line, 2.2, light(cloth, 0.25));
+  b.done();
+}
+
+/** A jacket buttoned at `close` over a shirt. The front of the body is at the left edge. */
+function tailored(ctx: CanvasRenderingContext2D, c: PsxColors, o: { hem: number; close: number; lapel: string; notch: boolean; trim: string }): void {
+  const cloth = c.outfitPrimary;
+  const b = onTorso(ctx, o.hem, 76);
+  const { w, h } = b;
+  b.box(0, 0, w, h, cloth).strokes(cloth, 260, 20, 1.4).shade([[0, 0.12], [0.4, 0], [0.95, -0.24]]);
+  creases(b);
+  const opening = torsoLine([0, 150], [30, 150], [24, 138], [0, o.close]);
+  b.shape(opening, c.outfitSecondary).line(torsoLine([2, 146], [2, o.close + 2]), 1.4, dark(c.outfitSecondary, 0.35), 0.7);
+  // Shirt collar, then the lapel folded back over the chest.
+  b.shape(torsoLine([4, 147], [26, 150], [24, 143], [12, 141]), light(c.outfitSecondary, 0.4)).line(torsoLine([4, 147], [12, 141], [24, 143]), 1.4, dark(c.outfitSecondary, 0.45), 0.8);
+  const lapel = o.notch ? torsoLine([28, 150], [42, 147], [46, 141], [38, 140], [48, 136], [0, o.close], [23, 137]) : torsoLine([28, 150], [42, 147], [47, 138], [0, o.close - 0.5], [23, 137]);
+  b.shape(lapel, o.lapel).line([...lapel, lapel[0]!], 1.6, dark(o.lapel, 0.6), 0.9);
+  b.line(torsoLine([0, o.close], [0, o.hem]), 3, dark(cloth, 0.65), 0.9);
+  for (const cm of o.notch ? [o.close - 1.5, o.close - 9] : [o.close - 1.5]) b.spot(4, torsoY(cm), 3.2, 3.2, dark(o.trim, 0.3), 1);
+  b.line(torsoLine([40, 102], [76, 103]), 5, o.trim, 0.95).line(torsoLine([52, 131], [70, 132]), 4, o.trim, 0.95);
+  b.line(torsoLine([w, 146], [w, o.hem]), 2.4, dark(cloth, 0.6), 0.8).line(torsoLine([0, o.hem + 1.4], [w, o.hem + 1.4]), 1.4, dark(cloth, 0.55), 0.8).done();
+  const a = onArm(ctx, 49, 79);
+  a.box(0, 0, a.w, a.h, cloth).strokes(cloth, 220, 18, 1.5);
+  for (const [at, k] of [[19, 0.3], [24, 0.45], [28, 0.4], [40, 0.22]] as const) a.fold([6, armY(at)], [a.w / 2, armY(at + 2.2)], [a.w - 6, armY(at - 1)], 7, k);
+  a.box(0, armY(47.4), a.w, 40, c.outfitSecondary).line([[0, armY(47.4)], [a.w, armY(47.4)]], 2, dark(cloth, 0.65), 0.9);
+  a.shade(ROUND_ARM, true).done();
+}
 
 /** Folds every loose top has: under the arm, toward the waist and on the back. */
 function creases(b: Brush): void {
@@ -474,6 +540,13 @@ function hips(ctx: CanvasRenderingContext2D, color: string, straps: string | nul
   if (straps) b.trim([[0, torsoY(104.4)], [b.w, torsoY(104.4)]], 9, straps).box(0, torsoY(104.4) - 6, 9, 12, light(straps, 0.6));
   b.line([[1, torsoY(101)], [1, torsoY(86)]], 2, dark(color, 0.7), 0.8);
   b.done();
+}
+
+/** What is seen of the legs when a skirt swings. */
+function underSkirt(ctx: CanvasRenderingContext2D, c: PsxColors, cuff: number): void {
+  hips(ctx, c.pants, null);
+  const l = onLeg(ctx, 100, cuff, 64);
+  l.box(0, 0, l.w, l.h, dark(c.pants, 0.4)).done();
 }
 
 const BOTTOMS: Record<string, Draw> = {
@@ -559,11 +632,20 @@ const BOTTOMS: Record<string, Draw> = {
     l.box(0, 0, l.w, l.h, dark(c.pants, 0.2)).strokes(c.pants, 200, 20, 1.55).shade(ROUND_LEG, true);
     l.done();
   },
-  'bottom.skirt': (ctx, c) => {
-    hips(ctx, c.pants, null);
-    const l = onLeg(ctx, 100, 60, 64);
-    l.box(0, 0, l.w, l.h, dark(c.pants, 0.4)).done();
+  'bottom.dress': (ctx, c, o) => {
+    const cloth = c.pants;
+    hips(ctx, cloth, null);
+    const l = onLeg(ctx, 100, o.bottom!.cuff, 80);
+    l.box(0, 0, l.w, l.h, cloth).strokes(cloth, 260, 24, 1.55).shade(ROUND_LEG, true);
+    for (const [d, k] of [[84, 0.3], [52, 0.35], [48, 0.3], [13, 0.4]] as const) l.fold([l.w * 0.14, legY(d)], [l.w * 0.4, legY(d + 2)], [l.w * 0.8, legY(d - 1)], 7, k);
+    // Pressed down the front, which is at both edges.
+    for (const x of [1.4, l.w - 1.4]) l.line([[x, legY(90)], [x, l.h]], 2.2, light(cloth, 0.35), 0.8);
+    l.line([[l.w * 0.27, 0], [l.w * 0.27, l.h]], 1.5, dark(cloth, 0.6), 0.6).done();
   },
+  'bottom.fullSkirt': (ctx, c) => underSkirt(ctx, c, 60),
+  'bottom.pencil': (ctx, c) => underSkirt(ctx, c, 60),
+  'bottom.gown': (ctx, c) => underSkirt(ctx, c, 46),
+  'bottom.skirt': (ctx, c) => underSkirt(ctx, c, 60),
   'bottom.trunks': (ctx, c) => {
     const cloth = c.pants;
     hips(ctx, cloth, null);
@@ -757,13 +839,15 @@ const plainSkirt: Draw = (ctx, c, o) => {
   for (let i = 0; i < 6; i++) {
     const x = 16 + i * 25 + b.random() * 7;
     if (wrap) b.fold([4, 6 + i * 3], [x * 0.5, h * 0.3], [x, h], 7, 0.45);
-    else b.fold([x, h * 0.2 + b.random() * 14], [x + 4, h * 0.6], [x + (b.random() - 0.4) * 12, h], 8 + b.random() * 4, 0.45);
+    else if (o.skirt !== 'pencil') b.fold([x, h * 0.2 + b.random() * 14], [x + 4, h * 0.6], [x + (b.random() - 0.4) * 12, h], 8 + b.random() * 4, 0.45);
   }
   if (wrap) {
     b.line([[0, h - 6], [w, h - 6]], 8, c.outfitSecondary).line([[0, h - 11], [w, h - 11]], 1.4, dark(cloth, 0.5), 0.8);
     b.spot(8, 7, 10, 7, dark(cloth, 0.45), 1).spot(7, 5, 7, 4.5, light(cloth, 0.25), 1);
   } else {
-    b.box(0, 0, w, 12, dark(cloth, 0.16)).line([[0, 12], [w, 12]], 1.8, dark(cloth, 0.65), 0.85).line([[0, h - 9], [w, h - 9]], 1.4, dark(cloth, 0.55), 0.8);
+    // The skirt of a dress goes on from its top; the others have a waistband.
+    if (o.skirt === 'short') b.box(0, 0, w, 12, dark(cloth, 0.16)).line([[0, 12], [w, 12]], 1.8, dark(cloth, 0.65), 0.85);
+    b.line([[0, h - 9], [w, h - 9]], 1.4, dark(cloth, 0.55), 0.8);
   }
   b.line([[0, h - 1], [w, h - 1]], 2.4, dark(cloth, 0.6), 0.9);
   b.done();
@@ -805,7 +889,7 @@ const COLLARS: Record<NonNullable<Outfit['collar']>, Draw> = {
   },
   stand: (ctx, c, o) => {
     const h = new Brush(ctx, BODY.scarf, 37);
-    const cloth = o.top!.id === 'top.padded' || o.top!.id === 'top.vest' ? c.outfitSecondary : c.outfitPrimary;
+    const cloth = o.top!.id === 'top.tuxedo' ? c.accent : o.top!.id === 'top.padded' || o.top!.id === 'top.vest' ? c.outfitSecondary : c.outfitPrimary;
     h.box(0, 0, h.w, h.h, cloth).strokes(cloth, 90, 16, 0.1).shade([[0, 0.2], [0.4, 0], [1, -0.35]]);
     h.line([[0, 10], [h.w, 10]], 1.6, dark(cloth, 0.6), 0.8).line([[0, 40], [h.w, 40]], 1.6, dark(cloth, 0.6), 0.6).line([[2, 0], [2, h.h]], 3, dark(cloth, 0.65), 0.9);
     h.done();
@@ -838,7 +922,7 @@ export const paintClothes: Draw = (ctx, c, o) => {
   }
   if (o.gloves) gloves(ctx, c, o);
   if (o.top) TOPS[o.top.id]!(ctx, c, o);
-  if (o.skirt) (o.skirt === 'short' || o.skirt === 'wrap' ? plainSkirt : skirt)(ctx, c, o);
+  if (o.skirt) (o.skirt === 'long' || o.skirt === 'tails' ? skirt : plainSkirt)(ctx, c, o);
   if (o.collar) COLLARS[o.collar](ctx, c, o);
   if (o.hair === 'hair.swept') ribbon(ctx, c, o);
   if (o.skirt === 'tails') pouch(ctx, c, o);

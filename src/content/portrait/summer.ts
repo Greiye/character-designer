@@ -4,7 +4,7 @@ import { HEM, armpit, shoulderAt, torso, type BodyLook } from './body';
 import { CX, fill, inside, pen, poly, rgba, stroke, type Ctx, type Ramp, type Shape } from './kit';
 import { OUT, X, backCollar, button, garment, piece, tint, type Draw, type Garment } from './sewing';
 
-type Side = 'front' | 'back';
+export type Side = 'front' | 'back';
 
 /** Where short sleeves end. */
 const SLEEVE = 806;
@@ -140,7 +140,7 @@ const hoodie = (side: Side): Draw => (ctx, c, b) => {
 };
 
 /** A sleeveless top: straps `width` wide at the shoulder, the neckline down to `dip`. */
-function sleeveless(b: BodyLook, width: number, dip: number): Shape {
+export function sleeveless(b: BodyLook, width: number, dip: number): Shape {
   const a = armpit(b);
   const i = b.neck + 10;
   const [y0, y1] = [shoulderAt(b, i) - 2, shoulderAt(b, i + width) - 2];
@@ -159,7 +159,7 @@ function sleeveless(b: BodyLook, width: number, dip: number): Shape {
 }
 
 /** Its neckline and armholes alone. */
-function sleevelessEdges(b: BodyLook, width: number, dip: number): Shape {
+export function sleevelessEdges(b: BodyLook, width: number, dip: number): Shape {
   const a = armpit(b);
   const i = b.neck + 10;
   const [y0, y1] = [shoulderAt(b, i) - 2, shoulderAt(b, i + width) - 2];
@@ -173,7 +173,7 @@ function sleevelessEdges(b: BodyLook, width: number, dip: number): Shape {
   };
 }
 
-function bareArmed(ctx: Ctx, b: BodyLook, shape: Shape, r: Ramp, side: Side): void {
+export function bareArmed(ctx: Ctx, b: BodyLook, shape: Shape, r: Ramp, side: Side): void {
   garment(ctx, b, shape, r, 0, side, 640);
 }
 
@@ -201,7 +201,7 @@ const swimsuit = (side: Side): Draw => (ctx, c, b) => {
 };
 
 /** Swim band around the chest. */
-function swimBand(ctx: Ctx, b: BodyLook, r: Ramp, side: Side): void {
+export function swimBand(ctx: Ctx, b: BodyLook, r: Ramp, side: Side): void {
   const a = armpit(b) + 7;
   const cloth: Shape = (p) => {
     p.moveTo(CX - a, 716);
@@ -339,7 +339,7 @@ const tied = (side: Side): Draw => (ctx, c, b) => {
 
 const none = (side: Side): Draw => (ctx, c, b) => under(ctx, c, b, side);
 
-const both = (grow: number, draw: (side: Side) => Draw, bare = true): Garment => ({ grow, bare, front: draw('front'), back: draw('back') });
+export const both = (grow: number, draw: (side: Side) => Draw, bare = true): Garment => ({ grow, bare, front: draw('front'), back: draw('back') });
 
 export const SUMMER_TOPS: Record<PartId, Garment> = {
   'top.shirt': both(6, shirt),
