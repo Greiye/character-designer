@@ -37,6 +37,9 @@ const WEAR: Record<string, Garments> = {
   'top.field': { parts: ['field', 'fieldCollar', 'fieldTrim', 'fieldCuff', 'fieldPocket', 'fieldFlap'] },
   'bottom.pants': { parts: ['pants'] },
   'bottom.cargo': { parts: ['cargo', 'cargoPocket', 'cargoFlap', 'cargoKnee', 'cargoStrap'] },
+  // Cut from the trousers above.
+  'bottom.fitted': { parts: ['pants'] },
+  'bottom.shorts': { parts: ['cargo'] },
   'bottom.robe': { parts: ['robeSkirt', 'pants'] },
   'shoes.basic': { parts: ['shoes', 'sole'] },
   'shoes.boots': { parts: ['boots', 'bootSole', 'bootToe', 'lace0', 'lace1', 'lace2', 'lace3', 'lace4', 'lace5', 'bootStrap'] },
@@ -140,8 +143,11 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   const seen: Outfit['seen'] = {};
   if (skirt) seen.pants = ({ y }) => y < KNEE;
   if (has('jacket')) seen.teeS = ({ y, z }) => z > 0.035 || y < WAIST;
-  if (boots && has('cargo')) seen.cargo = ({ y }) => y > 0.19; // bloused over the boots, the ends inside them
-  if (boots && has('pants')) for (const name of ['boots', 'bootStrap', ...WEAR['shoes.boots']!.parts.filter((n) => n.startsWith('lace'))]) seen[name] = ({ y }) => y < 0.11;
+  const [fitted, shorts] = [parts.bottom === 'bottom.fitted', parts.bottom === 'bottom.shorts'];
+  if (shorts) seen.cargo = ({ y }) => y > KNEE + 0.03;
+  else if (boots && has('cargo')) seen.cargo = ({ y }) => y > 0.19; // bloused over the boots, the ends inside them
+  if (boots && fitted) seen.pants = ({ y }) => y > 0.15; // tucked into the boots
+  else if (boots && has('pants')) for (const name of ['boots', 'bootStrap', ...WEAR['shoes.boots']!.parts.filter((n) => n.startsWith('lace'))]) seen[name] = ({ y }) => y < 0.11;
 
   if (skirt) for (const name of [...WEAR['top.tee']!.parts, ...WEAR['top.jacket']!.parts, ...WEAR['top.field']!.parts, 'under']) {
     const own = seen[name];
@@ -158,6 +164,10 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   if (bare) for (const name of WEAR['arms.soldier']!.parts) inset[name] = () => 0.012;
   // Trousers stay under the hem of what hangs over them.
   if (!skirt && ['top.tee', 'top.jacket', 'top.field'].includes(parts.top ?? '')) inset.cargo = inset.pants = ({ y }) => 0.005 * ramp(y, 0.83, 0.86);
+  if (fitted) {
+    const hem = inset.pants;
+    inset.pants = (s) => (hem?.(s) ?? 0) + 0.006 * ramp(s.y, 0.8, 0.45) * ramp(s.y, 0.12, 0.25);
+  }
   if (!skirt) inset.under = ({ y, along }) => (along < 0 ? 0.006 * ramp(y, 0.99, 0.95) : 0); // tucked into the trousers
   if (skirt) inset.belt = () => -0.026; // around the skirt, not under it
   // Shoulder straps run over the vest, then over the plate.

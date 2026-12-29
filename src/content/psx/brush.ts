@@ -31,12 +31,14 @@ export class Brush {
     readonly ctx: CanvasRenderingContext2D,
     region: Region,
     seed = 1,
+    /** Rows of the region it may paint, for one garment of several on a strip. */
+    [from, to]: readonly [number, number] = [0, region[3]],
   ) {
     this.random = random(seed);
     [, , this.w, this.h] = region;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(...region);
+    ctx.rect(region[0], region[1] + from, region[2], Math.max(0, to - from));
     ctx.clip();
     ctx.translate(region[0], region[1]);
     ctx.lineCap = ctx.lineJoin = 'round';
@@ -89,7 +91,7 @@ export class Brush {
     ctx.rect(x, y, w, h);
     ctx.clip();
     for (let i = 0; i < count; i++) {
-      const [px, py] = [x + random() * w, y + random() * h];
+      const [px, py] = [x - length / 2 + random() * (w + length), y + random() * h];
       const a = angle + (random() - 0.5) * 0.5;
       const l = length * (0.5 + random());
       const tone = random() < 0.55 ? mix(color, this.darkTone, 0.55) : mix(color, this.lightTone, 0.45);

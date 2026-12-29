@@ -18,8 +18,9 @@ export const BODY = {
   leg: [192, 232, 160, 280],
   foot: [352, 232, 96, 80],
   neck: [448, 232, 64, 80],
-  /** One panel of the skirt, front edge on the left. */
+  /** One panel of a skirt or coat tails, front edge on the left. */
   skirt: [352, 312, 160, 120],
+  /** Whatever lies around the neck: scarf, hood or collar. */
   scarf: [352, 432, 104, 80],
   tail: [456, 432, 56, 80],
 } as const satisfies Record<string, Region>;
@@ -38,7 +39,12 @@ export const FACE_TOP = 181;
 /** Middle of the ears, pixels from the middle of the face. */
 export const EAR_X = 100;
 
+const along = ([from, to]: readonly [number, number], h: number) => (at: number) => ((at - from) / (to - from)) * h;
 /** Heights and lengths (centimeters) the strips cover, so painting can use body measures. */
 export const TORSO_SPAN = [149, 82] as const;
 export const ARM_SPAN = [-5, 53] as const;
 export const LEG_SPAN = [93, 7] as const;
+/** The strips' rows, pixels from their top edge: by height on the torso and leg, by distance from the shoulder on the arm. */
+export const torsoY = along(TORSO_SPAN, BODY.torso[3]);
+export const armY = along(ARM_SPAN, BODY.arm[3]);
+export const legY = along(LEG_SPAN, BODY.leg[3]);

@@ -9,7 +9,7 @@ A "create your character" editor built as a module. One character profile shows 
 - **Stylized look** (`src/content/stylized`, assets in `public/stylized`): hand-painted characters on Quaternius' base bodies, with face sliders, expressions, cloth, swaying hair and private face scans.
 - **Anime look** (`src/content/anime`): the stylized bodies and clothes with an anime head, layered hair and soft two-tone shading. No asset files of its own.
 - **Portrait look** (`src/renderers/portrait`, `src/content/portrait`): a visual-novel style bust drawn live on a canvas. It breathes, blinks, talks, and its hair sways. See [Portraits](#portraits).
-- **PSX look** (`src/content/psx`): one original heroine in the style of late-1990s games. 1,356 triangles, a 512 px texture for body and face and a 256 px one for the hair, both painted in code. She takes the character's colors, eyes, brows, mouth, expression and face paint and plays all of the Humanoid clips. Her outfit, body and ponytail are her own, so clothes, armor, hairstyles, body types and accessories don't show in this view. The **Wayfarer** set under Clothes puts on her colors.
+- **PSX look** (`src/content/psx`): low-poly characters in the style of late-1990s games, at most 1,357 triangles in any outfit. A female and a male body share one 512 px texture layout, and the hair has a 256 px texture; everything is painted in code. Tops, bottoms (fitted, straight, cargo, shorts, long skirt), shoes, gloves, scarf, hair and beard can be swapped freely: `wear.ts` says how far each garment stands off the body and where it ends, `clothes.ts` paints it, `hair.ts` holds the hairstyles. The Wayfarer set is the original heroine's outfit. Races change size and skin here; their ears, horns and tusks, armor, hats, glasses and jewelry don't show in this view yet.
 - **Backgrounds and props** (`src/content/stage`, assets in `public/stage`): nine places to stand in and things to put around the character, for every view.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes, low-poly three.js characters, canvas-drawn face decals and stats, so everything runs before real art exists.
@@ -87,7 +87,7 @@ The designer pictures every option in the style of the open view. A renderer off
 
 - **3D looks** photograph their own models. `ThreePack.icons` says how each slot is framed (`IconShot`: what to look at, how close, from where, and what stays on). Both placeholder looks use `OPTION_SHOTS` in `src/content/placeholder/icons.ts`. Filters and texture styles show in the icons too.
 - **2D sprites** draw the same shots as sprites. **Portraits** cut squares out of the drawing (`PortraitArt.icons`).
-- Options a view has no picture of fall back to `thumbnails`: slots below a portrait's edge, and everything but the face in the PSX look.
+- Options a view has no picture of fall back to `thumbnails`: slots below a portrait's edge, and armor, hats, glasses and jewelry in the PSX look.
 
 Icons are drawn one at a time and kept, so going back to a tab is instant.
 
