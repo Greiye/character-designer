@@ -99,21 +99,25 @@ export function faceCells(character: CharacterData, state: LiveState): FaceCell[
   const shape = character.shape ?? {};
   const face = resolveFace(character, { expression: state.expression ?? undefined, mouth: state.mouth });
   const eyeX = EYE_X * (1 + 0.16 * (shape.eyeSpacing ?? 0));
+  const eyeY = EYE_Y + EYE_LIFT * (shape.eyeLift ?? 0);
   const browY = EYE_Y + browUp(character) + 0.55 * (shape.browHeight ?? 0);
   const expression = state.expression ?? 'neutral';
   const brow = cellOf.get(`brow.${expression}`) ?? cellOf.get('brow.neutral')!;
   return [
-    [-eyeX, EYE_Y + EYE_UP, cellOf.get(`eye.right.${lidStep(face.eyes[0], state.blink)}`)!, 1],
-    [eyeX, EYE_Y + EYE_UP, cellOf.get(`eye.left.${lidStep(face.eyes[1], state.blink)}`)!, 1],
+    [-eyeX, eyeY + EYE_UP, cellOf.get(`eye.right.${lidStep(face.eyes[0], state.blink)}`)!, 1],
+    [eyeX, eyeY + EYE_UP, cellOf.get(`eye.left.${lidStep(face.eyes[1], state.blink)}`)!, 1],
     [0, MOUTH_Y + 0.6 * (shape.mouthHeight ?? 0), cellOf.get(`mouth.${face.mouth}`)!, 1],
     [-eyeX, browY, brow, -1],
     [eyeX, browY, cellOf.get(`brow.${expression}:left`) ?? brow, 1],
   ];
 }
 
+/** The fine eye sliders the atlas is drawn with. `eyeLift` only moves the cells. */
+const FINE_EYES = ['eyeWidth', 'eyeHeight', 'innerCorner', 'outerCorner', 'eyeDroop', 'upperLid', 'lowerLid', 'upperFlat', 'lowerFlat', 'irisSize'];
+
 /** What the atlas's drawings depend on. */
 export const atlasKey = ({ parts, tints, shape, skin }: CharacterData): string =>
-  JSON.stringify([skin?.makeup?.lipstick, parts.eyes, parts.brows, parts.mouth, parts.body, tints.skin, tints.eyes, tints.hair, shape?.eyeSize, shape?.eyeOpen, shape?.eyeTilt, shape?.mouthWidth]);
+  JSON.stringify([skin?.makeup?.lipstick, parts.eyes, parts.brows, parts.mouth, parts.body, tints.skin, tints.eyes, tints.hair, shape?.eyeSize, shape?.eyeOpen, shape?.eyeTilt, shape?.mouthWidth, FINE_EYES.map((id) => shape?.[id])]);
 
 /** Draws every cell for one character, on a transparent sheet. */
 export function drawFaceAtlas(canvas: HTMLCanvasElement, character: CharacterData): void {
@@ -125,7 +129,7 @@ export function drawFaceAtlas(canvas: HTMLCanvasElement, character: CharacterDat
   const skin = character.tints.skin ?? '#f2d0b5';
   const lashes = isFemale(character.parts);
   const browColor = mix(character.tints.hair ?? '#3b2a2a', '#241a22', 0.55);
-  const neutral = resolveFace(character, { expression: 'neutral' });
+  const neutral = resolveFace(character, { expression: 'neutral', ownEyes: true });
   names.forEach((name, i) => {
     const k = w / cm[0];
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -155,7 +159,7 @@ export function drawFaceAtlas(canvas: HTMLCanvasElement, character: CharacterDat
 
 export const baseKey = (character: CharacterData): string => {
   const { parts, tints, shape } = character;
-  return JSON.stringify([faceSkinKey(character), tints.skin, parts.beard, parts.beard && tints.hair, shape?.eyeSpacing, shape?.mouthHeight, shape?.noseLength]);
+  return JSON.stringify([faceSkinKey(character), tints.skin, parts.beard, parts.beard && tints.hair, shape?.eyeSpacing, shape?.mouthHeight, shape?.noseLength, shape?.eyeLift]);
 };
 
 /** Centimeters per unit of the paint square on this head, and its features in units. */
@@ -163,7 +167,7 @@ export function animeFit({ shape = {} }: CharacterData): FaceFit {
   const cm = [EYE_X / 21.6, (EYE_Y - MOUTH_Y) / 59] as const;
   return {
     cm,
-    eye: { x: 21.6 * (1 + 0.16 * (shape.eyeSpacing ?? 0)), y: 104, w: 2.1 / cm[0], h: 1.05 / cm[1] },
+    eye: { x: 21.6 * (1 + 0.16 * (shape.eyeSpacing ?? 0)), y: 104 - (EYE_LIFT * (shape.eyeLift ?? 0)) / cm[1], w: 2.1 / cm[0], h: 1.05 / cm[1] },
     mouth: { y: 163 - (0.6 * (shape.mouthHeight ?? 0)) / cm[1], w: 1.65 / cm[0] },
   };
 }
@@ -175,6 +179,7 @@ export function drawFaceBase(g: G, character: CharacterData): void {
   const skin = character.tints.skin ?? '#f2d0b5';
   const warm = mix(skin, '#e2574a', 0.55);
   const eyeX = EYE_X * (1 + 0.16 * (shape.eyeSpacing ?? 0));
+  const eyeY = EYE_Y + EYE_LIFT * (shape.eyeLift ?? 0);
   const noseY = NOSE_Y - 0.5 * (shape.noseLength ?? 0);
 
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -184,8 +189,8 @@ export function drawFaceBase(g: G, character: CharacterData): void {
   g.setTransform(k, 0, 0, -k, size / 2, size + FACE_BOTTOM * k);
   const female = isFemale(character.parts);
   for (const side of [-1, 1]) {
-    spot(g, side * (eyeX + 0.5), EYE_Y - 2.4, 2.1, 1.1, warm, female ? 0.16 : 0.04);
-    spot(g, side * (eyeX + 0.3), EYE_Y + 0.7, 2.6, 0.9, warm, 0.08);
+    spot(g, side * (eyeX + 0.5), eyeY - 2.4, 2.1, 1.1, warm, female ? 0.16 : 0.04);
+    spot(g, side * (eyeX + 0.3), eyeY + 0.7, 2.6, 0.9, warm, 0.08);
   }
   // Nose: one flat shadow under the tip, with a nostril on each side.
   const k2 = female ? 0.75 : 1;
@@ -212,6 +217,8 @@ export function drawFaceBase(g: G, character: CharacterData): void {
 
 /** Middle of the eye cells above the eyes: lashes and folds need the room there. */
 const EYE_UP = 0.3;
+/** How far the eye position slider moves the eyes, in centimeters. */
+const EYE_LIFT = 0.6;
 /** Middle of the brow cells above the eyes: close over a man's, higher over a woman's larger ones. */
 const browUp = ({ parts }: Pick<CharacterData, 'parts'>): number => (isFemale(parts) ? 2.2 : 1.75);
 
@@ -249,11 +256,20 @@ function outline(g: G, ...runs: (readonly P[])[]): void {
   g.closePath();
 }
 
+/** The iris stays round when the eye is made wider or higher. */
+const irisOf = ({ iris: [x, y, rx, ry] }: EyeShape, sx: number, sy: number): EyeShape['iris'] => {
+  const size = Math.sqrt(sx * sy);
+  return [x, y, (rx * size) / sx, (ry * size) / sy];
+};
+
 function drawEye(g: G, face: ResolvedFace, kind: EyeKind, side: -1 | 1, awake: number, character: CharacterData, skin: string, lashes: boolean): void {
   const shape = character.shape ?? {};
   const style = face.eyeStyle;
   const scale = 1 + 0.17 * (shape.eyeSize ?? 0);
-  g.scale(scale, scale);
+  const s = (id: string) => shape[id] ?? 0;
+  // As high as the cell has room for.
+  const [sx, sy] = [scale * (1 + 0.22 * s('eyeWidth')), Math.min(1.2, scale * (1 + 0.28 * s('eyeHeight')))];
+  g.scale(sx, sy);
   const eye = EYE_SHAPES[lashes ? 'female' : 'male'];
   const tilt = style.tilt * 0.55 + 0.17 * (shape.eyeTilt ?? 0);
 
@@ -266,13 +282,19 @@ function drawEye(g: G, face: ResolvedFace, kind: EyeKind, side: -1 | 1, awake: n
 
   let open = { open: 1, wide: 1.2, half: 0.62, closedDown: 0 }[kind];
   if (style.lidded) open *= 0.8;
+  open *= 1 - 0.5 * s('upperLid');
   open *= (1 + 0.2 * (shape.eyeOpen ?? 0)) * (1 + (style.ry - 13) * 0.05) * awake;
   // The upper lid comes down onto the line of the lower one.
   const rest = (x: number) => (lashes ? -1.35 : -0.8) + 0.18 * x * x * (lashes ? 1 : 0.5) + (lashes ? 0 : 0.08 * x);
-  const lean = (x: number, y: number): P => [x, y + tilt * x * 0.5];
-  const upper = (run: readonly P[], over = 0) => run.map(([x, y]) => lean(x, lerp(Math.min(rest(x) + over, y + 0.6), y, open)));
+  const [near, far] = [(x: number) => Math.max(0, -x / 1.8) ** 1.5, (x: number) => Math.max(0, x / 2) ** 1.5];
+  const lean = (x: number, y: number): P => [x, y + tilt * x * 0.5 + 0.42 * s('innerCorner') * near(x) + (0.42 * s('outerCorner') - 0.6 * s('eyeDroop')) * far(x)];
+  // Lids move by the same amount at the same place, so the lash line keeps its thickness.
+  const arc = (x: number, power: number) => Math.max(0, 1 - Math.abs(x / 2.1) ** power);
+  const sink = (x: number) => (lashes ? 0.5 : 0.34) * s('upperFlat') * open * arc(x, 2);
+  const raise = (x: number) => open * (0.5 * s('lowerLid') * arc(x, 4) + (lashes ? 0.55 : 0.28) * s('lowerFlat') * arc(x, 2));
+  const upper = (run: readonly P[], over = 0) => run.map(([x, y]) => lean(x, lerp(Math.min(rest(x) + over, y + 0.6), y, open) - sink(x)));
   const top = upper(eye.top);
-  const bottom = eye.bottom.map(([x, y], i) => (i === 0 ? top.at(-1)! : i === eye.bottom.length - 1 ? top[0]! : lean(x, y)));
+  const bottom = eye.bottom.map(([x, y], i) => (i === 0 ? top.at(-1)! : i === eye.bottom.length - 1 ? top[0]! : lean(x, y + raise(x))));
 
   if (open > 0.06) {
     g.save();
@@ -280,7 +302,7 @@ function drawEye(g: G, face: ResolvedFace, kind: EyeKind, side: -1 | 1, awake: n
     g.clip();
     g.fillStyle = '#fdfbfa';
     g.fillRect(-3, -3, 6, 6);
-    drawIris(g, character.tints.eyes ?? '#5a7fb0', side, eye.iris, kind === 'wide' ? 0.86 : 1);
+    drawIris(g, character.tints.eyes ?? '#5a7fb0', side, irisOf(eye, sx, sy), (kind === 'wide' ? 0.86 : 1) * (1 + 0.25 * s('irisSize')));
     // Shadow the lid casts on the eye, with a hard edge.
     g.fillStyle = 'rgba(94,88,124,0.4)';
     outline(g, top.map(([x, y]) => [x, y + 0.6] as const), [...top].reverse().map(([x, y]) => [x, y - (lashes ? 0.4 : 0.26)] as const));
@@ -290,7 +312,7 @@ function drawEye(g: G, face: ResolvedFace, kind: EyeKind, side: -1 | 1, awake: n
 
   // Lower lid: a short line under the middle, and a few lashes.
   g.fillStyle = mix(skin, '#3a1712', 0.85);
-  const low = (x: number) => lean(x, (lashes ? -1.5 : -0.92) + (lashes ? 0.09 : 0.05) * x * x + (lashes ? 0 : 0.05 * x));
+  const low = (x: number) => lean(x, (lashes ? -1.5 : -0.92) + (lashes ? 0.09 : 0.05) * x * x + (lashes ? 0 : 0.05 * x) + raise(x));
   taper(g, (t) => low(-0.95 + 2.3 * t), (t) => (lashes ? 0.07 : 0.055) * Math.sin(Math.PI * t) ** 0.6);
   g.fillStyle = LASH;
   outline(g, upper(eye.lash, 0.32), upper(eye.under));

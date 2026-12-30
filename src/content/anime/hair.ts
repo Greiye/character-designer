@@ -288,6 +288,8 @@ const STYLES: Record<string, (h: Hair) => void> = {
   // Short and layered: broad clumps that fall forward from a whorl, split at their ends, over a tapered nape. The ears show.
   'hair.layered': (h) => {
     h.cap(0.98, 1.1, 1.52);
+    // Closes the whorl, where the clumps above lift off.
+    for (let a = 0; a < 360; a += 30) h.lock({ from: a, to: a + 10, root: 0.01, tip: 0.62, width: 2.4, off: [1.7, 1.9, 1.2], hug: 1, shade: 0.78, belly: 0.55 });
     // Under a hat nothing kicks out.
     const kick = (v: number) => (h.hat ? Math.min(v, 1.4) : v);
     // Nape and the sides behind the ears: the ends turn out over the collar.

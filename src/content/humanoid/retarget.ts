@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import type { BodyRig, PropDef } from '../../renderers/three/types';
-import { HUMANOID_ANIMATIONS, humanoidAnimations } from './animations';
+import { HUMANOID_ANIMATIONS, followAdded, humanoidAnimations } from './animations';
 import { HUMANOID_BIND, HUMANOID_BONES, PARENT, bindDir, humanoidClips, type BindPose, type HumanoidBone, type HumanoidPose } from './rig';
 
 /** Per bone: turns the body's own bind direction onto the Humanoid's. */
@@ -76,6 +76,7 @@ export function animationsFor(bind: BindPose, stance: HumanoidPose = {}): Record
       },
     });
   }
+  followAdded(out, (clip) => retargetClip(clip, bind));
   return out;
 }
 

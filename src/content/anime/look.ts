@@ -236,6 +236,8 @@ export class AnimeHead {
     this.face = this.add('face', this.skin(new THREE.BufferGeometry()), details.patch(faceMaterial(this.baseMap, this.uniforms)));
     this.face.userData.skin = details;
     this.face.customDepthMaterial = innerShadow();
+    // Expressions are pictures, on the part that shows only the projected texture.
+    this.face.userData.paintedFace = (geometry: THREE.BufferGeometry, vertex: number) => geometry.getAttribute('front').getX(vertex) > 0.7;
     this.faceInk = this.ink('face.ink', new THREE.BufferGeometry(), inkMaterial('skin'));
     this.hairInk = inkMaterial('hair', sway, pinch, this.lag);
   }
@@ -244,6 +246,7 @@ export class AnimeHead {
     const mesh = this.add(name, geometry, material);
     mesh.castShadow = mesh.receiveShadow = false;
     mesh.raycast = () => {}; // the mesh it surrounds is there to be hit
+    mesh.userData.pick = false; // a line, not a part: exports leave it out
     return mesh;
   }
 

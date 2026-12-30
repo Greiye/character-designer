@@ -7,7 +7,7 @@
  * only stores the values.
  */
 
-import type { CategoryId } from './types';
+import type { CategoryId, SlotId } from './types';
 
 export type ShapeId = string;
 
@@ -20,8 +20,17 @@ export interface ShapeSliderDef {
   min?: number;
   /** Looks that show this slider, for a hint in the UI. Omit when all do. */
   looks?: string[];
+  /** The slot it adjusts. The UI shows it with that slot's parts when both are on one tab. */
+  slot?: SlotId;
   /** UI tab it shows under, e.g. body proportions on the body tab. Omit for the face shape tab. */
   category?: CategoryId;
+}
+
+/** Ready-made settings for the sliders of one group; the group's sliders it doesn't name go to 0. */
+export interface ShapePresetDef {
+  group: string;
+  label: string;
+  values: Record<ShapeId, number>;
 }
 
 /** Slider id -> value. Sliders at 0 are left out. */

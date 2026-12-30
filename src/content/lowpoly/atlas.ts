@@ -251,7 +251,7 @@ export function trimAtlas(): THREE.DataTexture {
  * with the gradient's tone), `uv1` (trim tile, in repeats) and `look`
  * (the flat tone's v in the color atlas, and the tile's number).
  */
-export function atlasMaterial(): THREE.MeshLambertMaterial & { setStyle(style: TextureStyle): void } {
+export function atlasMaterial(): THREE.MeshLambertMaterial & { setStyle(style: TextureStyle): void; plainUv(geometry: THREE.BufferGeometry): Float32Array | null } {
   const style = { value: 0 };
   const material = new THREE.MeshLambertMaterial({ map: colorAtlas().texture, flatShading: true, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
@@ -274,5 +274,13 @@ export function atlasMaterial(): THREE.MeshLambertMaterial & { setStyle(style: T
         }`,
       );
   };
-  return Object.assign(material, { setStyle: (name: TextureStyle) => void (style.value = Math.max(0, TEXTURE_STYLES.indexOf(name))) });
+  return Object.assign(material, {
+    setStyle: (name: TextureStyle) => void (style.value = Math.max(0, TEXTURE_STYLES.indexOf(name))),
+    /** Texture coordinates that give the same colors without this shader. None for the styles with patterns. */
+    plainUv: (geometry: THREE.BufferGeometry) => {
+      if (style.value >= 2) return null;
+      const [uv, look] = [geometry.getAttribute('uv'), geometry.getAttribute('look')];
+      return Float32Array.from({ length: uv.count * 2 }, (_, i) => (i % 2 ? (style.value ? uv.getY(i >> 1) : look.getX(i >> 1)) : uv.getX(i >> 1)));
+    },
+  });
 }

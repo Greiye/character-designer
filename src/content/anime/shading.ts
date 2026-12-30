@@ -20,7 +20,7 @@ const SHADE: Record<Tone, string> = {
  */
 export function animeShading<T extends THREE.Material>(material: T, tone: Tone, lit?: string): T {
   if (material.userData.anime) return material;
-  material.userData.anime = true;
+  material.userData.anime = tone;
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {

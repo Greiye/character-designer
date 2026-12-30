@@ -84,13 +84,6 @@ const TOPS: Record<string, Draw> = {
     b.spot(46, torsoY(130), 40, 24, '#fff0d2', 0.18).spot(46, torsoY(120), 46, 10, '#170f1e', 0.26).spot(128, torsoY(126), 26, 74, '#170f1e', 0.5);
     b.fold([104, torsoY(135)], [84, torsoY(127)], [58, torsoY(121)], 7, 0.45).fold([116, torsoY(120)], [90, torsoY(108)], [58, torsoY(102)], 8, 0.5).fold([124, torsoY(108)], [100, torsoY(100)], [70, torsoY(95)], 7, 0.5);
     b.fold([148, torsoY(134)], [162, torsoY(120)], [196, torsoY(110)], 7, 0.4).fold([138, torsoY(111)], [172, torsoY(102)], [220, torsoY(98)], 8, 0.5);
-    // A sunburst on the chest.
-    const y = torsoY(127.5);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 6 - 0.5) * Math.PI;
-      b.line([[Math.cos(a) * 13, y + Math.sin(a) * 13], [Math.cos(a) * 21, y + Math.sin(a) * 21]], 3.4, c.outfitSecondary, 0.95);
-    }
-    b.shape(Array.from({ length: 9 }, (_, i) => [Math.cos((i / 8 - 0.5) * Math.PI) * 9.5, y + Math.sin((i / 8 - 0.5) * Math.PI) * 9.5] as const), c.accent);
     // Crew neck and stitched hem.
     b.shape([[0, 0], [0, torsoY(145.4)], [20, torsoY(146.6)], [44, 0]], c.skin).line([[0, torsoY(144.6)], [22, torsoY(145.8)], [50, 0]], 6, dark(c.outfitSecondary, 0.1)).line([[0, torsoY(143.6)], [22, torsoY(144.8)], [54, 0]], 1.4, dark(cloth, 0.65));
     b.box(0, 0, w, 3, dark(c.outfitSecondary, 0.1)).line([[0, torsoY(94)], [w, torsoY(94)]], 1.4, dark(cloth, 0.6), 0.8).line([[0, torsoY(92.4)], [w, torsoY(92.4)]], 2.4, dark(cloth, 0.7));
@@ -107,26 +100,21 @@ const TOPS: Record<string, Draw> = {
     const { w } = b;
     b.box(0, 0, w, b.h, cloth).strokes(cloth, 320, 22, 1.4);
     b.shade([[0, 0.14], [0.3, 0.04], [0.65, -0.08], [0.95, -0.3]]);
-    // A broad band across the chest and back.
-    b.box(0, torsoY(133), w, torsoY(124) - torsoY(133), c.outfitSecondary).strokes(c.outfitSecondary, 90, 16, 0.1, [0, torsoY(133), w, torsoY(124) - torsoY(133)], 0.2);
-    for (const cm of [133, 124]) b.line([[0, torsoY(cm)], [w, torsoY(cm)]], 2, dark(cloth, 0.6), 0.8);
-    b.box(0, torsoY(122.4), w, 5, c.accent);
     b.spot(48, torsoY(131), 40, 26, '#fff0d2', 0.16).spot(128, torsoY(128), 26, 70, '#170f1e', 0.5).spot(40, torsoY(118), 50, 14, '#170f1e', 0.24);
     b.fold([98, torsoY(134)], [84, torsoY(124)], [60, torsoY(114)], 7, 0.45).fold([116, torsoY(118)], [92, torsoY(108)], [66, torsoY(101)], 8, 0.5).fold([124, torsoY(107)], [104, torsoY(100)], [84, torsoY(94)], 7, 0.5);
     b.fold([150, torsoY(134)], [160, torsoY(120)], [188, torsoY(108)], 7, 0.4).fold([140, torsoY(110)], [170, torsoY(102)], [212, torsoY(97)], 8, 0.5).fold([236, torsoY(114)], [214, torsoY(104)], [190, torsoY(94)], 7, 0.35);
-    // Tee, zip and pocket.
-    const opening = [[0, torsoY(131)], [9, torsoY(137)], [22, torsoY(150)]] as const;
-    b.shape([[0, 0], ...opening.slice().reverse()], light(c.outfitSecondary, 0.35)).shade([[0, -0.5], [1, 0]], false, [0, 0, 22, torsoY(136)]);
-    b.line(opening, 5, dark(cloth, 0.55)).line(opening.map(([x, v]) => [x + 1.5, v] as const), 1.5, light(cloth, 0.45), 0.7);
-    b.box(0, torsoY(131), 5, b.h, dark(cloth, 0.6)).box(0, torsoY(131), 2, b.h, light(c.straps, 0.55));
-    b.line([[22, torsoY(108)], [44, torsoY(108)], [58, torsoY(95)]], 3.4, dark(cloth, 0.7), 0.9).line([[22, torsoY(107)], [44, torsoY(107)], [60, torsoY(95)]], 1.4, light(cloth, 0.45), 0.6);
-    // Drawstring.
-    b.line([[13, torsoY(142)], [15, torsoY(134)], [13, torsoY(126)]], 4, dark(c.outfitSecondary, 0.75)).line([[13, torsoY(142)], [15, torsoY(134)], [13, torsoY(126)]], 2.2, light(c.outfitSecondary, 0.3)).box(11, torsoY(126), 4, 7, light(c.straps, 0.5));
+    // Pocket.
+    b.line([[40, torsoY(106)], [58, torsoY(95)]], 3.4, dark(cloth, 0.7), 0.9).line([[41, torsoY(105.4)], [59, torsoY(94.4)]], 1.4, light(cloth, 0.45), 0.6);
     ribs(b, 0, torsoY(92.4), w, 40, cloth);
+    // Worn open over a plain tee, as in the other looks.
+    const tee = c.outfitSecondary;
+    const edge = [[30, b.h], [28, torsoY(104)], [26, torsoY(124)], [30, torsoY(138)], [42, 0]] as const;
+    b.shape([[0, 0], ...edge.slice().reverse(), [0, b.h]], tee).shade([[0, 0.05], [0.7, -0.05], [1, -0.4]], true, [0, 0, 30, b.h]);
+    b.shape([[0, 0], [0, torsoY(145.4)], [20, torsoY(147)], [36, 0]], c.skin).line([[0, torsoY(144.8)], [20, torsoY(146.4)], [38, 0]], 4, dark(tee, 0.15));
+    b.line(edge, 6, dark(cloth, 0.6)).line(edge.map(([x, v]) => [x + 3.5, v] as const), 1.4, light(cloth, 0.45), 0.6);
     b.done();
     const a = onArm(ctx, 41, 35);
     a.box(0, 0, a.w, armY(41), cloth).strokes(cloth, 260, 20, 1.5, [0, 0, a.w, armY(41)]);
-    a.box(0, armY(7), a.w, 24, c.outfitSecondary).box(0, armY(7) + 28, a.w, 5, c.accent).line([[0, armY(7)], [a.w, armY(7)]], 1.8, dark(cloth, 0.6), 0.8);
     for (const [at, k] of [[19, 0.4], [23, 0.55], [27, 0.6], [30.5, 0.6], [33.5, 0.55]] as const) a.fold([4, armY(at)], [a.w / 2, armY(at + 2.2)], [a.w - 4, armY(at - 1)], 6, k);
     ribs(a, 0, armY(36.4), a.w, armY(40.6) - armY(36.4), cloth);
     a.shade(ROUND_ARM, true);
@@ -687,11 +675,11 @@ const SHOES: Record<string, Draw> = {
     l.box(0, legY(o.shoes!.top), l.w, 40, shoe).line([[0, legY(o.shoes!.top)], [l.w, legY(o.shoes!.top)]], 2, dark(shoe, 0.7));
     l.done();
     const f = new Brush(ctx, BODY.foot, 33);
-    const rubber = '#e4dfd2';
+    // All in the shoe's color, as in the other looks.
+    const rubber = light(shoe, 0.16);
     f.box(0, 0, f.w, f.h, shoe).strokes(shoe, 70, 10, 0.3).shade([[0, 0.25], [0.5, 0], [0.8, -0.35]]);
     f.lacing(f.w * 0.36, f.w * 0.62, 1, 17, 2, rubber, 2.6).line([[f.w * 0.3, 0], [f.w * 0.36, 26], [f.w * 0.66, 34]], 2, dark(shoe, 0.7), 0.9);
-    f.shape([[8, 50], [40, 24], [48, 26], [18, 54]], c.accent).line([[8, 50], [40, 24]], 1.4, dark(c.accent, 0.6), 0.8);
-    f.shape([[f.w * 0.76, 14], [f.w, 10], [f.w, 60], [f.w * 0.8, 60]], dark(rubber, 0.1)).box(0, f.h - 21, f.w, 21, rubber).line([[0, f.h - 21], [f.w, f.h - 21]], 1.6, dark(shoe, 0.7)).line([[0, f.h - 11], [f.w, f.h - 11]], 2, c.accent, 0.9).shade([[0, 0], [1, -0.4]], false, [0, f.h - 21, f.w, 21]);
+    f.shape([[f.w * 0.76, 14], [f.w, 10], [f.w, 60], [f.w * 0.8, 60]], dark(rubber, 0.1)).box(0, f.h - 21, f.w, 21, rubber).line([[0, f.h - 21], [f.w, f.h - 21]], 1.6, dark(shoe, 0.7)).shade([[0, 0], [1, -0.4]], false, [0, f.h - 21, f.w, 21]);
     f.done();
     const s = new Brush(ctx, BODY.sole, 34);
     s.box(0, 0, 64, 64, dark(rubber, 0.45));

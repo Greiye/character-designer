@@ -28,38 +28,34 @@ const tee: Draw = (ctx, c, b) => {
   ctx.lineCap = 'round';
 };
 
-/** Tailored jacket over a collared shirt. */
+/** Collarless jacket worn open over a plain tee. */
 const jacket: Draw = (ctx, c, b) => {
   const r = tint(c, 'outfitPrimary');
-  const shirt = tint(c, 'outfitSecondary');
   const n = b.neck;
   // Only the middle shows; at the sides it would shine through the jacket's seam.
-  inside(ctx, (p) => p.rect(CX - n - 60, 500, 2 * n + 120, HEM - 500), () => garment(ctx, b, torso(b, n + 10, 620), shirt, 1));
-  pen(ctx, [[CX + 2, 612], [CX + 4, 720], [CX, 880]], 3, shirt.line);
-  for (const y of [668, 732, 796]) button(ctx, CX + 13, y, shirt, 5);
+  inside(ctx, (p) => p.rect(CX - n - 60, 500, 2 * n + 120, HEM - 500), () => tee(ctx, { ...c, tints: { ...c.tints, outfitPrimary: c.tints.outfitSecondary! } }, b));
+  /** The edge of one side, `grow` further out. */
+  const edge = (p: Parameters<Shape>[0], s: number, grow = 0) => {
+    p.moveTo(X(s, n + 12 + grow), 520);
+    p.bezierCurveTo(X(s, n + 20 + grow), 640, X(s, n + 2 + grow), 760, X(s, n + 8 + grow), HEM);
+  };
   const front: Shape = (p) => {
     for (const s of [-1, 1]) {
-      p.moveTo(X(s, n + 8), 540);
-      p.lineTo(X(s, OUT), 540);
+      edge(p, s);
       p.lineTo(X(s, OUT), HEM);
-      p.lineTo(X(s, 2), HEM);
-      p.bezierCurveTo(X(s, 4), 930, X(s, 6), 900, X(s, 14), 858);
-      p.bezierCurveTo(X(s, 34), 760, X(s, n + 14), 640, X(s, n + 8), 540);
+      p.lineTo(X(s, OUT), 520);
       p.closePath();
     }
   };
   garment(ctx, b, front, r);
   for (const s of [-1, 1]) {
-    const lapel: Shape = poly([[X(s, n + 4), 544], [X(s, n + 48), 612], [X(s, n + 72), 656], [X(s, n + 46), 668], [X(s, n + 62), 690], [X(s, 12), 866], [X(s, 26), 760], [X(s, n + 2), 640]]);
-    piece(ctx, lapel, r, () => {
-      fill(ctx, poly([[X(s, n + 4), 544], [X(s, n + 22), 660], [X(s, 12), 866], [X(s, 0), 700]]), rgba(r.shade, 0.9));
-    });
-    pen(ctx, [[X(s, n + 72), 656], [X(s, n + 46), 668]], 3, r.line);
-    // Shirt collar over the lapel.
-    const collar: Shape = poly([[X(s, n - 3), 522], [X(s, n + 26), 568], [X(s, n + 16), 622], [X(s, 20), 634], [X(s, 4), 604]]);
-    piece(ctx, collar, shirt, () => fill(ctx, poly([[X(s, n - 6), 520], [X(s, 4), 604], [X(s, 20), 634], [X(s, 26), 604]]), shirt.shade));
+    const trim: Shape = (p) => edge(p, s, 9);
+    ctx.lineCap = 'butt';
+    stroke(ctx, trim, r.shade, 14);
+    ctx.lineCap = 'round';
+    stroke(ctx, (p) => edge(p, s, 18), r.line, 2.6);
+    pen(ctx, [[X(s, n + 74), 880], [X(s, n + 104), 980]], 3, r.line);
   }
-  button(ctx, CX + 6, 884, r, 9);
 };
 
 /** Wrapped robe with wide bands. */
@@ -174,7 +170,6 @@ const BACKS: Record<PartId, Draw> = {
     const r = tint(c, 'outfitPrimary');
     garment(ctx, b, torso(b, b.neck + 8, 560), r, 0, 'back');
     pen(ctx, [[CX, 590], [CX + 2, 760], [CX, 990]], 2.8, r.line);
-    backCollar(ctx, b, tint(c, 'outfitSecondary'), -8);
     backCollar(ctx, b, r, 24, 532);
   },
   'top.robe': (ctx, c, b) => {

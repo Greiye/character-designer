@@ -1,3 +1,4 @@
+import { carryEyes } from '../src/content/placeholder/eyes';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
@@ -64,8 +65,12 @@ describe('stylized asset', () => {
   it('has both ends of every slider, and every slider in the UI list', () => {
     // Body proportions move the skeleton instead (src/content/humanoid/physique.ts).
     const own = PLACEHOLDER_SHAPE.filter((s) => s.category !== 'body').filter((s) => !s.looks || s.looks.includes('stylized'));
-    expect(meta.sliders.map((s) => s.id).sort()).toEqual(own.map((s) => s.id).sort());
-    for (const def of own) {
+    // The fine eye sliders have no shape of their own here: they turn into eye size, openness and tilt.
+    const carried = own.filter((s) => JSON.stringify(carryEyes({ [s.id]: 1 })) !== JSON.stringify(carryEyes({})));
+    expect(carried).toHaveLength(9);
+    const shaped = own.filter((s) => !carried.includes(s));
+    expect(meta.sliders.map((s) => s.id).sort()).toEqual(shaped.map((s) => s.id).sort());
+    for (const def of shaped) {
       expect(human.morph(`${def.id}+`), def.id).not.toBeNull();
       if ((def.min ?? -1) < 0) expect(human.morph(`${def.id}-`), def.id).not.toBeNull();
     }

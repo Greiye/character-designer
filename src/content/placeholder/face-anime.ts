@@ -8,7 +8,7 @@
  * expression, face parts and colors). Sizes are in face centimeters (`cm`).
  */
 import type { BrowPose, EyeKind, MouthKind } from './face';
-import { glow, mix, quad, withAlpha, type RealisticFaceInput } from './face-realistic';
+import { fitted, glow, mix, quad, withAlpha, type RealisticFaceInput } from './face-realistic';
 
 const LASH = '#1b1216';
 const MOUTH_INSIDE = '#7a2430';
@@ -51,7 +51,7 @@ export function drawAnimeFace(ctx: CanvasRenderingContext2D, input: RealisticFac
 
   ([-1, 1] as const).forEach((side, i) => {
     const ex = c + side * input.eyeX * u;
-    if (input.features.has('eyes')) drawEye(ctx, input.eyes[i]!, ex, eyeY, side, input, cm);
+    if (input.features.has('eyes')) fitted(ctx, ex, eyeY, input, () => drawEye(ctx, input.eyes[i]!, ex, eyeY, side, input, cm));
     if (input.features.has('brows')) drawBrow(ctx, input.brows[i]!, ex, input.browY * u, side, input, cm, f);
   });
   ctx.restore();

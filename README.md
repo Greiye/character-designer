@@ -1,6 +1,6 @@
 # Character Designer
 
-A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **anime 3D**, **low-poly 3D**, a **PSX** heroine, a moving anime **portrait** and **2D sprites facing eight directions**. It has tabs for race, hair, face, face shape, clothes, armor, body type and accessories, swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
+A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **anime 3D**, **low-poly 3D**, a **PSX** heroine, a moving anime **portrait** and **2D sprites facing eight directions**. Tabs (Face, Hairstyle, Body, Outfit, Armor, Accessories, Look) run along the top, a rail lists the parts of the open tab with their presets beside it, the character stands in the middle and the sliders are under **Parameters** on the right. It has swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
 - **Sprites** (`src/renderers/sprites`, `src/sprites`): draws the character as eight-direction sprite sheets, and plays them in a game. See [2D sprites](#2d-sprites).
@@ -46,6 +46,7 @@ Entry points:
 | `@greiye/character-designer/renderer-three` | `ThreeRenderer` and pack types (needs `three` installed) |
 | `@greiye/character-designer/sprites` | `SpritePlayer`, directions and sheet types for games (no three.js) |
 | `@greiye/character-designer/renderer-sprites` | `SpriteBaker`, `SpriteRenderer`: draw the sheets (needs `three`) |
+| `@greiye/character-designer/export` | Characters as GLB, portrait and sprite files for games, see [Export for games](#export-for-games) (needs `three`) |
 | `@greiye/character-designer/renderer-portrait` | `PortraitRenderer`, `PortraitMotion` |
 | `@greiye/character-designer/ui` | `Designer` (injects its own CSS) |
 | `@greiye/character-designer/content/placeholder` | placeholder registry + 2D pack |
@@ -314,6 +315,13 @@ const view = new ThreeRenderer(registry, vrmPack(files));
 await view.render({ ...character, model: { id: 'alice-chan', name: 'Alice Chan' } });
 ```
 
+## Editor layout, sliders and presets
+
+- **Tabs:** the `tabs` option of `Designer` groups pages: `{ id: 'tab.body', label: 'Body', pages: ['body', 'race'] }`. Pages are the registry's categories plus `shape`, `skin`, `outfits`, `poses`, `personality` and `stats`. A page no tab names gets its own tab, and without `tabs` every page is one.
+- **Sliders by part:** `slot` on a `ShapeSliderDef` puts the slider with that slot's options (eye width with the eyes). `shapePresets` are named slider settings, shown above them.
+- **Fine eye sliders** (eye width, height and position, inner and outer corner, droop, upper and lower lid, their flatness, iris size) are drawn one by one in the anime look. The other looks have simpler eyes, so `carryEyes` in `src/content/placeholder/eyes.ts` turns them into the width, height, slant, position and iris each can show. The stylized look has no eye position, and iris size shows only in the anime look and the portrait.
+- **Same garment in every look:** a part should look like the same thing in all six sections. When you change one, check the others.
+
 ## Outfits, poses and the sidebar
 
 - **Outfits:** a character can hold up to 24 saved looks. `outfits` lists them, `outfit` names the one that is on, and `parts`, `piecesOff` and `tints` always say what the character wears now, so tools that ignore outfits still draw it right. An outfit holds the slots of the categories marked `wardrobe` (clothes, armor, accessories) and the colors only those slots use. Changing clothes changes the outfit that is on; Randomize and Reset step out of it first. In a game: `wearOutfit(registry, character, 'beach')` returns the character in that outfit, ready to render.
@@ -437,6 +445,45 @@ Every layer is a full-canvas image, already in position. The renderer draws laye
 
 **AI-generated art:** generators don't keep parts aligned on their own. Generate on top of the base template at the canvas size, remove the background, split the result into layers, and convert tintable layers to grayscale. Run `check:art` before adding them to the pack.
 
+## Export for games
+
+In the maker, **Export for games** writes the character as the open view shows it, as one .zip with a `CREDITS.txt` and the character file, or as a `.vrm` avatar. In code it is `@greiye/character-designer/export`:
+
+```ts
+import { exportCharacter } from '@greiye/character-designer/export';
+
+const { files } = await exportCharacter(registry, pack, character, { clips: ['idle', 'walk'], textureSize: 1024, detail: 'balanced', props: true, view: {} }, { expressions });
+files['kori.glb']; // Uint8Array
+```
+
+**The 3D views: a GLB.** three.js, Godot, Unreal and Blender read it as it is, Unity with its glTFast package.
+
+- **Skeleton:** the 17 VRM-named bones all looks share, unturned in the bind pose, 1 unit = 1 meter, facing +Z. So turning the bones of one character turns another the same way; only the height of the hips differs. Imported models keep all bones of their own.
+- **Animations** are glTF animations with the maker's names. `extras` (in three.js `clip.userData`) says `loop`, `next`, `hold` and `props`. They stay in place; move the character yourself.
+- **Expressions** are morph targets: `happy`, `laugh`…, plus `blink`, `mouthClosed`, `mouthA`, `mouthE`, `mouthO` for talking. The resting face is the character's own. In 3D Low Poly, 3D Pixel and 3D Anime/Vroid faces are drawn, not bent, so an expression swaps triangles: switch it between 0 and 1, one at a time.
+- **Swinging hair** has bones of its own in 3D Low Poly, 3D Pixel and imported models. Their `extras.spring`, and `springColliders` on the root, are what `SpringBones` of `renderer-three` reads. Without it the hair just follows the head.
+- **Textures:** shaders are baked into ordinary textures. Clothes and armor share one, `textureSize` pixels at most.
+- **Triangles:** `detail` moves surfaces by at most about 1 mm (`balanced`) or 4 mm (`light`), and leaves faces alone.
+- **Weapons, seats and mounts** are files in `props/`. Parent one to the bone in its `extras.bone` with no offset, or to the character's root where that is `null`. The bow, lantern, horse and motorbike have clips of the same names; play both together.
+- **Attach points** are empty nodes named `anchor_…`.
+- **Not in the file:** toon light and ink lines (glTF only knows ordinary light), backgrounds, wind and cloth physics.
+
+**The same views as a `.vrm` avatar**, for apps that open those: pick it under **File**, or pass `format: 'vrm0'` or `'vrm1'` with `author` and `sharing`. The two versions can't share a file. 0.x opens in the most apps (VSeeFace takes nothing else), 1.0 in newer ones. A VRM differs from the GLB in that it
+
+- stands in a T-pose with straight legs (`src/export/tpose.ts`) and has no animations: apps bring their own;
+- has VRM's expressions, made from the maker's: `happy`/`joy` is Laugh, `relaxed`/`fun` is Happy, `ih` and `ou` are `ee` and `oh` again, less open where faces bend. Smug, Wink, Shout and Sleepy come along under their own names. Each eye blinks by itself;
+- has spring bones for long hair in every look, and bones for eyeballs in 3D Stylized (`src/export/strands.ts`);
+- keeps the 3D Anime/Vroid look's two-tone light and ink lines, as MToon materials;
+- says who may use it. `sharing: 'me'` (the default) allows nobody but the author, `'anyone'` everybody who names them. Parts under CC BY-SA decide this themselves, and their makers are named.
+
+An imported model is handed out as the file it came from (`format: 'vrm'`), unchanged.
+
+**2D Vector Portrait: PNGs**, every expression open, blinking and with four mouths, transparent and lined up; `portraits.json` lists them. **2D Pixel: a sprite sheet** with JSON, see [2D sprites](#2d-sprites).
+
+**Credit:** parts and models whose license asks for it carry a `credit`. It ends up in `CREDITS.txt`, in the GLB's `asset.copyright` and in its root's `extras`. Both Alices are CC BY-SA 4.0: name edisonlee55, and changed versions keep the license.
+
+A view gets the button with `gameExport` in its `RendererOption` (`gameExport3D`, `gameExportPortrait`, `gameExportSprites`; see `src/demo/main.ts`).
+
 ## Stylized look
 
 ```ts
@@ -531,13 +578,15 @@ Chunky, flat-shaded people in the spirit of Quaternius' modular characters, gene
 - **Your own skinned armor:** put `userData.wornBones` (bone names in the order of the mesh's `skinIndex`) on a skinned mesh made in the body's bind pose, and the renderer hangs it on the body's skeleton.
 - **Budgets** are in `tests/lowpoly.test.ts` and `tests/armor.test.ts`: under 2,500 triangles for a bare body, 3,600 for each full armor set, 9,000 for any random outfit.
 - **Female body** (`src/content/humanoid/female.ts`): the same surfaces reshaped; the female builds start from it. `WIDTH`, `DEPTH`, `CHEST` and `GLUTE` set the shape.
-- **Face animation:** `FaceAnimator` (core) drives any renderer with `setFaceState`/`setExpression`: `talk(text)` flaps the lips through visemes made from the text, it blinks on its own, and `react('angry', ms)` shows an expression for a moment (hit, attack...). The low-poly look rewrites a few dozen triangles for it, so this is cheap. The maker's 3D view has a test panel that plays every clip by group, with its weapon or seat and some face reactions.
+- **Face animation:** `FaceAnimator` (core) drives any renderer with `setFaceState`/`setExpression`: `talk(text)` flaps the lips through visemes made from the text, it blinks on its own, and `react('angry', ms)` shows an expression for a moment (hit, attack...). `LipSync` plays a recording and gives the mouth shape for each moment: `new LipSync((v) => face.mouth(v)).play(arrayBuffer)`. The low-poly look rewrites a few dozen triangles for it, so this is cheap. The maker's 3D view has a test panel that plays every clip by group, with its weapon or seat and some face reactions.
 - **Spring physics:** hair locks hang on chains of one or two spring joints, extra bones in the character's skeleton (`Sculpt.joint`, `SpringBones`), and hoop earrings, the pendant and the scarf tail on one each, so they sway and settle. Head and shoulder spheres (`pack.springColliders`) keep them out of the body. In the maker, orbiting the camera swings them as if the character turned (`springs: 'camera'`, the default). Games that put `renderer.object` in their own scene call `renderer.updateSprings(dt)` each frame. A glTF part can bring its own hair armature: `springs: { match: '^Hair' }` turns the matching bones into spring chains.
 - **Soft bones:** female bodies add four bones after the 17 rig bones, `left/rightBust` under `chest` and `left/rightGlute` under `hips`. Each takes its matrix (shift, tilt, stretch and squash) from a [soft body](#soft-chest-and-hips). Clips never animate them.
 
 - **Rig:** the body is a skinned mesh with a 17-bone skeleton (VRM names: `hips`, `spine`, `chest`, `neck`, `head`, `left/rightUpperArm`, `LowerArm`, `Hand`, `UpperLeg`, `LowerLeg`, `Foot`; `src/content/humanoid/rig.ts`). Skin weights come from vertex positions, so the flat-shaded mesh never cracks. Anchors (hats, glasses, earrings, hair, neckwear) and spring colliders follow the head and neck bones. Poses are written as limb directions and turned into clips: `idle` loops (relaxed arms, breathing), `renderer.play('jump' | 'attack' | 'hit' | 'cheer' | 'talk')` plays one and blends back. Games that render `object` themselves call `renderer.update(dt)` each frame.
 
 ### Animations
+
+**Mixamo files:** **Import Mixamo .fbx** under the character plays an animation downloaded from Mixamo (FBX Binary, with or without skin) in every 3D section, on imported models and in the 2D sprites. In code, `readMixamo(data, name)` makes the clip and `addAnimation(name, clip, info)` adds it to all looks (both from `content/placeholder/three`). A clip that travels is kept on the spot, fingers stay as they are, and files last until the page closes. Mixamo's terms cover the animations, so none are in this repository.
 
 The rig ships about 130 clips, for the low-poly and the stylized look: moving, pistol, rifle, bow, sword and shield, dagger, staff and spells, fighting, sitting and riding, work, and social gestures. `pack.animationInfo` (`src/content/humanoid/animations.ts`) lists them all with a label, a group, whether they loop, what follows, and the props they are made for.
 
@@ -571,6 +620,10 @@ The 3D path reuses everything except the asset pack:
 - **Renderer contract:** anything that implements `CharacterRenderer` (`mount`, `render`, `dispose`, optional `exportImage`) plugs into the designer UI.
 
 The glTF loading path is written but untested until there's a real model to load.
+
+## Third-party code
+
+The Mixamo import and the lip sync are adapted from [CharacterStudio](https://github.com/M3-org/CharacterStudio) (MIT, Atlas Foundation). The notice is in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md); none of its art is used.
 
 ## Project layout
 
