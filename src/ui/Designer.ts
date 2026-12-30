@@ -4,6 +4,8 @@ import { createRng, randomSeed } from '../core/rng';
 import { wearsSet } from '../core/character';
 import { wearsPiece } from '../core/pieces';
 import type { PartRegistry } from '../core/registry';
+import { createCharacter } from '../core/character';
+import type { ModelData } from '../core/model';
 import type { OptionIcons } from '../core/icons';
 import type { CharacterRenderer } from '../core/renderer';
 import { importCharacter, serializeCharacter } from '../core/schema';
@@ -35,6 +37,19 @@ export interface RendererOption {
   id: string;
   label: string;
   create(): CharacterRenderer | Promise<CharacterRenderer>;
+  /**
+   * For a view of only some characters, e.g. those with an imported model. It
+   * is offered while the character is one of them, and opens for them by itself.
+   */
+  shows?(character: CharacterData): boolean;
+  /** A line over the options while this view is open, e.g. which of them it can't show. */
+  note?: string;
+}
+
+/** Imported 3D models (VRM avatars), kept outside the character file. */
+export interface ModelOptions {
+  /** Checks and keeps a model file. */
+  add(data: ArrayBuffer): Promise<ModelData>;
 }
 
 /** Face decals: an expression picker and a paint editor on the Face tab. */
@@ -93,6 +108,8 @@ export interface DesignerOptions {
   skin?: SkinOptions;
   /** Lets people put a personal face scan on a character (on the Face shape tab). */
   scans?: ScanOptions;
+  /** Lets people load VRM files as characters. Needs a renderer that `shows` them. */
+  models?: ModelOptions;
   /** Characters that ship with the content, to load from the Characters window. */
   characters?: PresetDef[];
   /** localStorage key for autosave and saved characters, or null to turn it off. */
@@ -133,6 +150,9 @@ export class Designer {
   private readonly registry: PartRegistry;
   private readonly root: HTMLElement;
   private readonly stage: HTMLElement;
+  private readonly credit: HTMLElement;
+  private readonly viewNote: HTMLElement;
+  private otherIcons: Promise<OptionIcons | null> | null = null;
   private readonly viewSwitch: HTMLElement;
   private readonly tabs: HTMLElement;
   private readonly body: HTMLElement;
@@ -237,7 +257,9 @@ export class Designer {
     this.collapseButton.append(icon('sidebar'), el('span', { class: 'cd-collapse-label' }, ['Edit']));
     this.collapseButton.setAttribute('aria-controls', 'cd-panel');
     const bar = el('div', { class: 'cd-stage-bar' }, [this.closeUp, this.optionsButton, this.viewSwitch, this.collapseButton]);
-    const stageWrap = el('div', { class: 'cd-stage-wrap' }, [bar, this.stage, this.stageFooter, this.panel.element]);
+    this.credit = el('p', { class: 'cd-credit', hidden: '' });
+    this.viewNote = el('p', { class: 'cd-dialog-hint cd-view-note', hidden: '' });
+    const stageWrap = el('div', { class: 'cd-stage-wrap' }, [bar, this.stage, this.credit, this.stageFooter, this.panel.element]);
     this.scanInput = el('input', { type: 'file', accept: 'application/json,.json', hidden: '', 'aria-label': 'Face scan file' });
     this.scanInput.addEventListener('change', () => void this.importScan());
 
@@ -255,7 +277,7 @@ export class Designer {
     this.tabs.addEventListener('keydown', (event) => this.moveTab(event));
     this.body = el('div', { class: 'cd-tab-body', role: 'tabpanel', id: 'cd-tab-body' });
     this.status = el('div', { class: 'cd-status', role: 'status', 'aria-live': 'polite' });
-    this.fileInput = el('input', { type: 'file', accept: 'application/json,.json', hidden: '' });
+    this.fileInput = el('input', { type: 'file', accept: `application/json,.json${options.models ? ',.vrm' : ''}`, hidden: '' });
     this.fileInput.addEventListener('change', () => void this.importFile());
 
     const downloads = options.download !== false;
@@ -300,7 +322,7 @@ export class Designer {
     characters.setAttribute('aria-haspopup', 'dialog');
     characters.hidden = !options.characters?.length && !this.storageKey();
     const panel = el('div', { class: 'cd-panel', id: 'cd-panel' }, [
-      el('div', { class: 'cd-name-row' }, [this.nameInput, characters]), this.badge, this.summary, this.outfitRow.element, finder, this.tabs, this.body, this.lockLine, actions, this.status,
+      el('div', { class: 'cd-name-row' }, [this.nameInput, characters]), this.badge, this.summary, this.outfitRow.element, finder, this.tabs, this.viewNote, this.body, this.lockLine, actions, this.status,
     ]);
     this.root.append(stageWrap, panel);
     container.appendChild(this.root);
@@ -367,7 +389,40 @@ export class Designer {
     this.showCategory(this.activeCategory);
     this.syncName();
     this.syncBackground();
-    void this.useRenderer(options.renderers[0]!.id);
+    this.syncViews();
+    void this.useRenderer(this.viewFor(this.store.get()) ?? this.generalView.id);
+  }
+
+  /** The first view that shows every character. */
+  private get generalView(): RendererOption {
+    return this.options.renderers.find((r) => !r.shows) ?? this.options.renderers[0]!;
+  }
+
+  /** The view made for this kind of character, if there is one. */
+  private viewFor(character: CharacterData): string | undefined {
+    return this.options.renderers.find((r) => r.shows?.(character))?.id;
+  }
+
+  /** Offers the views that can show the character, and leaves one that can't. */
+  private syncViews(): void {
+    const character = this.store.get();
+    let gone = false;
+    for (const { id, shows } of this.options.renderers) {
+      if (!shows) continue;
+      const fits = shows(character);
+      this.viewSwitch.querySelector<HTMLElement>(`[data-renderer="${id}"]`)!.hidden = !fits;
+      gone ||= !fits && id === this.rendererId;
+    }
+    if (gone) void this.useRenderer(this.generalView.id);
+  }
+
+  /** Who made what is on stage. */
+  private syncCredit(): void {
+    const credit = this.renderer?.credit?.(this.store.get()) ?? null;
+    this.credit.hidden = !credit;
+    if (!credit) return;
+    const part = (text: string, href?: string) => (href ? el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, [text]) : text);
+    this.credit.replaceChildren(part(credit.text, credit.url), ...(credit.license ? [' · ', part(credit.license, credit.licenseUrl)] : []));
   }
 
   /** Switch the preview to another renderer (e.g. '2d' or 'three'). */
@@ -378,7 +433,7 @@ export class Designer {
     this.renderer?.dispose();
     this.renderer = null;
     this.dropIcons();
-    this.closeUp.hidden = this.optionsButton.hidden = true;
+    this.closeUp.hidden = this.optionsButton.hidden = this.credit.hidden = true;
     this.rendererId = id;
     this.markView();
     try {
@@ -392,6 +447,7 @@ export class Designer {
       renderer.setOptions?.(this.panel.options);
       await renderer.render(this.store.get());
       if (this.renderer !== renderer) return; // another view was picked meanwhile
+      this.syncCredit();
       this.icons = renderer.icons?.() ?? null;
       this.icons?.setOptions?.(this.panel.options);
       if (this.icons) this.icons.changed = () => this.queueThumbnails();
@@ -410,7 +466,11 @@ export class Designer {
       this.icons = null;
       this.drawThumbnails();
       this.setStatus(`Couldn't open the ${option.label} view: ${message(error)}`, true);
-      if (previous && previous !== id) await this.useRenderer(previous);
+      const next = previous && previous !== id ? previous : this.generalView.id;
+      if (next === id) return;
+      const text = this.status.textContent!;
+      await this.useRenderer(next);
+      this.setStatus(text, true); // why it isn't the view that was asked for
     }
   }
 
@@ -475,10 +535,10 @@ export class Designer {
 
   /** Whether a change is only a slider or a color, as while dragging one. */
   private sameKind(next: CharacterData): boolean {
-    const { parts, name, face, personality, stats, likeness, skin, pose, outfit, outfits } = this.lastCharacter;
+    const { parts, name, face, personality, stats, likeness, model, skin, pose, outfit, outfits } = this.lastCharacter;
     const names = (list: CharacterData['outfits']) => JSON.stringify(list?.map((o) => [o.id, o.name]));
     return next.parts === parts && next.name === name && next.face === face
-      && next.personality === personality && next.stats === stats && next.likeness === likeness
+      && next.personality === personality && next.stats === stats && next.likeness === likeness && next.model?.id === model?.id
       && next.skin?.details?.length === skin?.details?.length
       && next.pose === pose && next.outfit === outfit && names(next.outfits) === names(outfits);
   }
@@ -516,9 +576,13 @@ export class Designer {
 
   private onChange(): void {
     this.remember(this.store.get());
+    this.syncViews();
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(() => {
-      this.renderer?.render(this.store.get()).catch((error) => this.setStatus(`Render failed: ${message(error)}`, true));
+      this.renderer?.render(this.store.get()).then(
+        () => this.syncCredit(),
+        (error) => this.setStatus(`Render failed: ${message(error)}`, true),
+      );
     });
     this.syncSelection();
     this.syncName();
@@ -1407,6 +1471,8 @@ export class Designer {
     this.iconRun.abort();
     this.icons?.dispose();
     this.icons = undefined;
+    this.otherIcons?.then((icons) => icons?.dispose(), () => {});
+    this.otherIcons = null;
   }
 
   private queueThumbnails(): void {
@@ -1448,13 +1514,24 @@ export class Designer {
     }
   }
 
+  /** Pictures of characters the open view doesn't show, in the first general view's style. Kept until the view changes. */
+  private generalIcons(): Promise<OptionIcons | null> {
+    return (this.otherIcons ??= Promise.resolve(this.generalView.create()).then((renderer) => {
+      const icons = renderer.icons?.() ?? null;
+      renderer.dispose();
+      return icons;
+    }));
+  }
+
   /** Pictures in the Characters window, in the open view's style. */
   private drawCharacters(): void {
     this.pictureRun.abort();
     if (!this.characters || this.icons === undefined) return;
     const { signal } = (this.pictureRun = new AbortController());
+    const shows = this.options.renderers.find((r) => r.id === this.rendererId)?.shows;
     for (const [canvas, character] of this.characters.pictures) {
-      (this.icons?.drawLook?.(canvas, character, signal) ?? Promise.resolve(false)).then(
+      const icons = !shows || shows(character) ? Promise.resolve(this.icons) : this.generalIcons();
+      icons.then((from) => (signal.aborted ? false : (from?.drawLook?.(canvas, character, signal) ?? false))).then(
         (drawn) => canvas.classList.toggle('is-broken', !drawn),
         () => canvas.classList.add('is-broken'),
       );
@@ -1462,6 +1539,9 @@ export class Designer {
   }
 
   private markView(): void {
+    const note = this.options.renderers.find((r) => r.id === this.rendererId)?.note;
+    this.viewNote.textContent = note ?? '';
+    this.viewNote.hidden = !note;
     for (const b of this.viewSwitch.querySelectorAll<HTMLElement>('.cd-view-btn')) {
       const active = b.dataset.renderer === this.rendererId;
       b.classList.toggle('is-active', active);
@@ -1562,7 +1642,8 @@ export class Designer {
     this.store.set({ ...character, ...(personality ? { personality } : {}) });
     this.badge.hidden = true;
     this.setStatus(`Loaded ${character.name}. Undo brings ${before} back.`);
-    if (view && this.options.renderers.some((r) => r.id === view)) void this.useRenderer(view);
+    const best = view ?? this.viewFor(character);
+    if (best && this.options.renderers.some((r) => r.id === best)) void this.useRenderer(best);
   }
 
   /** In-page dialog; returns a function that closes it. */
@@ -1596,13 +1677,27 @@ export class Designer {
     const file = this.fileInput.files?.[0];
     this.fileInput.value = '';
     if (!file) return;
-    this.importText(await file.text());
+    if (this.options.models && /\.vrm$/i.test(file.name)) await this.importModel(file, this.options.models);
+    else this.importText(await file.text());
+  }
+
+  /** Loads a VRM file as a character of its own. */
+  private async importModel(file: File, models: ModelOptions): Promise<void> {
+    this.setStatus(`Reading ${file.name}…`);
+    try {
+      const model = await models.add(await file.arrayBuffer());
+      this.loadCharacter({ ...createCharacter(this.registry, { name: model.name }), model });
+    } catch (error) {
+      this.setStatus(`Couldn't load ${file.name}: ${message(error)}`, true);
+    }
   }
 
   private importText(text: string): boolean {
     try {
       const { character, warnings, integrity } = importCharacter(text, this.registry, this.importOptions());
       this.store.set(character);
+      const view = this.viewFor(character);
+      if (view) void this.useRenderer(view);
       this.badge.hidden = integrity !== 'modified';
       this.setStatus(warnings.length ? `Imported with notes: ${warnings.join('; ')}` : `Imported ${character.name}.`);
       return true;

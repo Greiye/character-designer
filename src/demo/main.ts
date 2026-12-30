@@ -1,5 +1,6 @@
 import { FaceAnimator, PartRegistry, type CharacterRenderer, type FaceAnimationTarget } from '../core';
 import type { StylizedAssets, StylizedOptions } from '../content/stylized';
+import type { ThreePack } from '../renderers/three/types';
 import type { AnimationInfo, ThreeRenderer as ThreeRendererType } from '../renderers/three';
 import {
   PLACEHOLDER_CHARACTERS,
@@ -7,6 +8,7 @@ import {
   PLACEHOLDER_POSES,
   PLACEHOLDER_SHAPE,
   PLACEHOLDER_SKIN,
+  aliceChan,
   drawFace,
   drawSkinDesign,
   faceThumbnails,
@@ -18,6 +20,7 @@ import {
 import { HUMANOID_FACE_LAYOUT } from '../content/humanoid';
 import { createStage } from '../content/stage';
 import { Layered2DRenderer, ImageCache } from '../renderers/layered2d';
+import { vrmFiles } from '../content/vrm/files';
 import { readFaceScan } from '../content/stylized/likeness';
 import { Designer } from '../ui';
 import { demoFaceScans } from './faces';
@@ -29,6 +32,9 @@ const thumbnails = faceThumbnails(new Layered2DRenderer(registry, placeholderPac
 
 // One face ships with the demo; scans people add are kept in their browser only.
 const scans = demoFaceScans(`${import.meta.env.BASE_URL}faces/my-face.face.json`, 'my-face');
+
+/** Alice Chan by edisonlee55, CC BY-SA 4.0 (public/models/alice-chan). VRM files people add stay in their browser. */
+const models = vrmFiles({ 'alice-chan': `${import.meta.env.BASE_URL}models/alice-chan/alice-chan.vrm` });
 
 const stage = createStage(`${import.meta.env.BASE_URL}stage/`);
 
@@ -45,6 +51,9 @@ async function stylizedRenderer(options: StylizedOptions): Promise<ThreeRenderer
   return onMount(renderer, attachAnimationTest);
 }
 
+/** Kept, so that coming back to the Model view doesn't read the file again. */
+let avatars: ThreePack | null = null;
+
 const designer = new Designer(document.getElementById('app')!, {
   registry,
   thumbnails,
@@ -55,7 +64,8 @@ const designer = new Designer(document.getElementById('app')!, {
   skin: { ...PLACEHOLDER_SKIN, draw: drawSkinDesign },
   shape: PLACEHOLDER_SHAPE,
   poses: PLACEHOLDER_POSES,
-  characters: PLACEHOLDER_CHARACTERS,
+  characters: [...PLACEHOLDER_CHARACTERS, aliceChan(`${import.meta.env.BASE_URL}models/alice-chan/card.jpg`)],
+  models,
   scans: {
     view: 'stylized',
     list: async () => {
@@ -97,6 +107,16 @@ const designer = new Designer(document.getElementById('app')!, {
       create: async () => {
         const [{ ThreeRenderer }, { psxPack }] = await Promise.all([import('../renderers/three'), import('../content/psx')]);
         return onMount(new ThreeRenderer(registry, psxPack, { stage }), attachAnimationTest);
+      },
+    },
+    {
+      id: 'model',
+      label: 'Model',
+      shows: (character) => !!character.model,
+      note: 'An imported model has its own body, hair, clothes and colors, so those tabs only change the other views. Poses and expressions work here.',
+      create: async () => {
+        const [{ ThreeRenderer }, { vrmPack }] = await Promise.all([import('../renderers/three'), import('../content/vrm')]);
+        return onMount(new ThreeRenderer(registry, (avatars ??= vrmPack(models)), { stage }), attachAnimationTest);
       },
     },
     {

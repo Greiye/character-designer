@@ -5,6 +5,7 @@ import { DEFAULT_VIEW_OPTIONS, mergeViewOptions, withHidden, type ViewOptionKey,
 import type { PartRegistry } from '../../core/registry';
 import type { OptionIcons } from '../../core/icons';
 import { withStandIns, type CharacterRenderer } from '../../core/renderer';
+import type { Credit } from '../../core/model';
 import type { SkinPlace } from '../../core/skin';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -465,6 +466,7 @@ export class ThreeRenderer implements CharacterRenderer {
     const plain: THREE.Object3D[] = [];
     let hit: THREE.Intersection | null = null;
     this.root.traverseVisible((o) => {
+      if (o.userData.pick === false) return; // drawn lines
       if ((o as THREE.SkinnedMesh).isSkinnedMesh) {
         const found = castSkinned(o as THREE.SkinnedMesh, ray.ray);
         if (found && found.distance < (hit?.distance ?? Infinity)) hit = found;
@@ -514,6 +516,10 @@ export class ThreeRenderer implements CharacterRenderer {
     this.source = character;
     character = withStandIns(this.registry, withHidden(this.registry, character, this.view.hidden), (id) => !!this.pack.parts[id]);
     const token = ++this.token;
+    if (this.pack.prepare) {
+      await this.pack.prepare(character);
+      if (token !== this.token) return;
+    }
     this.dropGrips();
     this.last = character;
     const wanted = new Map<SlotId, { part: PartId; key: string; binding: ThreeBinding }>();
@@ -853,6 +859,7 @@ export class ThreeRenderer implements CharacterRenderer {
   private bindRig(character: CharacterData): void {
     const rig = this.pack.rig?.(character);
     this.clips = rig?.animations ?? this.pack.animations ?? {};
+    this.springs.colliders = rig?.springColliders ?? this.pack.springColliders ?? [];
     for (const [name, position] of Object.entries(rig?.anchors ?? {})) {
       const rest = this.anchors.get(name)?.userData.rest as { position: THREE.Vector3 } | undefined;
       rest?.position.set(...position);
@@ -985,6 +992,10 @@ export class ThreeRenderer implements CharacterRenderer {
     box.expandByScalar(0.15 * this.root.scale.y); // hands, soles and hair go past the joints
     for (const object of this.propObjects.values()) box.expandByObject(object);
     return box;
+  }
+
+  credit(character: CharacterData): Credit | null {
+    return this.pack.credit?.(character) ?? null;
   }
 
   /** Draws the character through another camera. The canvas is this renderer's own: copy it before the next frame. */

@@ -1,4 +1,5 @@
 import type { OptionIcons } from './icons';
+import type { Credit } from './model';
 import type { ViewOptionKey, ViewOptions } from './options';
 import type { PartRegistry } from './registry';
 import type { SkinPlace } from './skin';
@@ -41,6 +42,8 @@ export interface CharacterRenderer {
   icons?(): OptionIcons | null;
   /** The place on the skin under a point of the page, for putting a tattoo there. Null when there is no bare skin. */
   pickSkin?(clientX: number, clientY: number): SkinPlace | null;
+  /** Who made what this view shows of the character, where that has to be said. */
+  credit?(character: CharacterData): Credit | null;
   /** PNG of the current view, where the renderer supports it. */
   exportImage?(): Promise<Blob>;
   /** Release GPU/DOM resources. */

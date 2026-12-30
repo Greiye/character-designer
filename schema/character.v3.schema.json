@@ -180,6 +180,27 @@
         "maximum": 1
       }
     },
+    "model": {
+      "type": "object",
+      "description": "Imported 3D model (VRM) that stands in for the maker's own body in views that show such models. Only a reference: the file is separate. Tools without it show the character's parts.",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        }
+      },
+      "additionalProperties": false
+    },
     "likeness": {
       "type": "object",
       "description": "Face scan worn in the stylized look. Only a reference: the scan is a private file that never travels in this JSON. Tools without the file show the slider face.",

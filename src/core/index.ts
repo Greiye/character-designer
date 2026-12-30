@@ -11,6 +11,7 @@ export * from './personality';
 export * from './stats';
 export * from './face';
 export * from './shape';
+export * from './model';
 export * from './skin';
 export * from './integrity';
 export * from './store';
