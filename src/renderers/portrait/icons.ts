@@ -1,5 +1,5 @@
 import { IconQueue, iconCharacter, type OptionIcons } from '../../core/icons';
-import { DEFAULT_VIEW_OPTIONS } from '../../core/options';
+import { DEFAULT_VIEW_OPTIONS, type ViewOptions } from '../../core/options';
 import { withStandIns } from '../../core/renderer';
 import type { PartRegistry } from '../../core/registry';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
@@ -10,11 +10,16 @@ import type { PortraitArt } from './types';
 export class PortraitIcons<Pose> implements OptionIcons {
   private readonly queue = new IconQueue();
   private readonly still = new PortraitMotion().frame({ ...DEFAULT_VIEW_OPTIONS });
+  private finish = DEFAULT_VIEW_OPTIONS.portraitFinish;
 
   constructor(
     private readonly registry: PartRegistry,
     private readonly art: PortraitArt<Pose>,
   ) {}
+
+  setOptions(options: ViewOptions): void {
+    this.finish = options.portraitFinish;
+  }
 
   draw(target: HTMLCanvasElement, character: CharacterData, slot: SlotId, part: PartId, signal?: AbortSignal): Promise<boolean> {
     const crop = this.art.icons?.[slot];
@@ -30,8 +35,9 @@ export class PortraitIcons<Pose> implements OptionIcons {
   }
 
   private cut(target: HTMLCanvasElement, shown: CharacterData, kind: string, crop: { x: number; y: number; size: number }, signal?: AbortSignal): Promise<boolean> {
+    const { finish } = this;
     shown = withStandIns(this.registry, shown, () => false);
-    return this.queue.draw(target, shown, kind, '', signal, async () => {
+    return this.queue.draw(target, shown, kind, this.finish, signal, async () => {
       const canvas = document.createElement('canvas');
       canvas.width = target.width;
       canvas.height = target.height;
@@ -40,7 +46,7 @@ export class PortraitIcons<Pose> implements OptionIcons {
         const scale = target.height / crop.size;
         ctx.scale(scale, scale);
         ctx.translate(-crop.x, -crop.y);
-        this.art.draw(ctx, shown, { ...this.still, face: this.art.facePose(shown, 'neutral', null), blink: 0 });
+        this.art.draw(ctx, shown, { ...this.still, face: this.art.facePose(shown, 'neutral', null), blink: 0, finish });
       }
       return canvas;
     });
