@@ -30,6 +30,8 @@ export interface SpringJointData extends Required<Omit<SpringParams, 'maxAngle'>
   length: number;
   /** Bone direction in the joint's local space (default -Y: hanging). */
   axis?: THREE.Vector3Tuple;
+  /** Only colliders of these groups stop it (default: all). */
+  groups?: string[];
 }
 
 /** Fills in the defaults: what a joint keeps in `userData.spring`. */
@@ -59,6 +61,8 @@ export interface SpringCollider {
   radius: number;
   /** Bone (by name, under the root) the collider moves with, e.g. `head`. */
   bone?: string;
+  /** For joints that name the `groups` they collide with. */
+  group?: string;
 }
 
 interface ColliderState {
@@ -274,6 +278,7 @@ export class SpringBones {
       next.sub(head).setLength(length).add(head);
       const hit = data.hitRadius * scale;
       for (const col of data.collide ? this.colliderStates : []) {
+        if (data.groups && !data.groups.includes(col.def.group ?? '')) continue;
         const r = col.radius + hit;
         d.subVectors(next, col.center);
         if (d.lengthSq() < r * r) {

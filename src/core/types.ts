@@ -8,6 +8,7 @@
  */
 
 import type { FaceData } from './face';
+import type { ModelData } from './model';
 import type { Personality } from './personality';
 import type { PoseId } from './pose';
 import type { LikenessData, ShapeData } from './shape';
@@ -172,6 +173,8 @@ export interface CharacterData {
   shape?: ShapeData;
   /** Personal face scan worn in the stylized look. Only its id; the scan is a separate private file. */
   likeness?: LikenessData;
+  /** Imported 3D model that stands in for the maker's body, in views that show such models. Only its id; the file is separate. */
+  model?: ModelData;
   /** Tattoos, scars, freckles, moles and makeup. Left out when there are none. */
   skin?: SkinData;
   created: string;

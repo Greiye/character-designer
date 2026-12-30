@@ -109,7 +109,7 @@ export class CharactersPanel {
     const card = this.card(make(), preset.name, () => this.options.onLoad(make(), preset.view), [
       el('strong', {}, [preset.name]),
       ...(preset.description ? [el('p', { class: 'cd-dialog-hint' }, [preset.description])] : []),
-    ]);
+    ], [], preset.picture);
     card.dataset.preset = preset.id;
     return card;
   }
@@ -141,12 +141,15 @@ export class CharactersPanel {
     return card;
   }
 
-  private card(character: CharacterData, name: string, load: () => void, head: HTMLElement[], more: HTMLElement[] = []): HTMLElement {
-    const canvas = el('canvas', { class: 'cd-look', width: '144', height: '180' });
-    const { pose: _pose, ...standing } = character;
-    this.pictures.set(canvas, standing);
+  private card(character: CharacterData, name: string, load: () => void, head: HTMLElement[], more: HTMLElement[] = [], image?: string): HTMLElement {
     const picture = button('', load, 'cd-outfit-wear');
-    picture.append(canvas);
+    if (image) picture.append(el('img', { class: 'cd-look', src: image, alt: '', loading: 'lazy' }));
+    else {
+      const canvas = el('canvas', { class: 'cd-look', width: '144', height: '180' });
+      const { pose: _pose, ...standing } = character;
+      this.pictures.set(canvas, standing);
+      picture.append(canvas);
+    }
     picture.setAttribute('aria-label', `Load ${name}`);
     const b = button('Load', load, 'cd-btn cd-btn-small cd-character-load');
     b.setAttribute('aria-label', `Load: ${name}`);

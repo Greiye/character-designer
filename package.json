@@ -54,6 +54,10 @@
       "types": "./dist/types/content/psx/index.d.ts",
       "import": "./dist/lib/content-psx.js"
     },
+    "./content/vrm": {
+      "types": "./dist/types/content/vrm/index.d.ts",
+      "import": "./dist/lib/content-vrm.js"
+    },
     "./content/stage": {
       "types": "./dist/types/content/stage/index.d.ts",
       "import": "./dist/lib/content-stage.js"

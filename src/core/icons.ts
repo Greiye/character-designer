@@ -62,8 +62,8 @@ export function iconCharacter(registry: PartRegistry, character: CharacterData, 
 }
 
 /** What a drawing of the character depends on. */
-function drawingKey({ parts, piecesOff, tints, shape, likeness, pose, face, skin }: CharacterData): string {
-  return JSON.stringify([parts, tints, shape ?? null, likeness?.id ?? null, piecesOff ?? null, pose ?? null, face?.expression ?? null, skin ?? null]);
+function drawingKey({ model, parts, piecesOff, tints, shape, likeness, pose, face, skin }: CharacterData): string {
+  return JSON.stringify([model?.id ?? null, parts, tints, shape ?? null, likeness?.id ?? null, piecesOff ?? null, pose ?? null, face?.expression ?? null, skin ?? null]);
 }
 
 const KEPT = 240;

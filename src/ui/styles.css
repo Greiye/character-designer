@@ -93,6 +93,21 @@
   justify-content: center;
 }
 
+.cd-credit {
+  margin: 0;
+  padding: 0 14px 8px;
+  font-size: 12px;
+  color: var(--cd-muted);
+}
+
+.cd-credit a {
+  color: inherit;
+}
+
+.cd-view-note {
+  padding: 8px 2px 0;
+}
+
 .cd-canvas-2d {
   max-width: 100%;
   max-height: 100%;
