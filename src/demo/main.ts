@@ -51,7 +51,7 @@ async function stylizedRenderer(options: StylizedOptions): Promise<ThreeRenderer
   return onMount(renderer, attachAnimationTest);
 }
 
-/** Kept, so that coming back to the Model view doesn't read the file again. */
+/** Kept, so that coming back to an imported model doesn't read the file again. */
 let avatars: ThreePack | null = null;
 
 const designer = new Designer(document.getElementById('app')!, {
@@ -84,13 +84,13 @@ const designer = new Designer(document.getElementById('app')!, {
   renderers: [
     {
       id: 'stylized',
-      label: 'Stylized',
+      label: '3D Stylized',
       create: () => stylizedRenderer({ scans }),
     },
-    { id: 'anime', label: 'Anime', create: () => stylizedRenderer({ anime: {} }) },
+    { id: 'anime', label: '3D Anime/Vroid', create: () => stylizedRenderer({ anime: {} }) },
     {
       id: 'three',
-      label: 'Low poly',
+      label: '3D Low Poly',
       // Loaded on demand so a 2D-only page never downloads three.js.
       create: async () => {
         const [{ ThreeRenderer }, { placeholderPackThree }] = await Promise.all([
@@ -103,7 +103,7 @@ const designer = new Designer(document.getElementById('app')!, {
     },
     {
       id: 'psx',
-      label: 'PSX',
+      label: '3D Pixel',
       create: async () => {
         const [{ ThreeRenderer }, { psxPack }] = await Promise.all([import('../renderers/three'), import('../content/psx')]);
         return onMount(new ThreeRenderer(registry, psxPack, { stage }), attachAnimationTest);
@@ -111,7 +111,8 @@ const designer = new Designer(document.getElementById('app')!, {
     },
     {
       id: 'model',
-      label: 'Model',
+      label: 'Imported model',
+      replaces: 'anime',
       shows: (character) => !!character.model,
       note: 'An imported model has its own body, hair, clothes and colors, so those tabs only change the other views. Poses and expressions work here.',
       create: async () => {
@@ -121,7 +122,7 @@ const designer = new Designer(document.getElementById('app')!, {
     },
     {
       id: 'portrait',
-      label: 'Portrait',
+      label: '2D Vector Portrait Live2D',
       create: async () => {
         const [{ PortraitRenderer }, { portraitArt }] = await Promise.all([import('../renderers/portrait'), import('../content/portrait')]);
         const renderer = new PortraitRenderer(registry, portraitArt, { scenes: stage.scenes });
@@ -130,7 +131,7 @@ const designer = new Designer(document.getElementById('app')!, {
     },
     {
       id: '2d',
-      label: '2D',
+      label: '2D Pixel',
       create: async () => {
         const [{ SpriteRenderer }, { placeholderPackThree }, { attachSpriteControls, savedSpriteOptions }] = await Promise.all([
           import('../renderers/sprites'),
