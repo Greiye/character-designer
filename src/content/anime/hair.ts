@@ -206,10 +206,12 @@ class Hair {
 
   /** Bangs: [turn at the tip, tip, half width, bend]. */
   bangs(list: readonly (readonly [number, number, number, number?])[], lift = 1): void {
-    list.forEach(([turn, tip, width, bow], i) => this.lock({
+    // Under them, so no scalp shows between.
+    for (let a = -52; a <= 52; a += 13) this.lock({ from: a, to: a + 3, root: 0.45, tip: 1.06, width: 1.8, off: [0.8, 1, 0.6], hug: 1, shade: 0.76, belly: 0.5 });
+    list.forEach(([turn, tip, width, bow], i) => this.forked({
       from: turn * 0.72, to: turn, root: 0.12, tip, width, bow: bow ?? 0, hug: 1,
-      off: [0.9 * lift, (1.75 + (i % 2) * 0.35) * lift, (0.75 + (i % 2) * 0.2) * lift], shade: 0.95 + (i % 3) * 0.035, belly: 0.5,
-    }));
+      off: [0.9 * lift, (1.75 + (i % 2) * 0.35) * lift, (0.85 + (i % 2) * 0.35) * lift], shade: 0.95 + (i % 3) * 0.035, belly: 0.5,
+    }, i % 3 ? 2 : 3));
   }
 
   /** A lock standing up from the crown, along three points measured from its root. */
@@ -222,20 +224,39 @@ class Hair {
   }
 }
 
+/**
+ * What keeps the outline from being one smooth bowl: clumps that lift off the
+ * crown and curve back in, and loose hairs. `lift` is how far, 1 for short hair.
+ */
+function crown(h: Hair, lift: number): void {
+  for (let a = 0; a < 360; a += 30) h.lock({ from: a, to: a + 10, root: 0.01, tip: 0.62, width: 2.4, off: [1.5, 1.7, 1.1], hug: 1, shade: 0.8, belly: 0.55 });
+  for (const [from, to, tip, width] of [[-34, -66, 1.02, 2.3], [38, 72, 1.04, 2.3], [78, 108, 1.0, 2.5], [-76, -106, 0.98, 2.5], [124, 146, 0.96, 2.6], [-122, -146, 1.0, 2.6], [168, 188, 0.94, 2.7]] as const) {
+    h.forked({ from, to, root: 0.05, tip, width, off: [1.6, 2.7, 1.7 + 0.9 * lift], bow: Math.sign(to - from) * 8, hug: 0.8, shade: 1.01, belly: 0.5 }, 3);
+  }
+  if (h.hat) return;
+  for (const [from, to, root, tip, off] of [[-64, -92, 0.12, 0.84, 4], [70, 100, 0.12, 0.8, 4.2], [128, 152, 0.1, 0.76, 4.3], [-130, -152, 0.1, 0.8, 4.2]] as const) {
+    h.lock({ from, to, root, tip, width: 1.4, off: [1.4, 2.4, 1.6 + (off - 1.6) * lift], bow: Math.sign(to - from) * 6, hug: 0.5, shade: 0.98, belly: 0.4 });
+  }
+  for (const [from, to, root, tip, bow] of [[-16, -42, 0.3, 1.2, -14], [24, 8, 0.3, 1.26, -12], [46, 70, 0.4, 1.14, 10], [98, 116, 0.6, 1.3, 10], [-94, -112, 0.6, 1.26, -10], [150, 174, 0.6, 1.4, 12], [-142, -162, 0.6, 1.36, -12]] as const) {
+    if (lift < 0.6 && Math.abs(from) > 90) continue; // over smooth hair they look like cracks
+    h.lock({ from, to, root, tip, width: 0.26, off: [1.8, 2.5, 2.4 + 1.3 * lift], bow, hug: 0.6, shade: 0.95, belly: 0.4 });
+  }
+}
+
 /** Short layered hair round the back and sides, down to the nape. */
 function layers(h: Hair, reach: number, flare: number): void {
-  h.row(19, 66, (a) => ({ from: a, to: h.about(a, 5), root: 0.7, tip: h.about(reach, 0.05), width: 2, off: [0.5, 1, h.about(0.3 + flare, 0.4)], hug: 1, shade: 0.76 }));
-  h.row(17, 62, (a, i) => ({ from: a, to: h.about(a, 6), root: 0.4, tip: h.about(reach - 0.22, 0.06), width: 2.2, off: [0.9, 1.6 + (i % 2) * 0.35, h.about(0.7 + flare, 0.6)], bow: h.about(0, 5), hug: 1, shade: 0.88 }));
-  h.row(15, 56, (a, i) => ({ from: a, to: h.about(a, 7), root: 0.1, tip: h.about(reach - 0.5, 0.07), width: 2.5, off: [1.1, 2.25 + (i % 2) * 0.4, h.about(1.3 + flare, 0.8)], bow: h.about(0, 6), hug: 1, shade: 1 }));
+  h.row(19, 66, (a) => ({ from: a, to: h.about(a, 5), root: 0.7, tip: h.about(reach, 0.07), width: 1.9, off: [0.5, 1, h.about(0.3 + flare, 0.5)], hug: 1, shade: 0.76 }));
+  h.row(17, 62, (a, i) => ({ from: a, to: h.about(a, 6), root: 0.4, tip: h.about(reach - 0.22, 0.06), width: 2.1, off: [0.9, 1.6 + (i % 2) * 0.35, h.about(0.7 + flare + (i % 2) * 0.5, 0.5)], bow: h.about(0, 6), hug: 1, shade: 0.88 }), 2);
+  h.row(15, 56, (a, i) => ({ from: a, to: h.about(a, 7), root: 0.1, tip: h.about(reach - 0.5 - (i % 2) * 0.1, 0.05), width: 2.4, off: [1.1, 2.25 + (i % 2) * 0.4, h.about(1.3 + flare + (i % 2) * 0.8, 0.6)], bow: h.about(0, 8), hug: 1, shade: 1 }), 2);
 }
 
 const SHAG = [[-70, 1.6, 1.6, 2], [70, 1.58, 1.6, -2], [-58, 1.52, 1.5, 4], [58, 1.5, 1.5, -4], [-44, 1.42, 1.7, 3], [43, 1.4, 1.7, -4], [-29, 1.3, 1.7, 4], [30, 1.27, 1.7, -3], [-15, 1.3, 1.6, 3], [17, 1.2, 1.5, -4], [3, 1.42, 1.7, -5]] as const;
-const FRINGE = [[-70, 1.6, 1.7], [70, 1.6, 1.7], [-57, 1.42, 1.6], [57, 1.42, 1.6], [-43, 1.24, 1.8], [43, 1.25, 1.8], [-29, 1.21, 1.9], [30, 1.2, 1.9], [-15, 1.23, 1.9], [15, 1.21, 1.9], [0, 1.24, 1.9]] as const;
+const FRINGE = [[-72, 1.62, 1.6, 3], [71, 1.6, 1.6, -3], [-59, 1.46, 1.5, 4], [58, 1.4, 1.7, -3], [-45, 1.2, 1.7, 6], [43, 1.27, 1.6, -5], [-32, 1.27, 1.9, 5], [29, 1.19, 1.8, -4], [-16, 1.18, 1.6, 7], [14, 1.29, 2, -6], [-2, 1.22, 2, 5]] as const;
 
 /** Long hair: straight sheets from the crown, over the shoulder blades. */
 function curtain(h: Hair, tip: number, edge: number, flare: number): void {
-  h.row(17, edge, (a) => ({ from: a, to: a + (180 - a) * 0.12, root: 0.6, tip: h.about(tip, 0.08), width: 2.5, off: [0.6, 1.2, flare], hug: 0.25, behind: true, shade: 0.8, belly: 0.7 }));
-  h.row(15, edge - 2, (a) => ({ from: a, to: a + (180 - a) * 0.1, root: 0.12, tip: h.about(tip - 0.1, 0.12), width: 2.8, off: [1.1, 2.1, flare + 0.7], bow: h.about(0, 3), hug: 0.25, behind: true, shade: 0.97, belly: 0.7 }));
+  h.row(17, edge, (a) => ({ from: a, to: a + (180 - a) * 0.12, root: 0.6, tip: h.about(tip, 0.08), width: 2.5, off: [0.6, 1.2, flare], hug: 0.25, behind: true, shade: 0.8, belly: 0.7 }), 2);
+  h.row(15, edge - 2, (a) => ({ from: a, to: a + (180 - a) * 0.1, root: 0.12, tip: h.about(tip - 0.1, 0.12), width: 2.6, off: [1.1, a < 125 || a > 235 ? 3 : 2.1, flare + 0.7], bow: h.about(0, 5), hug: 0.25, behind: true, shade: 0.97, belly: 0.62 }), 2);
 }
 const sidelocks = (h: Hair, tip: number, width = 1.4) => {
   for (const s of [1, -1]) {
@@ -248,6 +269,7 @@ const STYLES: Record<string, (h: Hair) => void> = {
   'hair.crop': (h) => {
     h.cap(0.97, 1.2, 1.62);
     layers(h, 1.85, 0.6);
+    crown(h, 1);
     h.bangs(SHAG);
     h.cowlick();
   },
@@ -354,12 +376,14 @@ const STYLES: Record<string, (h: Hair) => void> = {
     h.row(19, 60, (a) => ({ from: a, to: a, root: 0.6, tip: h.about(1.9, 0.03), width: 2.4, off: [0.6, 1.6, 0.9], hug: 0.35, shade: 0.82, belly: 0.7 }));
     h.row(17, 58, (a) => ({ from: a, to: h.about(a, 2), root: 0.1, tip: h.about(1.84, 0.04), width: 2.8, off: [1.1, 2.6, 1.3], hug: 0.35, shade: 0.98, belly: 0.7 }));
     sidelocks(h, 1.86, 1.7);
+    crown(h, 0.35);
     h.bangs(FRINGE);
   },
   'hair.long': (h) => {
     h.cap(0.97, 1.2, 1.7);
     curtain(h, 3.5, 84, 2.4);
     sidelocks(h, 2.12);
+    crown(h, 0.45);
     h.bangs(FRINGE);
   },
   'hair.twintails': (h) => {
@@ -409,6 +433,7 @@ const STYLES: Record<string, (h: Hair) => void> = {
   'hair.swept': (h) => {
     h.cap(0.97, 1.2, 1.62);
     layers(h, 1.8, 0.4);
+    crown(h, 0.8);
     // Parted on the left, one big sweep to the right.
     for (const [i, [to, tip, width]] of ([[-70, 1.5, 1.8], [-58, 1.45, 2], [-45, 1.4, 2.1], [-31, 1.33, 2.1], [-17, 1.24, 2], [-4, 1.14, 1.8]] as const).entries()) {
       h.lock({ from: 24 - i * 3, to, root: 0.3, tip, width, off: [1.1, 2.9 - i * 0.3, 1.2 + (i % 2) * 0.35], bow: 9, hug: 1, shade: 0.95 + (i % 3) * 0.03, belly: 0.5 });

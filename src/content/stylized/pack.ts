@@ -19,6 +19,7 @@ import { Warp, recent } from '../humanoid/physique';
 import { animationsFor, clipShouldersFor, propsFor } from '../humanoid/retarget';
 import { HUMANOID_BONES, type BindPose, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
 import { animeGlasses } from '../anime/glasses';
+import { creaseAttribute, creases, paintFolds } from '../anime/folds';
 import { AnimeHead, animeBody, animePhysique, facePlace, headFrame, belowHead, shadeAnime, slimBody, type AnimeOptions } from '../anime/look';
 import { BUILDS, DEFAULT_BODY, bodyKey, buildOf, isFemale, physiqueOf, type Physique } from '../placeholder/bodies';
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
@@ -314,7 +315,7 @@ class Figure {
 
   constructor(
     private readonly assets: StylizedAssets,
-    private readonly shared: { spots: BodySpot[]; cuts: CutGarments },
+    private readonly shared: { spots: BodySpot[]; arms: Float32Array; cuts: CutGarments },
     character: CharacterData,
     private readonly anime?: AnimeOptions,
   ) {
@@ -733,7 +734,13 @@ class Figure {
     }
     geometry.setIndex(new THREE.BufferAttribute(triangles, 1));
     Figure.setSkin(geometry, this.weightsFor(ref, w, 4, count));
-    const mesh = this.skinned(id, geometry, fabricMaterial(info.mat as Fabric, info.tint, info.shade));
+    const fabric = fabricMaterial(info.mat as Fabric, info.tint, info.shade);
+    const half = this.anime && creases(cutFrom(name) ?? name, info.mat);
+    if (half) {
+      geometry.setAttribute('crease', creaseAttribute(ref, w, this.shared.spots, this.shared.arms));
+      paintFolds(fabric, half, /^(suit|tux|coat)/.test(name));
+    }
+    const mesh = this.skinned(id, geometry, fabric);
     const normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
     geometry.setAttribute('normal', normal);
     const index = geometry.getIndex()!.array;
@@ -773,6 +780,13 @@ class Figure {
         p[i * 3] = x + nx * l + off[i * 3]!;
         p[i * 3 + 1] = Math.max(this.body.floor + 0.001, y + ny * l + off[i * 3 + 1]!); // soles rest on the floor
         p[i * 3 + 2] = z + nz * l + off[i * 3 + 2]!;
+      }
+      // Skirts bridge the gap between the legs they hang on, so their folds go by their own shape.
+      if (half === 'skirt' || half === 'pencil') {
+        const crease = geometry.getAttribute('crease');
+        const { hips } = this.info.joints;
+        for (let i = 0; i < count; i++) crease.setXYZW(i, p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]! - hips![2], 0);
+        crease.needsUpdate = true;
       }
       move(null);
     };
@@ -1087,7 +1101,7 @@ class Figure {
       this.garments.clear();
       const outfit = dress(parts, character.piecesOff);
       // Each look has its own turtleneck: their necks differ.
-      for (const name of outfit.garments) if (name !== (this.anime ? 'knitThroat' : 'knitNeck')) this.addGarment(name, outfit);
+      for (const name of outfit.garments) if (!(this.anime ? /Throat$/ : /^(knitNeck|sweaterRoll)$/).test(name)) this.addGarment(name, outfit);
       this.addCloth(outfit);
       const { soft } = this;
       soft?.setGive(outfit.give);
@@ -1476,6 +1490,8 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     return { x: base[v * 3]!, y: spotY[v]!, z: spotZ[v]!, along: arm > 0.4 ? Math.max(0, ((x - shoulder[0]) * reachX + (y - shoulder[1]) * reachY) / (reachX ** 2 + reachY ** 2)) : -1 };
   });
 
+  // Above and in front of the shoulder, with the arms held out.
+  const arms = Float32Array.from({ length: meta.count * 2 }, (_, i) => base[(i >> 1) * 3 + 1 + (i & 1)]! - shoulder[1 + (i & 1)]!);
   const cuts = new CutGarments(human, spots);
   const figures = new WeakMap<THREE.Object3D, Figure>();
   const scanCache = new Map<string, Promise<ScanData | null>>();
@@ -1518,7 +1534,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       kind: 'procedural',
       variantKey: bodyKey,
       build: (ctx) => {
-        const figure = new Figure(assets, { spots, cuts }, ctx.character, options.anime);
+        const figure = new Figure(assets, { spots, arms, cuts }, ctx.character, options.anime);
         figure.group.name = 'human';
         figures.set(figure.group, figure);
         return new THREE.Group().add(figure.group); // the renderer renames what it gets
