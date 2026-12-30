@@ -1,5 +1,6 @@
 /** Puts a PSX character together: a body, what it wears and its hair. */
 import type { CharacterData } from '../../core';
+import { COVERING_HATS } from '../placeholder/races';
 import { FIGURES } from './figures';
 import { apron, horns, patches } from './gear';
 import { hair } from './hair';
@@ -33,6 +34,6 @@ export function psxModel(parts: CharacterData['parts']): PsxModel {
   patches(body, f, dressed, outfit);
   if (outfit.apron) apron(body, f, dressed, outfit);
   if (outfit.horns) horns(body);
-  hair(model.hair, model.joints, f, outfit.hair);
+  hair(model.hair, model.joints, f, outfit.hair, COVERING_HATS.includes(parts.hat ?? ''));
   return model;
 }

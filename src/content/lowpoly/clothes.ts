@@ -13,14 +13,14 @@ const SKIN: Paint = { tint: 'skin' };
 
 /** How far each garment stands off the skin, for what is worn over it. */
 const THICKNESS: Record<string, number> = {
-  'top.tee': 1.3, 'top.jacket': 2.1, 'top.robe': 1.5, 'top.padded': 2, 'top.field': 1.9,
+  'top.tee': 1.3, 'top.jacket': 2.1, 'top.robe': 1.5, 'top.padded': 2, 'top.field': 1.9, 'top.vest': 1.9,
   'top.shirt': 1.8, 'top.sweater': 1.2, 'top.hoodie': 2.6, 'top.tank': 1.2, 'top.openShirt': 2, 'top.tied': 1.4, 'top.bikini': 0.9, 'top.swimsuit': 0.9,
   'top.camisole': 1, 'top.halter': 1, 'top.suit': 2.2, 'top.tuxedo': 2.2, 'top.cardigan': 2.6, 'top.coat': 2.4,
   'bottom.pants': 1.1, 'bottom.fitted': 0.7, 'bottom.shorts': 1.4, 'bottom.cargo': 1.7, 'bottom.robe': 0.8,
   'bottom.trunks': 1.6, 'bottom.denim': 1.3, 'bottom.briefs': 0.9, 'bottom.sarong': 0.9, 'bottom.skirt': 0.9, 'bottom.pleated': 0.9,
   'bottom.dress': 1.1, 'bottom.fullSkirt': 0.9, 'bottom.pencil': 0.9, 'bottom.gown': 0.9,
 };
-const SLEEVE: Record<string, number> = { 'top.jacket': 1.7, 'top.robe': 2, 'top.padded': 1.6, 'top.field': 1.6, 'top.sweater': 1, 'top.hoodie': 1.9, 'top.suit': 1.6, 'top.tuxedo': 1.6, 'top.cardigan': 2.2, 'top.coat': 1.9 };
+const SLEEVE: Record<string, number> = { 'top.jacket': 1.7, 'top.robe': 2, 'top.padded': 1.6, 'top.field': 1.6, 'top.vest': 2, 'top.sweater': 1, 'top.hoodie': 1.9, 'top.suit': 1.6, 'top.tuxedo': 1.6, 'top.cardigan': 2.2, 'top.coat': 1.9 };
 export const layers = (parts: CharacterData['parts']) => ({
   torso: THICKNESS[parts.top ?? ''] ?? 0,
   hips: Math.max(THICKNESS[parts.top ?? ''] ?? 0, THICKNESS[parts.bottom ?? ''] ?? 0),
@@ -155,16 +155,31 @@ const TOPS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts']
       wrap(s, b, 'arm', { from: -6, to: 51, grow: (d, a) => 1.3 + ramp(18, 51, 0, 1)(d) * (2.6 + 5.4 * Math.max(0, -Math.cos(a * Math.PI * 2))), hem: 'to', paint: (d) => (d > 45 ? trim(1, 'stitch') : main(1, 'plaid')), rows: [-6, -1, 5, 12, 20, 27, 36, 45, 51] });
     });
   },
+  'top.vest': (s, b) => {
+    // The shirt: a loose body that shows in the neck, and full sleeves.
+    wrap(s, b, 'torso', { from: 118, to: 150.5, grow: 0.9, paint: trim(1, 'weave') });
+    const open = ramp(119, 149, 0, 0.1);
+    const cloth = ramp(88, 116, 2.9, 1.9);
+    wrap(s, b, 'torso', { from: 88, to: 149.5, grow: cloth, hem: 'from', open, paint: (y) => (y < 92 ? main(0.84, 'stitch') : main(1, 'weave')) });
+    for (const y of [93, 99.5, 106, 112.5]) strip(s, b.torso, [[[0.008, y - 0.8], [0.02, y - 0.8]], [[0.008, y + 0.8], [0.02, y + 0.8]]], cloth, 0.6, { tint: 'straps', shade: 0.8 });
+    strip(s, b.torso, [88.6, 104, 119].map((y) => [[-0.003, y], [0.001, y]] as const), cloth, 0.3, main(0.6));
+    for (const side of [1, -1]) strip(s, b.torso, [[[side * 0.07, 102.6], [side * 0.15, 103.6]], [[side * 0.07, 104.4], [side * 0.15, 105.4]]], cloth, 0.4, main(0.7, 'stitch'));
+    s.both(() => {
+      wrap(s, b, 'arm', { from: -6, to: 53, grow: (d) => (d > 48 ? 0.9 : ramp(-6, 44, 1.1, 2.8)(d)), hem: 'to', rows: [-6, -1, 5, 12, 20, 25.5, 30, 38, 46, 48.6, 53], paint: (d) => trim(d > 48 ? 0.9 : 1, d > 48 ? 'stitch' : 'weave') });
+      // The vest's armhole.
+      wrap(s, b, 'arm', { from: -6, to: 0.5, grow: 2, hem: 'to', rows: [-6, -2, 0.5], paint: main(0.88, 'weave') });
+    });
+    collar(s, b, trim(0.96, 'stitch'), { height: 3.2, gap: 0.09, lean: 1.4, grow: 1.4 });
+  },
   'top.padded': (s, b) => {
     const puff = (at: number, step: number) => (Math.round(at / step) % 2 ? 2.4 : 1.3);
     const rows = [92, 98, 104, 110, 116, 122, 128, 134, 140, 145, 150.5];
     wrap(s, b, 'torso', { from: 92, to: 150.5, grow: (y) => (rows.indexOf(y) % 2 ? 2.5 : 1.4), hem: 'from', rows, paint: main(0.8, 'quilt') });
-    wrap(s, b, 'torso', { from: 97, to: 103, grow: 3, hem: 'both', paint: trim(1, 'belt') });
-    strip(s, b.torso, [[[-0.03, 97.6], [0.03, 97.6]], [[-0.03, 102.4], [0.03, 102.4]]], 3.1, 0.9, trim(0.7, 'metal'));
+    strip(s, b.torso, [92.4, 104, 116, 128, 140, 149].map((y) => [[-0.012, y], [0.012, y]] as const), 2.5, 0.3, main(0.6, 'stitch'));
     s.both(() => {
       wrap(s, b, 'arm', { from: -6, to: 53, grow: (d) => (d > 48 ? 1 : puff(d, 6)), hem: 'to', rows: [-6, 0, 6, 12, 18, 24, 30, 36, 42, 48, 53], paint: (d) => (d < 18 ? trim(0.94, 'quilt') : main(0.68, 'quilt')) });
     });
-    collar(s, b, main(0.7, 'quilt'), { height: 4.4, gap: 0.03, lean: 0.8, grow: 1.6 });
+    collar(s, b, trim(0.94, 'quilt'), { height: 4.4, gap: 0.03, lean: 0.8, grow: 1.6 });
   },
 };
 
