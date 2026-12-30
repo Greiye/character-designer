@@ -99,7 +99,7 @@ export function faceCells(character: CharacterData, state: LiveState): FaceCell[
   const shape = character.shape ?? {};
   const face = resolveFace(character, { expression: state.expression ?? undefined, mouth: state.mouth });
   const eyeX = EYE_X * (1 + 0.16 * (shape.eyeSpacing ?? 0));
-  const browY = EYE_Y + BROW_UP + 0.55 * (shape.browHeight ?? 0);
+  const browY = EYE_Y + browUp(character) + 0.55 * (shape.browHeight ?? 0);
   const expression = state.expression ?? 'neutral';
   const brow = cellOf.get(`brow.${expression}`) ?? cellOf.get('brow.neutral')!;
   return [
@@ -163,7 +163,7 @@ export function animeFit({ shape = {} }: CharacterData): FaceFit {
   const cm = [EYE_X / 21.6, (EYE_Y - MOUTH_Y) / 59] as const;
   return {
     cm,
-    eye: { x: 21.6 * (1 + 0.16 * (shape.eyeSpacing ?? 0)), y: 104, w: 2.45 / cm[0], h: 1.55 / cm[1] },
+    eye: { x: 21.6 * (1 + 0.16 * (shape.eyeSpacing ?? 0)), y: 104, w: 2.1 / cm[0], h: 1.05 / cm[1] },
     mouth: { y: 163 - (0.6 * (shape.mouthHeight ?? 0)) / cm[1], w: 1.65 / cm[0] },
   };
 }
@@ -182,16 +182,21 @@ export function drawFaceBase(g: G, character: CharacterData): void {
   g.fillRect(0, 0, size, size);
   const k = size / FACE_CM;
   g.setTransform(k, 0, 0, -k, size / 2, size + FACE_BOTTOM * k);
+  const female = isFemale(character.parts);
   for (const side of [-1, 1]) {
-    spot(g, side * (eyeX + 0.9), EYE_Y - 2.5, 2.7, 1.5, warm, 0.2);
-    spot(g, side * (eyeX + 0.6), EYE_Y - 0.9, 3, 1.7, warm, 0.26);
+    spot(g, side * (eyeX + 0.5), EYE_Y - 2.4, 2.1, 1.1, warm, female ? 0.16 : 0.04);
+    spot(g, side * (eyeX + 0.3), EYE_Y + 0.7, 2.6, 0.9, warm, 0.08);
   }
-  spot(g, 0, 0.7, 2.6, 1.1, warm, 0.16);
-  // Nose: a short shadow beside the tip and a glint on it.
-  spot(g, 0, noseY - 0.15, 0.8, 0.6, warm, 0.4);
-  g.fillStyle = withAlpha(mix(skin, '#8a2f2a', 0.62), 0.8);
-  taper(g, (t) => cubic([-0.2, noseY - 0.42], [0, noseY - 0.52], [0.2, noseY - 0.45], [0.3, noseY - 0.22], t), (t) => 0.05 * Math.sin(Math.PI * t));
-  spot(g, -0.08, noseY + 0.28, 0.22, 0.26, '#ffffff', 0.5);
+  // Nose: one flat shadow under the tip, with a nostril on each side.
+  const k2 = female ? 0.75 : 1;
+  g.fillStyle = mix(skin, '#b85a4c', 0.42);
+  g.beginPath();
+  g.moveTo(-0.72 * k2, noseY + 0.32);
+  g.quadraticCurveTo(0, noseY + 0.62, 0.72 * k2, noseY + 0.32);
+  g.quadraticCurveTo(0, noseY - 0.36, -0.72 * k2, noseY + 0.32);
+  g.fill();
+  g.fillStyle = mix(skin, '#3a1712', 0.8);
+  for (const side of [-1, 1]) taper(g, (t) => cubic([side * 0.2 * k2, noseY + 0.14], [side * 0.36 * k2, noseY + 0.26], [side * 0.52 * k2, noseY + 0.28], [side * 0.66 * k2, noseY + 0.2], t), (t) => 0.06 * Math.sin(Math.PI * t));
   // Freckles, scars and makeup, under the beard and the features.
   const sheet = document.createElement('canvas');
   sheet.width = sheet.height = faceSkinKey(character) ? size : 1;
@@ -207,141 +212,139 @@ export function drawFaceBase(g: G, character: CharacterData): void {
 
 /** Middle of the eye cells above the eyes: lashes and folds need the room there. */
 const EYE_UP = 0.3;
-/** Middle of the brow cells above the eyes, and the brows' resting height in them. */
-const BROW_UP = 2.6;
+/** Middle of the brow cells above the eyes: close over a man's, higher over a woman's larger ones. */
+const browUp = ({ parts }: Pick<CharacterData, 'parts'>): number => (isFemale(parts) ? 2.2 : 1.75);
+
+/** Eye outlines in centimeters, from the inner corner: upper lid, lower lid, and the lash line's upper and lower edge. */
+interface EyeShape { top: readonly P[]; bottom: readonly P[]; lash: readonly P[]; under: readonly P[]; iris: readonly [x: number, y: number, rx: number, ry: number] }
+const EYE_SHAPES: Record<'female' | 'male', EyeShape> = {
+  female: {
+    top: [[-1.79, -0.45], [-1.31, 0.24], [-0.28, 0.76], [0.89, 0.79], [1.72, 0.41], [2.06, -0.14]],
+    bottom: [[2.06, -0.2], [1.79, -0.96], [1.03, -1.44], [-0.14, -1.51], [-1.17, -1.17], [-1.79, -0.38]],
+    lash: [[-2.13, -0.69], [-1.51, 0.38], [-0.31, 1.13], [0.96, 1.27], [1.93, 0.93], [2.82, 0.41]],
+    under: [[2.82, 0.41], [2.41, -0.03], [2.2, -0.62], [1.79, 0.1], [0.89, 0.58], [-0.28, 0.55], [-1.31, 0.07], [-2.13, -0.69]],
+    iris: [-0.05, 0, 1.17, 1.28],
+  },
+  // Long and narrow, higher at the outer end, the iris cut by both lids.
+  male: {
+    top: [[-1.86, -0.58], [-1.24, -0.03], [-0.21, 0.4], [0.93, 0.6], [1.75, 0.45], [2.1, 0.12]],
+    bottom: [[2.1, 0.1], [1.82, -0.42], [1, -0.76], [-0.14, -0.88], [-1.17, -0.8], [-1.86, -0.6]],
+    lash: [[-2.17, -0.78], [-1.34, 0.12], [-0.24, 0.64], [0.96, 0.92], [1.9, 0.82], [2.68, 0.5]],
+    under: [[2.68, 0.5], [2.2, 0.1], [1.72, 0.28], [0.93, 0.42], [-0.21, 0.22], [-1.24, -0.2], [-2.17, -0.78]],
+    iris: [-0.05, -0.12, 0.84, 0.92],
+  },
+};
+/** A smooth run through points. */
+function through(points: readonly P[], t: number): P {
+  const f = Math.min(points.length - 1.0001, t * (points.length - 1));
+  const i = Math.floor(f);
+  const [a, b, c, d] = [-1, 0, 1, 2].map((k) => points[Math.min(points.length - 1, Math.max(0, i + k))]!) as [P, P, P, P];
+  const q = f - i;
+  const at = (n: 0 | 1) => 0.5 * (2 * b[n] + (c[n] - a[n]) * q + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * q * q + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * q ** 3);
+  return [at(0), at(1)];
+}
+function outline(g: G, ...runs: (readonly P[])[]): void {
+  g.beginPath();
+  for (const run of runs) for (let i = 0; i <= 30; i++) g.lineTo(...through(run, i / 30));
+  g.closePath();
+}
 
 function drawEye(g: G, face: ResolvedFace, kind: EyeKind, side: -1 | 1, awake: number, character: CharacterData, skin: string, lashes: boolean): void {
   const shape = character.shape ?? {};
   const style = face.eyeStyle;
   const scale = 1 + 0.17 * (shape.eyeSize ?? 0);
   g.scale(scale, scale);
-  const tilt = style.tilt * 1.5 + 0.4 * (shape.eyeTilt ?? 0);
-  const inner: P = [-2.15, -0.42 - tilt * 0.35];
-  const outer: P = [2.3, 0.12 + tilt * 0.9];
-  const crease = withAlpha(mix(skin, '#7a2f28', 0.62), 0.75);
+  const eye = EYE_SHAPES[lashes ? 'female' : 'male'];
+  const tilt = style.tilt * 0.55 + 0.17 * (shape.eyeTilt ?? 0);
 
   if (kind === 'closedUp' || kind === 'wink') {
     g.fillStyle = LASH;
-    const arc = (t: number) => cubic([inner[0] + 0.1, -0.85], [-1.2, 0.95], [1.2, 1.05], [outer[0], -0.6], t);
-    taper(g, arc, (t) => 0.07 + 0.13 * Math.sin(Math.PI * Math.min(1, t * 1.05) ** 1.2));
-    taper(g, (t) => cubic([1.7, 0], [2.1, -0.15], [2.5, -0.2], [2.85, -0.1], t), (t) => 0.12 * (1 - t));
+    taper(g, (t) => cubic([-1.75, -0.85], [-1.2, 0.95], [1.2, 1.05], [2.05, -0.6], t), (t) => 0.07 + 0.13 * Math.sin(Math.PI * Math.min(1, t * 1.05) ** 1.2));
+    taper(g, (t) => cubic([1.5, 0], [1.9, -0.15], [2.2, -0.2], [2.5, -0.1], t), (t) => 0.12 * (1 - t));
     return;
   }
 
-  // How high the upper lid stands, and how far the lower one hangs.
-  const height = (lashes ? 1.35 : 1.02) + (style.ry - 13) * 0.075;
-  let open = { open: 1, wide: 1.16, half: 0.62, closedDown: 0 }[kind];
-  if (style.lidded) open *= 0.76;
-  open *= 1 + 0.2 * (shape.eyeOpen ?? 0);
-  open *= awake;
-  const low = -1.52;
-  const lidY = (at: number, shut: number) => lerp(shut, at, open);
-  const [u1, u2]: [P, P] = [[-1.55, lidY(height + 0.42, -1.5)], [1.05, lidY(height + 0.62 + tilt * 0.4, -1.75)]];
-  const end: P = [outer[0], lerp(-0.62, outer[1], Math.min(1, open))];
-  const begin: P = [inner[0], lerp(-0.85, inner[1], Math.min(1, open))];
-  const upper = (t: number) => cubic(begin, u1, u2, end, t);
-  const lower = (t: number) => cubic(end, [1.75, low - 0.1], [-0.9, low - 0.25], begin, t);
+  let open = { open: 1, wide: 1.2, half: 0.62, closedDown: 0 }[kind];
+  if (style.lidded) open *= 0.8;
+  open *= (1 + 0.2 * (shape.eyeOpen ?? 0)) * (1 + (style.ry - 13) * 0.05) * awake;
+  // The upper lid comes down onto the line of the lower one.
+  const rest = (x: number) => (lashes ? -1.35 : -0.8) + 0.18 * x * x * (lashes ? 1 : 0.5) + (lashes ? 0 : 0.08 * x);
+  const lean = (x: number, y: number): P => [x, y + tilt * x * 0.5];
+  const upper = (run: readonly P[], over = 0) => run.map(([x, y]) => lean(x, lerp(Math.min(rest(x) + over, y + 0.6), y, open)));
+  const top = upper(eye.top);
+  const bottom = eye.bottom.map(([x, y], i) => (i === 0 ? top.at(-1)! : i === eye.bottom.length - 1 ? top[0]! : lean(x, y)));
 
   if (open > 0.06) {
     g.save();
-    g.beginPath();
-    g.moveTo(...begin);
-    g.bezierCurveTo(...u1, ...u2, ...end);
-    g.bezierCurveTo(1.75, low - 0.1, -0.9, low - 0.25, ...begin);
+    outline(g, top, bottom);
     g.clip();
-    const white = g.createLinearGradient(0, 1.6, 0, low);
-    white.addColorStop(0, '#c9c3d2');
-    white.addColorStop(0.45, '#f6f3f4');
-    white.addColorStop(1, '#fdf6f2');
-    g.fillStyle = white;
+    g.fillStyle = '#fdfbfa';
     g.fillRect(-3, -3, 6, 6);
-    drawIris(g, character.tints.eyes ?? '#5a7fb0', side, kind === 'wide' ? 0.86 : 1);
-    // Shadow the lid casts on the eye.
-    g.strokeStyle = 'rgba(38,24,52,0.42)';
-    g.lineWidth = 0.75;
-    g.beginPath();
-    g.moveTo(...begin);
-    g.bezierCurveTo(...u1, ...u2, ...end);
-    g.stroke();
+    drawIris(g, character.tints.eyes ?? '#5a7fb0', side, eye.iris, kind === 'wide' ? 0.86 : 1);
+    // Shadow the lid casts on the eye, with a hard edge.
+    g.fillStyle = 'rgba(94,88,124,0.4)';
+    outline(g, top.map(([x, y]) => [x, y + 0.6] as const), [...top].reverse().map(([x, y]) => [x, y - (lashes ? 0.4 : 0.26)] as const));
+    g.fill();
     g.restore();
   }
 
-  // Lower lid: only its outer half is inked.
-  g.fillStyle = withAlpha(mix(skin, '#6a2422', 0.72), 0.85);
-  taper(g, (t) => lower(0.02 + t * 0.62), (t) => 0.075 * (1 - t) ** 0.7);
-  spot(g, 1.2, low + 0.1, 1.1, 0.35, mix(skin, '#d6483c', 0.6), 0.4);
-  // Upper lash line, heavy toward the ear, ending in a wing.
+  // Lower lid: a short line under the middle, and a few lashes.
+  g.fillStyle = mix(skin, '#3a1712', 0.85);
+  const low = (x: number) => lean(x, (lashes ? -1.5 : -0.92) + (lashes ? 0.09 : 0.05) * x * x + (lashes ? 0 : 0.05 * x));
+  taper(g, (t) => low(-0.95 + 2.3 * t), (t) => (lashes ? 0.07 : 0.055) * Math.sin(Math.PI * t) ** 0.6);
   g.fillStyle = LASH;
-  taper(g, (t) => {
-    const [x, y] = upper(t);
-    return [x, y + 0.1];
-  }, (t) => 0.06 + 0.2 * Math.sin(Math.PI * 0.5 * Math.min(1, t * 1.25)) ** 1.5);
-  const wing = open < 0.3 ? -0.35 : 0.42;
-  taper(g, (t) => cubic([1.55, upper(0.86)[1] + 0.12], [2.05, end[1] + 0.3], [2.4, end[1] + 0.12], [2.95, end[1] + wing], t), (t) => 0.26 * (1 - t) ** 0.8);
-  taper(g, (t) => cubic([2.05, end[1] + 0.18], [2.3, end[1] - 0.1], [2.45, end[1] - 0.2], [2.6, end[1] - 0.22], t), (t) => 0.16 * (1 - t));
+  outline(g, upper(eye.lash, 0.32), upper(eye.under));
+  g.fill();
   if (lashes) {
-    for (const [t, dx, dy] of [[0.72, 0.45, 0.5], [0.84, 0.62, 0.48]] as const) {
-      const [x, y] = upper(t);
-      taper(g, (q) => cubic([x, y + 0.15], [x + dx * 0.4, y + 0.2], [x + dx * 0.8, y + dy * 0.7], [x + dx, y + dy * (open < 0.3 ? -0.6 : 1) + 0.12], q), (q) => 0.11 * (1 - q));
-    }
-    taper(g, (q) => cubic([1.75, -0.95], [1.95, -1.1], [2.1, -1.2], [2.2, -1.3], q), (q) => 0.07 * (1 - q));
+    const flick = (from: P, to: P, w: number) => taper(g, (t) => [lerp(from[0], to[0], t), lerp(from[1], to[1], t)], (t) => w * (1 - t));
+    const [a, b] = [through(upper(eye.lash, 0.32), 0.8), through(upper(eye.lash, 0.32), 0.14)];
+    flick([a[0], a[1] - 0.12], [a[0] + 0.95, a[1] + (open < 0.3 ? -0.35 : 0.08)], 0.14);
+    flick([b[0] + 0.1, b[1] - 0.06], [b[0] - 0.55, b[1] + 0.02], 0.11);
+    for (const x of [1.45, 1.76, 2.02]) flick(low(x), [x + 0.24, low(x)[1] - 0.26], 0.07);
   }
   // Fold of the lid.
-  g.fillStyle = crease;
-  const fold = 0.42 + 0.35 * (1 - Math.min(1, open));
+  g.fillStyle = mix(skin, '#3a1712', 0.72);
+  const fold = (lashes ? 0.36 : 0.26) + 0.3 * (1 - Math.min(1, open));
   taper(g, (t) => {
-    const [x, y] = upper(0.14 + t * 0.78);
-    return [x, y + fold + 0.12 * Math.sin(Math.PI * t)];
-  }, (t) => 0.045 * Math.sin(Math.PI * t) ** 0.6);
+    const [x, y] = through(upper(eye.lash, 0.32), 0.18 + t * 0.6);
+    return [x, y + fold];
+  }, (t) => 0.06 * Math.sin(Math.PI * t) ** 0.6);
 }
 
-function drawIris(g: G, color: string, side: -1 | 1, size: number): void {
-  const [x, y, rx, ry] = [-0.08, -0.08, 1.24 * size, 1.52 * size];
-  const deep = mix(color, '#0b0716', 0.76);
-  const oval = (cx: number, cy: number, a: number, b: number, fill: string | CanvasGradient) => {
+/** Flat tones with hard edges: rim, a dark upper half, a bright lower one, the pupil and one light. */
+function drawIris(g: G, color: string, side: -1 | 1, [x, y, a, b]: EyeShape['iris'], size: number): void {
+  const [rx, ry] = [a * size, b * size];
+  const oval = (cx: number, cy: number, w: number, h: number, fill: string) => {
     g.fillStyle = fill;
     g.beginPath();
-    g.ellipse(cx, cy, a, b, 0, 0, Math.PI * 2);
+    g.ellipse(cx, cy, w, h, 0, 0, Math.PI * 2);
     g.fill();
   };
+  const deep = mix(color, '#0b0a16', 0.78);
   oval(x, y, rx, ry, deep);
-  const body = g.createLinearGradient(0, y + ry, 0, y - ry);
-  body.addColorStop(0, mix(color, '#0b0716', 0.72));
-  body.addColorStop(0.42, mix(color, '#0b0716', 0.32));
-  body.addColorStop(0.72, color);
-  body.addColorStop(1, mix(color, '#ffffff', 0.45));
-  oval(x, y, rx * 0.9, ry * 0.92, body);
-  // Fibers, brighter low in the iris.
   g.save();
   g.beginPath();
-  g.ellipse(x, y, rx * 0.88, ry * 0.9, 0, 0, Math.PI * 2);
+  g.ellipse(x, y, rx * 0.87, ry * 0.88, 0, 0, Math.PI * 2);
   g.clip();
-  for (let i = 0; i < 26; i++) {
-    const a = Math.PI * (1.06 + (0.88 * i) / 25);
-    g.strokeStyle = withAlpha(mix(color, '#ffffff', i % 2 ? 0.55 : 0.2), 0.32);
-    g.lineWidth = 0.035;
-    g.beginPath();
-    g.moveTo(x + Math.cos(a) * rx * 0.45, y + Math.sin(a) * ry * 0.45);
-    g.lineTo(x + Math.cos(a) * rx * 0.86, y + Math.sin(a) * ry * 0.86);
-    g.stroke();
-  }
-  spot(g, x, y - ry * 0.62, rx * 0.8, ry * 0.42, mix(color, '#ffffff', 0.65), 0.75);
+  g.fillStyle = color;
+  g.fillRect(-3, -3, 6, 6);
+  oval(x, y - ry * 0.62, rx * 0.95, ry * 0.68, mix(color, '#ffffff', 0.42));
+  oval(x, y + ry * 0.6, rx * 1.2, ry * 0.6, mix(color, '#12101f', 0.42));
   g.restore();
-  oval(x, y + 0.08, rx * 0.44, ry * 0.46, mix(color, '#07040e', 0.9));
+  oval(x, y, rx * 0.36, ry * 0.4, deep);
   // The light comes from the same side in both eyes.
-  oval(x - side * rx * 0.36, y + ry * 0.42, rx * 0.25, ry * 0.2, '#ffffff');
-  oval(x + side * rx * 0.42, y - ry * 0.42, rx * 0.11, ry * 0.1, 'rgba(255,255,255,0.85)');
+  oval(x - side * rx * 0.34, y + ry * 0.32, rx * 0.22, ry * 0.16, '#ffffff');
 }
 
 function drawBrow(g: G, face: ResolvedFace, pose: BrowPose, color: string): void {
   const style = face.browStyle;
   const angle = pose.angle + style.angle * 0.8;
   const y = pose.lift * 0.075;
-  const a: P = [-2, y - 0.1 - angle * 1.35];
-  const d: P = [2.75, y - 0.1 + angle * 0.55];
-  const arch = 0.32 + (pose.arch + style.arch) * 0.05;
+  const a: P = [-1.75, y - 0.16 - angle * 1.2];
+  const d: P = [2.45, y + 0.12 + angle * 0.5];
+  const arch = 0.2 + (pose.arch + style.arch) * 0.05;
   g.fillStyle = withAlpha(color, 0.95);
-  taper(g, (t) => cubic(a, [-0.5, lerp(a[1], d[1], 0.33) + arch], [1.2, lerp(a[1], d[1], 0.66) + arch * 1.2], d, t), (t) => style.width * 0.024 * (0.45 + 0.55 * Math.min(1, t * 5)) * (1 - t ** 2.2) + 0.012);
+  taper(g, (t) => cubic(a, [-0.5, lerp(a[1], d[1], 0.33) + arch], [1.2, lerp(a[1], d[1], 0.66) + arch * 1.2], d, t), (t) => style.width * 0.033 * (0.6 + 0.4 * Math.min(1, t * 5)) * (1 - t ** 1.8) + 0.012);
 }
 
 function drawMouth(g: G, kind: MouthKind, y: number, width: number, skin: string, lipstick?: MakeupValue): void {
@@ -349,7 +352,7 @@ function drawMouth(g: G, kind: MouthKind, y: number, width: number, skin: string
   const ink = lipstick ? mix(mix(skin, '#6a1a1e', 0.78), mix(lipstick.color, '#1a0a10', 0.35), lipstick.strength) : mix(skin, '#6a1a1e', 0.78);
   /** Closed lips: a hint of the lower one, or both painted around the line. */
   const lip = (at: number, bend = 0) => {
-    if (!lipstick) return spot(g, 0, at, 0.85, 0.2, mix(skin, '#e0503f', 0.7), 0.45);
+    if (!lipstick) return spot(g, 0, at, 0.85, 0.2, mix(skin, '#8a2f2a', 0.5), 0.5);
     g.save();
     g.globalCompositeOperation = 'destination-over';
     g.fillStyle = withAlpha(lipstick.color, 0.25 + 0.7 * lipstick.strength);
@@ -433,16 +436,16 @@ function drawBeard(g: G, character: CharacterData, mouthY: number): void {
   const stubble = part === 'beard.stubble';
   g.save();
   g.beginPath();
-  g.moveTo(-7.8, 7);
-  g.bezierCurveTo(-6.8, 3.6, -4.6, mouthY + 1, -2.6, mouthY + 0.9);
+  g.moveTo(-7.2, 9);
+  g.bezierCurveTo(-5.9, 5, -4.4, mouthY + 1, -2.6, mouthY + 0.9);
   g.quadraticCurveTo(-1, mouthY + 1.9, 0, mouthY + 1.35);
   g.quadraticCurveTo(1, mouthY + 1.9, 2.6, mouthY + 0.9);
-  g.bezierCurveTo(4.6, mouthY + 1, 6.8, 3.6, 7.8, 7);
+  g.bezierCurveTo(4.4, mouthY + 1, 5.9, 5, 7.2, 9);
   g.lineTo(8, 0);
   g.lineTo(-8, 0);
   g.closePath();
   g.ellipse(0, mouthY - 0.1, 2.1, 0.75, 0, 0, Math.PI * 2);
-  g.fillStyle = withAlpha(mix(character.tints.hair ?? '#3b2a2a', '#241a22', 0.2), stubble ? 0.2 : 0.95);
+  g.fillStyle = withAlpha(mix(character.tints.hair ?? '#3b2a2a', '#241a22', 0.2), stubble ? 0.2 : 1);
   g.fill('evenodd');
   g.restore();
 }
