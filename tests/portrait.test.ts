@@ -4,7 +4,7 @@ import { DEFAULT_VIEW_OPTIONS, PartRegistry, createCharacter, type CharacterData
 import { PLACEHOLDER_EXPRESSIONS, placeholderRegistry } from '../src/content/placeholder';
 import { PORTRAIT_HAIR, facePose, mixPose, portraitArt } from '../src/content/portrait';
 import { bodyLook, bodySurface } from '../src/content/portrait/body';
-import { headSurface } from '../src/content/portrait/face';
+import { fitFarEye, headSurface, seeFace, seeHead } from '../src/content/portrait/face';
 import { lay, spotOf, type Tile } from '../src/content/portrait/skin';
 import { PLACEHOLDER_SKIN } from '../src/content/skin';
 import { Seen, curve, onto, project, viewAt, wrapAngle, type Surface } from '../src/content/portrait/space';
@@ -133,9 +133,27 @@ describe('portrait art', () => {
   });
 
   it('shows the face from the front and not from behind', () => {
-    const eyes = (yaw: number) => draw(createCharacter(registry), { yaw }).includes('#fdfbff');
-    expect([0, 0.8, -0.8].map(eyes)).toEqual([true, true, true]);
-    expect([Math.PI, 2.5, -2.5].map(eyes)).toEqual([false, false, false]);
+    // The lashes of a cel eye, and the blue glint in a painted one.
+    for (const [finish, mark] of [['cel', '#20120f'], ['painted', 'rgba(150,226,255']] as const) {
+      const eyes = (yaw: number) => draw(createCharacter(registry), { yaw, finish }).includes(mark);
+      expect([0, 0.8, -0.8].map(eyes), finish).toEqual([true, true, true]);
+      expect([Math.PI, 2.5, -2.5].map(eyes), finish).toEqual([false, false, false]);
+    }
+  });
+
+  it('is cel shaded unless told to be painted, and keeps numbers finite in both with any hair color', () => {
+    const c = wearing({ hair: 'hair.long' });
+    expect(draw(c)).toBe(draw(c, { finish: 'cel' }));
+    expect(draw(c)).not.toBe(draw(c, { finish: 'painted' }));
+    for (const hair of ['#000000', '#ffffff', '#ff0000', '#f0d489']) for (const finish of ['painted', 'cel'] as const) {
+      draw({ ...c, tints: { ...c.tints, hair, skin: hair, eyes: hair } }, { finish, yaw: 0.7 });
+    }
+  });
+
+  it('moves the fringe apart from the rest, and the eyes after a blink', () => {
+    const c = wearing({ hair: 'hair.long' });
+    const pictures = [{}, { fringe: 20 }, { bob: 20 }, { sway: 0.02 }, { follow: 0.1 }, { iris: 0.5 }, { lash: 0.5 }, { sparkX: 3 }, { sparkY: 3 }].map((f) => draw(c, f));
+    expect(new Set(pictures).size).toBe(pictures.length);
   });
 
   it('puts talking lips over the expression and eases between faces', () => {
@@ -145,6 +163,68 @@ describe('portrait art', () => {
     expect(talking.browIn).toBe(angry.browIn);
     expect(talking.mouthOpen).toBeGreaterThan(angry.mouthOpen);
     expect(mixPose(angry, talking, 0.5).mouthOpen).toBeCloseTo((angry.mouthOpen + talking.mouthOpen) / 2);
+  });
+});
+
+describe('head shape', () => {
+  const profile = (body: string) => {
+    const seen = new Seen(headSurface(wearing({ body }), bodyLook(wearing({ body }))), viewAt(Math.PI / 2));
+    return (y: number) => seen.at(seen.row(y).r, y)[0];
+  };
+
+  it.each(['body.average', 'body.female'])('has a nose, lips and chin in profile (%s)', (body) => {
+    const x = profile(body);
+    // The tip stands well clear of the bridge and the lip under it.
+    expect(x(410) - x(354)).toBeGreaterThan(18);
+    expect(x(410) - x(427)).toBeGreaterThan(12);
+    // Lips stand in front of the crease between them and the one over the chin.
+    for (const lip of [441, 456]) expect(x(lip)).toBeGreaterThan(x(449) + 1);
+    expect(x(456)).toBeGreaterThan(x(474) + 4);
+  });
+
+  it('gives men the longer nose, and follows the nose slider', () => {
+    const tip = (body: string, noseDepth = 0) => {
+      const c = { ...wearing({ body }), shape: { noseDepth } };
+      const head = headSurface(c, bodyLook(c));
+      return head.bump!(0, 410);
+    };
+    expect(tip('body.average')).toBeGreaterThan(tip('body.female') + 3);
+    expect(tip('body.average', 1)).toBeGreaterThan(tip('body.average') + 3);
+  });
+
+  it('keeps the cheeks round and the eyes set back', () => {
+    const c = wearing({ body: 'body.average' });
+    const { bump, cheek } = headSurface(c, bodyLook(c));
+    expect(bump!(66, 356)).toBeLessThan(-5);
+    expect(cheek(70, 396)).toBeGreaterThan(cheek(66, 440) + 5);
+  });
+});
+
+describe('the far eye', () => {
+  const fit = (yaw: number, parts: Record<string, string> = {}) => {
+    const c = wearing({ body: 'body.female', ...parts });
+    const [body, view] = [bodyLook(c), viewAt(yaw)];
+    return fitFarEye(c, seeFace(c, body, view), seeHead(c, body, view));
+  };
+
+  it('is left alone from the front', () => expect(fit(0)).toBeNull());
+
+  it.each([1, -1])('narrows, then goes behind the nose (side %i)', (side) => {
+    const [part, more, gone] = [0.45, 0.75, 1.2].map((yaw) => fit(side * yaw)!);
+    expect(part!.side).toBe(side);
+    expect(part!.shown).toBe(true);
+    expect(more!.width).toBeLessThan(part!.width);
+    expect(more!.shown).toBe(true);
+    expect(gone!.shown).toBe(false);
+  });
+
+  it('changes without jumps while turning', () => {
+    let last = 1;
+    for (let yaw = 0.1; yaw < 0.95; yaw += 0.02) {
+      const width = fit(yaw)?.width ?? 1;
+      expect(Math.abs(width - last)).toBeLessThan(0.09);
+      last = width;
+    }
   });
 });
 
@@ -211,9 +291,40 @@ describe('PortraitMotion', () => {
     expect(most(frames, 'hairTip')).toBeLessThan(60);
   });
 
+  it('lets iris and lashes swing on after a blink, then settle', () => {
+    const motion = new PortraitMotion();
+    const view = { ...DEFAULT_VIEW_OPTIONS, idle: false };
+    const go = (frames: number) => Array.from({ length: frames }, () => (motion.step(1 / 60, view), motion.frame(view)));
+    motion.lids = 1;
+    go(8);
+    motion.lids = 0;
+    const after = go(90);
+    const spread = (key: 'iris' | 'lash') => [Math.min(...after.map((f) => f[key]!)), Math.max(...after.map((f) => f[key]!))];
+    // It overshoots: both signs show up once the lids are open.
+    for (const key of ['iris', 'lash'] as const) {
+      const [low, high] = spread(key);
+      expect(low, key).toBeLessThan(-0.05);
+      expect(high, key).toBeGreaterThan(0.05);
+      expect(after.at(-1)![key], key).toBeCloseTo(0, 1);
+    }
+  });
+
+  it('settles the fringe before the long hair, and turns the shoulders less than the head', () => {
+    const motion = new PortraitMotion();
+    const view = { ...DEFAULT_VIEW_OPTIONS, idle: false };
+    motion.nudge(3);
+    const frames = Array.from({ length: 240 }, () => (motion.step(1 / 60, view), motion.frame(view)));
+    const peak = (key: 'fringe' | 'hairTip') => frames.findIndex((f) => Math.abs(f[key]!) === Math.max(...frames.map((g) => Math.abs(g[key]!))));
+    expect(peak('fringe')).toBeLessThan(peak('hairTip'));
+    motion.lookAt([1, 0]);
+    const looking = settle(motion);
+    expect(looking.follow).toBeGreaterThan(0.01);
+    expect(looking.follow).toBeLessThan(looking.turn * 0.15 * 0.5);
+  });
+
   it('holds still with idle movement off', () => {
     const last = run({ idle: false }).at(-1)!;
-    for (const key of ['breath', 'tilt', 'turn', 'nod', 'hair', 'hairTip', 'wave', 'lookX'] as const) expect(last[key], key).toBeCloseTo(0, 5);
+    for (const key of ['breath', 'tilt', 'turn', 'nod', 'hair', 'hairTip', 'wave', 'lookX', 'fringe', 'bob', 'sway', 'follow', 'iris', 'lash', 'sparkX', 'sparkY'] as const) expect(last[key], key).toBeCloseTo(0, 5);
   });
 
   const settle = (motion: PortraitMotion, view: Partial<typeof DEFAULT_VIEW_OPTIONS> = {}, seconds = 2) => {

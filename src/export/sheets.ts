@@ -14,9 +14,6 @@ const png = (canvas: HTMLCanvasElement) =>
     canvas.toBlob((blob) => (blob ? void blob.arrayBuffer().then((b) => resolve(new Uint8Array(b)), reject) : reject(new Error('the image is too large for this browser'))), 'image/png'),
   );
 
-/** How the view has portraits painted, in versions that have a choice (`portraitFinish`). */
-const finishOf = (view: object) => ('portraitFinish' in view ? { finish: view.portraitFinish } : {});
-
 export interface PortraitExportOptions {
   expressions: readonly ExpressionDef[];
   /** Degrees the figure is turned, e.g. as it stands in the view. 0 faces the viewer. */
@@ -49,7 +46,7 @@ export async function exportPortraits<Pose>(
   [canvas.width, canvas.height] = [Math.round(art.size.width * scale), Math.round(art.size.height * scale)];
   const ctx = canvas.getContext('2d')!;
   /** Holding still, so that nothing but the face differs between the images. */
-  const still = { lookX: 0, lookY: 0, breath: 0, yaw: (degrees * Math.PI) / 180, pitch: 0, tilt: 0, turn: 0, nod: 0, hair: 0, hairTip: 0, wave: 0, spin: 0, clock: 0, ...finishOf(choice.view) };
+  const still = { lookX: 0, lookY: 0, breath: 0, yaw: (degrees * Math.PI) / 180, pitch: 0, tilt: 0, turn: 0, nod: 0, hair: 0, hairTip: 0, wave: 0, spin: 0, clock: 0, finish: choice.view.portraitFinish };
   const files: Record<string, Uint8Array> = {};
   const data: PortraitSetData = { name: character.name, size: { width: canvas.width, height: canvas.height }, turn: degrees, expression: character.face?.expression ?? expressions[0]?.id ?? 'neutral', expressions: {} };
   const states = [['open', {} as (typeof FACE_STATES)[string]] as const, ...Object.entries(FACE_STATES)];
