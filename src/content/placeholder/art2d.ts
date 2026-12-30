@@ -457,6 +457,17 @@ const TOPS: Record<string, OutfitDraw> = {
     ),
     layer(`<rect x="${CX - 16}" y="694" width="32" height="26" rx="4" fill="#c9b27a" stroke="${INK}" stroke-width="3"/>`, Z.OUTFIT_DETAIL),
   ],
+  'top.vest': (shape) => {
+    const { nw } = shape;
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const sw = shape.sw - 22;
+    const front = fill(`M ${CX - nw - 10} 400 C ${CX - nw - 34} 410 ${CX - sw + 12} 418 ${CX - sw} 432 C ${CX - sw + 20} 480 ${CX - sw + 6} 520 ${CX - sw - chest} 548 C ${CX - sw - chest} 580 ${CX - sw - waist} 650 ${CX - sw - hem} 768 H ${CX} V 590 Z`);
+    return [
+      layer(fill(torsoPath(shape, 6, 402, 424)) + mirrored(fill(`M ${CX - nw - 8} 396 L ${CX - 2} 440 L ${CX - 28} 462 L ${CX - nw - 20} 412 Z`, LIGHT, 3)) + ink(`M ${CX} 440 V 590`), Z.OUTFIT, 'outfitSecondary'),
+      layer(mirrored(front + ink(`M ${CX - nw + 2} 424 L ${CX - 12} 590`, SHADE)) + ink(`M ${CX} 590 V 768`), Z.OUTFIT_TRIM, 'outfitPrimary'),
+      layer([620, 668, 716].map((y) => `<circle cx="${CX + 10}" cy="${y}" r="6" fill="${INK}"/>`).join(''), Z.OUTFIT_DETAIL),
+    ];
+  },
   'top.field': (shape) => {
     const edge = CX - shape.sw;
     const line = (d: string) => `<path d="${d}" fill="none" stroke="${SHADE}" stroke-width="4" stroke-linecap="round"/>`;

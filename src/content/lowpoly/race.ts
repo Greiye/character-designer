@@ -1,7 +1,7 @@
 /** Horns, tusks, cat ears and tails of the low-poly look, drawn into the character's mesh. */
 import type { CharacterData } from '../../core';
 import { HEAD_CENTER, ON_HEAD, type Body } from './body';
-import { racePieces } from '../placeholder/races';
+import { racePieces, type RacePiece } from '../placeholder/races';
 import type { Paint, Sculpt, Vec3, Weights } from './sculpt';
 
 /** This head in the units of `RacePiece`: half width, eye height, eyes to top, half depth. */
@@ -10,8 +10,9 @@ const HEAD = { x: 8.7, eyes: 168.4, up: 12.2, z: 10.4 };
 const HIPS: Vec3 = [0, 95.5, -2];
 const ROUND = [[-1, 0], [-0.5, 0.87], [0.5, 0.87], [1, 0], [0.5, -0.87], [-0.5, -0.87]] as const;
 
-export function raceGear(s: Sculpt, body: Body, character: CharacterData): void {
-  racePieces(character).forEach((piece, n) => {
+/** `draws` leaves out pieces a look has its own shapes for. */
+export function raceGear(s: Sculpt, body: Body, character: CharacterData, draws: (piece: RacePiece) => boolean = () => true): void {
+  racePieces(character).filter(draws).forEach((piece, n) => {
     const paint: Paint = { ...(piece.tint ? { tint: piece.tint } : { color: piece.color }), shade: piece.shade, ...(piece.tint === 'hair' ? { tile: 'hair' as const } : {}) };
     const at = ([x, y, z]: readonly [number, number, number, ...number[]]): Vec3 =>
       piece.on === 'head'

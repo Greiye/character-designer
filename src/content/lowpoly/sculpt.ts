@@ -388,6 +388,18 @@ export class Sculpt {
     return this;
   }
 
+  /** Writes every corner's color into a `color` attribute, for materials without the atlas. `hexes` has one per entry of `swatches`. */
+  colorCorners(geometry: THREE.BufferGeometry, hexes: readonly string[]): void {
+    const colors = hexes.map((hex) => new THREE.Color(hex).convertLinearToSRGB());
+    const c = new THREE.Color();
+    const array = new Float32Array(this.corners * 3);
+    for (let i = 0; i < this.corners; i++) {
+      const tone = this.soft[i]! / FULL_TONE;
+      c.copy(colors[this.swatch[i]!]!).multiplyScalar(tone).convertSRGBToLinear().toArray(array, i * 3);
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(array, 3));
+  }
+
   /** Points every corner at its swatch. `cells` has one per entry of `swatches`; `first` is where these corners start in the mesh. */
   paintSwatches(geometry: THREE.BufferGeometry, cells: readonly number[], first = 0): void {
     const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;

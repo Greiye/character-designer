@@ -155,7 +155,48 @@ const field: Draw = (ctx, c, b) => {
   }
 };
 
+/** What a vest covers: to the armholes, and open down to `dip` at the neck. */
+const vestShape = (b: BodyLook, dip: number): Shape => {
+  const a = armpit(b);
+  const [top, hole] = [shoulderAt(b, b.neck + 20) - 8, shoulderAt(b, b.shoulder - 34) - 6];
+  return (p) => {
+    p.moveTo(X(-1, b.neck + 20), top);
+    p.lineTo(CX, dip);
+    p.lineTo(X(1, b.neck + 20), top);
+    p.lineTo(X(1, b.shoulder - 34), hole);
+    p.bezierCurveTo(X(1, a - 14), 660, X(1, a - 10), 730, X(1, a + 18), 790);
+    p.lineTo(X(1, a + 10), HEM);
+    p.lineTo(X(-1, a + 10), HEM);
+    p.lineTo(X(-1, a + 18), 790);
+    p.bezierCurveTo(X(-1, a - 10), 730, X(-1, a - 14), 660, X(-1, b.shoulder - 34), hole);
+    p.closePath();
+  };
+};
+/** Vest over a shirt with loose sleeves and an open collar. */
+const vestTop: Draw = (ctx, c, b) => {
+  const [r, linen] = [tint(c, 'outfitPrimary'), tint(c, 'outfitSecondary')];
+  garment(ctx, b, torso(b, b.neck + 8, 640), linen);
+  pen(ctx, [[CX, 628], [CX + 1, 800]], 3, linen.line);
+  const shape = vestShape(b, 800);
+  piece(ctx, shape, r, () => shadeTorso(ctx, b, shape, r));
+  for (const s of [-1, 1]) pen(ctx, [[X(s, b.neck + 34), 590], [X(s, 14), 806]], 3, r.shade);
+  pen(ctx, [[CX, 800], [CX + 1, 990]], 4, r.line);
+  for (const y of [838, 894, 950]) button(ctx, CX + 13, y, tint(c, 'straps'));
+  for (const s of [-1, 1]) {
+    const collar: Shape = poly([[X(s, b.neck), 512], [X(s, b.neck + 34), 582], [X(s, b.neck + 14), 650], [X(s, 8), 632], [X(s, 20), 596]]);
+    piece(ctx, collar, linen, () => fill(ctx, poly([[X(s, b.neck - 2), 510], [X(s, 8), 632], [X(s, 26), 636], [X(s, b.neck + 10), 574]]), linen.shade));
+  }
+};
+
 const BACKS: Record<PartId, Draw> = {
+  'top.vest': (ctx, c, b) => {
+    const [r, linen] = [tint(c, 'outfitPrimary'), tint(c, 'outfitSecondary')];
+    garment(ctx, b, torso(b, b.neck + 8, 560), linen, 0, 'back');
+    const shape = vestShape(b, 590);
+    piece(ctx, shape, r, () => shadeTorso(ctx, b, shape, r, 0, 'back'));
+    pen(ctx, [[CX, 600], [CX + 2, 780], [CX, 990]], 2.8, r.line);
+    backCollar(ctx, b, linen, 20);
+  },
   'top.tee': (ctx, c, b) => {
     const trim = tint(c, 'outfitSecondary');
     const open = b.neck + 26;
@@ -206,6 +247,7 @@ const TOPS: Record<PartId, Garment> = Object.fromEntries([
   garmentOf(9, 'top.robe', robe),
   garmentOf(13, 'top.padded', padded),
   garmentOf(8, 'top.field', field),
+  garmentOf(8, 'top.vest', vestTop),
   ...Object.entries(SUMMER_TOPS),
   ...Object.entries(FORMAL_TOPS),
 ]);
