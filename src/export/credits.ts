@@ -17,7 +17,7 @@ const line = ({ text, license, licenseUrl, url }: Credit) => [`${text}${license 
 export const copyright = (credits: readonly Credit[]): string | undefined =>
   credits.map(({ text, license, licenseUrl }) => [text, license, licenseUrl].filter(Boolean).join(', ')).join('; ') || undefined;
 
-const shareAlike = ({ license = '', licenseUrl = '' }: Credit) => /BY(-NC)?-SA/i.test(license) || /by(-nc)?-sa/i.test(licenseUrl);
+export const shareAlike = ({ license = '', licenseUrl = '' }: Credit) => /BY(-NC)?-SA/i.test(license) || /by(-nc)?-sa/i.test(licenseUrl);
 
 /** CREDITS.txt. `free` are sources that ask for nothing. */
 export function creditsText(name: string, credits: readonly Credit[], free: readonly Credit[] = []): string {

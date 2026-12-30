@@ -150,7 +150,7 @@ const designer = new Designer(document.getElementById('app')!, {
       },
       gameExport: async () => {
         const { gameExport3D } = await import('../export');
-        return gameExport3D(registry, avatars!, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'model', details: ['full', 'balanced', 'light'] });
+        return gameExport3D(registry, avatars!, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'model', details: ['full', 'balanced', 'light'], original: async ({ model }) => (model ? models.get(model.id) : null) });
       },
     },
     {

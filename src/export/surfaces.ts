@@ -66,6 +66,8 @@ export class SurfaceMaker {
     private readonly size: number,
     /** Glowing things (a flame) keep their light. */
     private readonly unlit = false,
+    /** For readers that ignore colors kept in the mesh: they go on the textures. */
+    private readonly noColors = false,
   ) {}
 
   /** Files a surface under what has to be done with it. */
@@ -76,7 +78,7 @@ export class SurfaceMaker {
     if (swatches) return void this.out.push({ piece: { ...piece, uv: swatches }, material: this.direct(piece) });
     const { map, transparent, opacity = 1, vertexColors } = material as Lit;
     if (this.unlit && (material as THREE.MeshBasicMaterial).isMeshBasicMaterial) return void this.out.push({ piece: { ...piece, uv: new Float32Array((piece.position.length / 3) * 2) }, material: this.glowing(material as THREE.MeshBasicMaterial) });
-    if (plain(piece)) {
+    if (plain(piece) && !(this.noColors && vertexColors)) {
       const own = piece.geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
       if (map || transparent || opacity < 1 || vertexColors) {
         const uv = own ? Float32Array.from({ length: own.count * 2 }, (_, i) => own.getComponent(i >> 1, i % 2)) : new Float32Array((piece.position.length / 3) * 2);

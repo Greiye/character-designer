@@ -1585,7 +1585,7 @@ export class Designer {
         chosen: this.gameChoices.get(option.id),
         onChoose: (choice) => this.gameChoices.set(option.id, choice),
         run: (choice, progress) => source.run(this.store.get(), { ...choice, view: this.panel.options }, progress),
-        save: (file) => download(new Blob([file.data], { type: 'application/zip' }), file.name),
+        save: (file) => download(new Blob([file.data], { type: file.name.endsWith('.zip') ? 'application/zip' : 'application/octet-stream' }), file.name),
       });
       this.openDialog(`Export for games: ${option.label}`, panel.elements);
     } catch (error) {

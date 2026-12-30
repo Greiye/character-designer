@@ -440,7 +440,7 @@ Every layer is a full-canvas image, already in position. The renderer draws laye
 
 ## Export for games
 
-In the maker, **Export for games** writes the character as the open view shows it, as one .zip with a `CREDITS.txt` and the character file. In code it is `@greiye/character-designer/export`:
+In the maker, **Export for games** writes the character as the open view shows it, as one .zip with a `CREDITS.txt` and the character file, or as a `.vrm` avatar. In code it is `@greiye/character-designer/export`:
 
 ```ts
 import { exportCharacter } from '@greiye/character-designer/export';
@@ -460,6 +460,16 @@ files['kori.glb']; // Uint8Array
 - **Weapons, seats and mounts** are files in `props/`. Parent one to the bone in its `extras.bone` with no offset, or to the character's root where that is `null`. The bow, lantern, horse and motorbike have clips of the same names; play both together.
 - **Attach points** are empty nodes named `anchor_…`.
 - **Not in the file:** toon light and ink lines (glTF only knows ordinary light), backgrounds, wind and cloth physics.
+
+**The same views as a `.vrm` avatar**, for apps that open those: pick it under **File**, or pass `format: 'vrm0'` or `'vrm1'` with `author` and `sharing`. The two versions can't share a file. 0.x opens in the most apps (VSeeFace takes nothing else), 1.0 in newer ones. A VRM differs from the GLB in that it
+
+- stands in a T-pose with straight legs (`src/export/tpose.ts`) and has no animations: apps bring their own;
+- has VRM's expressions, made from the maker's: `happy`/`joy` is Laugh, `relaxed`/`fun` is Happy, `ih` and `ou` are `ee` and `oh` again, less open where faces bend. Smug, Wink, Shout and Sleepy come along under their own names. Each eye blinks by itself;
+- has spring bones for long hair in every look, and bones for eyeballs in Stylized (`src/export/strands.ts`);
+- keeps the Anime look's two-tone light and ink lines, as MToon materials;
+- says who may use it. `sharing: 'me'` (the default) allows nobody but the author, `'anyone'` everybody who names them. Parts under CC BY-SA decide this themselves, and their makers are named.
+
+An imported model is handed out as the file it came from (`format: 'vrm'`), unchanged.
 
 **Portrait: PNGs**, every expression open, blinking and with four mouths, transparent and lined up; `portraits.json` lists them. **2D: a sprite sheet** with JSON, see [2D sprites](#2d-sprites).
 

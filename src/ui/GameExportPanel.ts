@@ -1,11 +1,24 @@
 /** The "Export for games" window: what goes into the file, and the button that writes it. */
-import type { GameExport, GameExportChoice, GameExportDetail, GameExportFile } from '../core/gameExport';
+import type { GameExport, GameExportChoice, GameExportDetail, GameExportFile, GameExportFormat } from '../core/gameExport';
 import { button, el } from './dom';
 
 const DETAILS: Record<GameExportDetail, string> = {
   full: 'Full, every triangle',
   balanced: 'Balanced, looks the same',
   light: 'Light, for crowds and phones',
+};
+
+const FORMATS: Record<GameExportFormat, string> = {
+  glb: 'GLB, for games',
+  vrm0: 'VRM 0.x, for most avatar apps',
+  vrm1: 'VRM 1.0, for newer avatar apps',
+  vrm: 'VRM, the file it came from',
+};
+const AVATAR = 'An avatar file with body, clothes, expressions, talking, blinking and swinging hair, for apps that open .vrm files. Apps bring their own animations.';
+const ABOUT: Record<Exclude<GameExportFormat, 'glb'>, string> = {
+  vrm0: `${AVATAR} Pick this one if you are not sure: VSeeFace, for one, needs it.`,
+  vrm1: `${AVATAR} Some apps, such as VSeeFace, can't open this version.`,
+  vrm: 'The .vrm file this model was loaded from, unchanged. Colors and clothes picked here are not part of it.',
 };
 
 export interface GameExportPanelOptions {
@@ -26,6 +39,9 @@ export class GameExportPanel {
   private readonly bar = el('progress', { max: '1', value: '0', 'aria-label': 'Export progress', hidden: '' });
   private readonly go: HTMLButtonElement;
   private readonly choice: Omit<GameExportChoice, 'view'>;
+  private readonly about = el('p', { class: 'cd-dialog-hint' });
+  /** What only some kinds of file have. */
+  private readonly only: { element: HTMLElement; formats: readonly GameExportFormat[] }[] = [];
   private busy = false;
 
   constructor(
@@ -35,25 +51,40 @@ export class GameExportPanel {
     const { chosen } = options;
     const known = source.clips ?? {};
     this.clips = new Set((chosen?.clips ?? source.gameSet ?? Object.keys(known)).filter((name) => known[name]));
-    const { textureSizes = [], details = [] } = source;
+    const { textureSizes = [], details = [], formats = [] } = source;
     this.choice = {
       clips: [],
       textureSize: textureSizes.find((s) => s === chosen?.textureSize) ?? textureSizes[0] ?? 1024,
       ...(details.length ? { detail: details.find((d) => d === chosen?.detail) ?? details[0] } : {}),
       props: chosen?.props ?? true,
+      ...(formats.length ? { format: formats.find((f) => f === chosen?.format) ?? formats[0], author: chosen?.author ?? '', sharing: chosen?.sharing ?? 'me' } : {}),
+    };
+    const only = <T extends HTMLElement>(element: T, ...on: GameExportFormat[]): T => {
+      if (formats.length) this.only.push({ element, formats: on });
+      return element;
     };
     this.go = button('Export', () => void this.export(), 'cd-btn cd-btn-primary');
-    this.elements = [el('p', { class: 'cd-dialog-hint' }, [source.about])];
-    if (source.clips) this.elements.push(this.animations(source.clips));
+    this.elements = [this.about];
+    if (formats.length > 1) this.elements.push(el('div', { class: 'cd-export-settings' }, [this.select('File', formats.map((f) => [f, FORMATS[f]]), this.choice.format!, (value) => (this.choice.format = value as GameExportFormat))]));
+    if (source.clips) this.elements.push(only(this.animations(source.clips), 'glb'));
     const settings: HTMLElement[] = [];
     if (details.length) settings.push(this.select('Triangles', details.map((d) => [d, DETAILS[d]]), this.choice.detail!, (value) => (this.choice.detail = value as GameExportDetail)));
     if (textureSizes.length > 1) settings.push(this.select(source.clips ? 'Textures up to' : 'Height', textureSizes.map((s) => [String(s), `${s} px`]), String(this.choice.textureSize), (value) => (this.choice.textureSize = Number(value))));
-    if (settings.length) this.elements.push(el('div', { class: 'cd-export-settings' }, settings));
+    if (settings.length) this.elements.push(only(el('div', { class: 'cd-export-settings' }, settings), 'glb', 'vrm0', 'vrm1'));
     if (source.props) {
       const box = el('input', { type: 'checkbox' });
       box.checked = this.choice.props;
       box.addEventListener('change', () => this.changed(() => (this.choice.props = box.checked)));
-      this.elements.push(el('label', { class: 'cd-export-check' }, [box, 'Weapons, seats and mounts the animations use, as files of their own']));
+      this.elements.push(only(el('label', { class: 'cd-export-check' }, [box, 'Weapons, seats and mounts the animations use, as files of their own']), 'glb'));
+    }
+    if (formats.some((f) => f === 'vrm0' || f === 'vrm1')) {
+      const author = el('input', { type: 'text', maxlength: '80', class: 'cd-export-author', placeholder: 'Your name or nickname', autocomplete: 'off' });
+      author.value = this.choice.author ?? '';
+      author.addEventListener('input', () => this.changed(() => (this.choice.author = author.value)));
+      this.elements.push(only(el('div', { class: 'cd-export-settings' }, [
+        el('label', {}, ['Made by', author]),
+        this.select('Who may use it', [['me', 'Only me'], ['anyone', 'Anyone who names me']], this.choice.sharing!, (value) => (this.choice.sharing = value as 'me' | 'anyone')),
+      ]), 'vrm0', 'vrm1'));
     }
     this.elements.push(el('div', { class: 'cd-actions' }, [this.go]), this.bar, this.status);
     this.sync();
@@ -111,6 +142,9 @@ export class GameExportPanel {
   }
 
   private sync(): void {
+    const { format = 'glb' } = this.choice;
+    this.about.textContent = format === 'glb' ? this.source.about : ABOUT[format];
+    for (const { element, formats } of this.only) element.hidden = !formats.includes(format);
     for (const [name, box] of this.boxes) box.checked = this.clips.has(name);
     for (const { clips, box, count } of this.groups) {
       const on = clips.filter((name) => this.clips.has(name)).length;

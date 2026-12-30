@@ -754,7 +754,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.cd-roll-select {
+.cd-roll-select,
+.cd-export-author {
   width: 100%;
   min-width: 0;
   min-height: 34px;

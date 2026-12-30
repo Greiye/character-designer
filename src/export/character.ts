@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { serializeCharacter, withHidden, withStandIns, type CharacterData, type Credit, type ExpressionDef, type GameExport, type GameExportChoice, type GameExportDetail, type GameExportFile, type PartRegistry } from '../core';
 import { GAME_SET } from '../core/gameExport';
 import { ThreeRenderer } from '../renderers/three/ThreeRenderer';
+import type { SpringJointData } from '../renderers/three/springs';
 import type { ThreePack } from '../renderers/three/types';
 import { zip } from '../sprites/zip';
 import { Baker } from './bake';
@@ -14,7 +15,10 @@ import { meshesUnder, piecesOf, placed, type Piece } from './pieces';
 import { propGlb } from './props';
 import { slimmer, tucked, welded } from './slim';
 import { ExportRig } from './skeleton';
-import { PaintedFace, SurfaceMaker, redrawnFace } from './surfaces';
+import { eyeBones, hangHair, winks } from './strands';
+import { PaintedFace, SurfaceMaker, redrawnFace, type Surface } from './surfaces';
+import { standInT } from './tpose';
+import { toVrm, type ToonLook, type VrmChain } from './vrm';
 
 export interface CharacterExportOptions {
   /** Expressions to put in the file, as morph targets. */
@@ -25,6 +29,8 @@ export interface CharacterExportOptions {
   view?: string;
   /** Triangle budgets to choose from, the default first. Leave it out for looks that are light already. */
   details?: readonly GameExportDetail[];
+  /** The VRM file an imported model came from. It is handed out as it is; other characters are written anew. */
+  original?(character: CharacterData): Promise<ArrayBuffer | null>;
 }
 
 /** Meters a surface may move. */
@@ -42,8 +48,79 @@ function lifted(normal: Float32Array): Float32Array {
   return out;
 }
 
+/** The anime look's own light (see `animeShading`), for avatars. */
+const TOON: Record<string, ToonLook> = {
+  skin: { shade: [0.88, 0.69, 0.66], from: 0.02, to: 0.1 },
+  hair: { shade: [0.7, 0.68, 0.78], from: 0.1, to: 0.22 },
+  cloth: { shade: [0.62, 0.62, 0.72], from: 0.1, to: 0.22 },
+};
+
+/** Surfaces of the anime look with toon materials: one per kind of light, on the same textures. */
+function toon(surfaces: readonly Surface[]): Surface[] {
+  const made = new Map<string, Surface['material']>();
+  return surfaces.map(({ piece, material }) => {
+    const tone = piece.material.userData.anime as string | undefined;
+    const ink = piece.mesh.name === 'face' ? 0.13 : tone === 'hair' ? 0.22 : undefined;
+    const key = [material.uuid, tone, ink].join();
+    if (!made.has(key)) {
+      const own = material.clone();
+      own.name = tone === 'hair' ? 'hair' : material.name;
+      own.userData = { toon: { ...(TOON[tone ?? ''] ?? TOON.cloth!), ...(ink ? { ink } : {}) } satisfies ToonLook };
+      made.set(key, own);
+    }
+    return { piece, material: made.get(key)! };
+  });
+}
+
+/** The rig's springs as VRM has them: chains with a node at their end. Adds the ends that are missing. */
+function chainsOf(rig: ExportRig): VrmChain[] {
+  const { bones } = rig;
+  const next = (i: number) => bones.findIndex((b) => b.parent === i && b.spring);
+  const swings = (i: number): boolean => i >= 0 && (!!bones[i]!.spring || swings(bones[i]!.parent));
+  const starts = bones.flatMap((b, i) => (b.spring && b.spring.length > 1e-4 && !(b.parent >= 0 && bones[b.parent]!.spring && next(b.parent) === i) ? [i] : []));
+  return starts.map((start) => {
+    const names: string[] = [];
+    const joints: VrmChain['joints'] = [];
+    const { collide, groups } = bones[start]!.spring!;
+    for (let i = start; i >= 0; i = next(i)) {
+      const { name, at, spring } = bones[i]!;
+      names.push(name);
+      joints.push({ ...vrmSpring(spring!), radius: spring!.hitRadius });
+      if (next(i) >= 0) continue;
+      names.push(`${name}_end`);
+      bones.push({ name: `${name}_end`, parent: i, at: new THREE.Vector3(...(spring!.axis ?? [0, -1, 0])).multiplyScalar(spring!.length).add(at), from: new THREE.Object3D() });
+    }
+    return { bones: names, joints, collide, ...(groups ? { groups } : {}), ...(swings(bones[start]!.parent) ? { nested: true } : {}) };
+  });
+}
+
+/** The maker's springs close a share of the gap per step, VRM's move a fixed distance: the inverse of the import's `springParams`. */
+export function vrmSpring({ length, stiffness, drag, gravity }: Pick<SpringJointData, 'length' | 'stiffness' | 'drag' | 'gravity'>): { stiffness: number; drag: number; gravity: number } {
+  const STEP = 1 / 60;
+  const kept = 1 - Math.min(0.9, stiffness * STEP);
+  return { stiffness: (length * (1 / kept - 1)) / STEP, drag, gravity: (gravity * 9.8 * STEP) / kept };
+}
+
+/** Head and shoulders, as a square PNG. */
+async function photo(renderer: ThreeRenderer): Promise<Uint8Array | undefined> {
+  const stage = document.createElement('div');
+  try {
+    renderer.mount(stage);
+    renderer.object.updateMatrixWorld(true);
+    const eyes = renderer.anchor('eyes')!.getWorldPosition(new THREE.Vector3());
+    const camera = new THREE.PerspectiveCamera(24, 1, 0.05, 20);
+    camera.position.copy(eyes).add(new THREE.Vector3(0.3, 0.02, 1.25));
+    camera.lookAt(eyes.x, eyes.y - 0.04, eyes.z);
+    camera.updateMatrixWorld();
+    const blob = await new Promise<Blob | null>((resolve) => renderer.photograph(camera, 512, 512).toBlob(resolve, 'image/png'));
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : undefined;
+  } catch {
+    return undefined; // an avatar without a picture is still one
+  }
+}
+
 export interface CharacterFiles {
-  files: Record<string, Uint8Array>;
+  files: Record<string, Uint8Array<ArrayBuffer>>;
   triangles: number;
   bones: number;
   clips: string[];
@@ -54,6 +131,7 @@ export interface CharacterFiles {
 /** Builds the character once more, off screen, and writes what it finds. */
 export async function exportCharacter(registry: PartRegistry, pack: ThreePack, character: CharacterData, choice: GameExportChoice, options: CharacterExportOptions = {}, progress: (done: number) => void = () => {}): Promise<CharacterFiles> {
   const { expressions = [], sources = [], view } = options;
+  const vrm = choice.format === 'vrm0' ? 0 : choice.format === 'vrm1' ? 1 : null;
   const { hidden = [], textureStyle, fabricDetail, skinDetail } = choice.view;
   const renderer = new ThreeRenderer(registry, pack, { controls: false, springs: false, animate: false });
   const baker = new Baker();
@@ -61,13 +139,16 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
   try {
     renderer.setOptions({ hidden, ...(textureStyle ? { textureStyle } : {}), ...(fabricDetail !== undefined ? { fabricDetail } : {}), ...(skinDetail !== undefined ? { skinDetail } : {}) });
     // Standing in the bind pose: the pose it rests in is one of the clips.
-    const { pose, ...standing } = character;
+    const { pose, ...own } = character;
+    // An avatar rests with a calm face: the others are its expressions.
+    const standing: CharacterData = vrm !== null && own.face ? { ...own, face: { ...own.face, expression: expressions[0]?.id ?? own.face.expression } } : own;
     await renderer.render(standing);
     progress(0.1);
     const drawn = withStandIns(registry, withHidden(registry, standing, hidden), (id) => !!pack.parts[id]);
-    const own = renderer.credit(drawn);
-    const credits = own ? [own] : partCredits(registry, drawn);
+    const whole = renderer.credit(drawn);
+    const credits = whole ? [whole] : partCredits(registry, drawn);
 
+    const own3d = pack.rig?.(drawn);
     const root = renderer.object.children[0]!;
     const rig = new ExportRig(root);
     const eyes = renderer.anchor('eyes');
@@ -76,15 +157,17 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
 
     // ---- shapes and faces
 
-    const maker = new SurfaceMaker(baker, choice.textureSize);
+    const maker = new SurfaceMaker(baker, choice.textureSize, false, vrm !== null);
     const redrawn: { mesh: THREE.Mesh; rest: Piece[]; others: Map<string, Piece[]> }[] = [];
     const painted: PaintedFace[] = [];
     const bending: { mesh: THREE.Mesh; pieces: Piece[]; key: string; rest: Float32Array }[] = [];
+    let toonLook = false;
     const isRedrawn = (mesh: THREE.Mesh) => !!mesh.userData.redrawnFace;
     /** Changes whenever the mesh's points do. */
     const keyOf = (mesh: THREE.Mesh) => [mesh.geometry.uuid, (mesh.geometry.getAttribute('position') as THREE.BufferAttribute).version, ...mesh.matrixWorld.elements, ...(mesh.morphTargetInfluences ?? [])].join();
     for (const mesh of meshesUnder(root)) {
       const pieces = piecesOf(mesh, rig, rig.toFile);
+      toonLook ||= vrm !== null && pieces.some((p) => p.material.userData.anime);
       if (isRedrawn(mesh)) redrawn.push({ mesh, rest: pieces, others: new Map() });
       else bending.push({ mesh, pieces, key: keyOf(mesh), rest: placed(mesh, rig.toFile, false).position });
     }
@@ -94,12 +177,12 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
       for (const piece of pieces.splice(0)) {
         const { front, rest } = PaintedFace.part(piece, face);
         // Drawn faces keep their own shadows. Under ordinary light their straight-down cheeks would be darker than the neck, so they look up a little.
-        if (typeof face === 'function') for (const p of [front, rest]) if (p) p.normal = lifted(p.normal);
+        if (typeof face === 'function' && !toonLook) for (const p of [front, rest]) if (p) p.normal = lifted(p.normal);
         if (front) painted.push(new PaintedFace(front, maker, baker, choice.textureSize));
         if (rest) pieces.push(rest);
       }
     }
-    const resting = character.face?.expression ?? expressions[0]?.id ?? null;
+    const resting = standing.face?.expression ?? expressions[0]?.id ?? null;
     const states = [
       ...expressions.filter((e) => e.id !== resting).map((e) => [e.id, () => renderer.setExpression(e.id)] as const),
       ...Object.entries(FACE_STATES).map(([name, state]) => [name, () => renderer.setFaceState(state)] as const),
@@ -141,10 +224,45 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
     }
     for (const face of painted) face.finish(middle, choice.textureSize);
     await breathe();
+    let surfaces = maker.finish();
+    const collidersOf = () => own3d?.springColliders ?? pack.springColliders ?? [];
+    let avatar: Pick<Parameters<typeof toVrm>[1], 'chains' | 'colliders' | 'eyes'> | null = null;
+    if (vrm !== null) {
+      const pieces = surfaces.map((s) => winks(s.piece));
+      hangHair(rig, pieces);
+      eyeBones(rig, pieces);
+      const brow = rig.bones.length;
+      if (eyes) rig.bones.push({ name: 'eyes', parent: rig.find('head'), at: rig.place(eyes), from: new THREE.Object3D() });
+      const inFile = new THREE.Matrix4().multiplyMatrices(rig.toFile, root.matrixWorld);
+      const stood = standInT(rig, pieces, vrm === 0);
+      const head = rig.bones[rig.find('head')]!.at;
+      const [marker] = rig.bones.splice(brow, eyes ? 1 : 0);
+      surfaces = surfaces.map(({ material }, i) => ({ piece: stood.pieces[i]!, material }));
+      if (toonLook) surfaces = toon(surfaces);
+      avatar = {
+        chains: chainsOf(rig),
+        colliders: stood.colliders(collidersOf().map((c) => ({ ...c, position: new THREE.Vector3(...c.position).applyMatrix4(inFile).toArray(), radius: c.radius * root.scale.y })))
+          .map(({ bone, group, offset, radius }) => ({ bone: rig.bones[bone]!.name, group, offset: offset.toArray(), radius })),
+        eyes: marker ? marker.at.clone().sub(head).toArray() : [0, 0.06, 0],
+      };
+    }
     const { roots, skeleton } = rig.build();
-    made.push(...meshesOf(maker.finish(), skeleton));
+    made.push(...meshesOf(surfaces, skeleton));
     progress(0.65);
     await breathe();
+
+    if (vrm !== null && avatar) {
+      const top = new THREE.Group();
+      top.name = 'avatar';
+      top.add(...roots, ...made);
+      const glb = await writeGlb(top, [], copyright(credits));
+      const thumbnail = await photo(renderer);
+      const { author, sharing } = choice;
+      const data = toVrm(glb, { version: vrm, name: character.name, terms: { ...(author ? { author } : {}), ...(sharing ? { sharing } : {}) }, credits, swaps: !!(redrawn.length || painted.length), ...avatar, ...(thumbnail ? { thumbnail } : {}) });
+      progress(1);
+      const named = [...new Set(made.flatMap((m) => Object.keys(m.morphTargetDictionary ?? {})))];
+      return { files: { [`${fileName(character.name)}.vrm`]: data }, triangles: triangles(made), bones: rig.bones.length, clips: [], expressions: named, credits };
+    }
 
     // ---- the file's tree
 
@@ -164,7 +282,6 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
 
     // ---- clips and props
 
-    const own3d = pack.rig?.(drawn);
     const clips = own3d?.animations ?? pack.animations ?? {};
     const wanted = [...new Set([...choice.clips, ...(pose ? [pose] : [])])].filter((name) => clips[name]);
     const body = new ClipMaker(rig, own3d?.clipShoulders ?? pack.clipShoulders);
@@ -189,9 +306,9 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
     progress(0.75);
     await breathe();
 
-    const files: Record<string, Uint8Array> = {};
+    const files: Record<string, Uint8Array<ArrayBuffer>> = {};
     const base = fileName(character.name);
-    const springColliders = (own3d?.springColliders ?? pack.springColliders ?? []).map((c) => {
+    const springColliders = collidersOf().map((c) => {
       const size = root.scale.y;
       return { ...c, position: new THREE.Vector3(...c.position).applyMatrix4(root.matrixWorld).applyMatrix4(rig.toFile).toArray(), radius: c.radius * size };
     });
@@ -220,7 +337,7 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
       }
     }
     files[`${base}.character.json`] = new TextEncoder().encode(serializeCharacter(character));
-    files['CREDITS.txt'] = new TextEncoder().encode(creditsText(character.name, credits, own ? [] : sources));
+    files['CREDITS.txt'] = new TextEncoder().encode(creditsText(character.name, credits, whole ? [] : sources));
     progress(1);
     return { files, triangles: count, bones: rig.bones.length, clips: wanted, expressions: named, credits };
   } finally {
@@ -235,14 +352,27 @@ export function gameExport3D(registry: PartRegistry, pack: ThreePack, options: C
   const clips = Object.fromEntries(Object.entries(pack.animationInfo ?? {}).map(([name, { label, group }]) => [name, { label, group }]));
   return {
     about: 'A GLB file with the body, clothes, textures, skeleton, animations and expressions in one, for three.js, Godot, Unreal, Blender and Unity (with its glTFast package).',
+    formats: options.original ? ['glb', 'vrm'] : ['glb', 'vrm0', 'vrm1'],
     clips,
     gameSet: GAME_SET.filter((name) => clips[name]),
     textureSizes: [2048, 1024, 512],
     ...(options.details ? { details: options.details } : {}),
     props: !!pack.props,
     async run(character, choice, progress): Promise<GameExportFile> {
+      if (choice.format === 'vrm') {
+        const file = await options.original?.(character);
+        if (!file) throw new Error('This character has no VRM file of its own');
+        const data = new Uint8Array(file);
+        progress(1);
+        return { name: `${fileName(character.name)}.vrm`, data, summary: `the avatar's own file, unchanged, ${megabytes(data.length)}. Its author's terms are in it.` };
+      }
       const out = await exportCharacter(registry, pack, character, choice, options, progress);
       const base = `${fileName(character.name)}${options.view ? `-${options.view}` : ''}`;
+      const avatar = out.files[`${fileName(character.name)}.vrm`];
+      if (avatar) {
+        const facts = [`${out.triangles.toLocaleString('en')} triangles`, `${out.bones} bones`, `${out.expressions.length} face shapes`, megabytes(avatar.length)];
+        return { name: `${base}.vrm`, data: avatar, summary: `${facts.join(', ')}.${out.credits.length ? ' It names who has to be credited.' : ''}` };
+      }
       const data = zip(out.files);
       const props = Object.keys(out.files).filter((f) => f.startsWith('props/')).length;
       const parts = [`${out.triangles.toLocaleString('en')} triangles`, `${out.bones} bones`, `${out.clips.length} animations`, `${out.expressions.length} face shapes`, ...(props ? [`${props} props`] : []), megabytes(data.length)];
