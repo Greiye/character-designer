@@ -30,7 +30,7 @@ interface Top {
   /** Tied at the collar. */
   bow?: boolean;
 }
-type SkirtKind = 'tails' | 'tasset' | 'coat' | 'long' | 'short' | 'wrap' | 'full' | 'pencil' | 'gown' | 'pleated';
+type SkirtKind = 'tails' | 'tasset' | 'coat' | 'long' | 'short' | 'wrap' | 'full' | 'pencil' | 'gown' | 'pleated' | 'midi';
 interface Bottom {
   cuff: number;
   leg: Grow;
@@ -70,6 +70,8 @@ const TOPS: Record<string, Top> = {
   'top.swimsuit': { hem: 200, body: [[100, 0], [149, 0]], cuff: BARE, sleeve: [[-7, 0], [0, 0]] },
   'top.none': { hem: 200, body: [[100, 0], [149, 0]], cuff: BARE, sleeve: [[-7, 0], [0, 0]] },
 };
+/** The sweater ends at a high waist, loose over the band. */
+const BLOUSED: Top = { ...TOPS['top.sweater']!, hem: 97, body: [[97, 2.6], [101, 3.4], [108, 2.8], [115, 1.6], [128, 0.8], [149, 0.5]] };
 const BOTTOMS: Record<string, Bottom> = {
   'bottom.fitted': { cuff: 10, leg: [[93, 0.1], [10, 0.2]], boots: 46 },
   'bottom.pants': { cuff: 9, leg: [[93, 0.1], [62, 0.8], [38, 1.1], [22, 2.6], [9, 3.5]], boots: 9 },
@@ -80,6 +82,7 @@ const BOTTOMS: Record<string, Bottom> = {
   'bottom.robe': { cuff: 46, leg: [[93, 0], [46, 0.1]], skirt: 'long', boots: 38 },
   'bottom.dress': { cuff: 8, leg: [[93, 0.2], [62, 1], [38, 1.2], [22, 1.7], [8, 2.2]], boots: 9 },
   'bottom.fullSkirt': { cuff: 60, leg: [[93, 0], [60, 0.04]], skirt: 'full', boots: 38 },
+  'bottom.midi': { cuff: 60, leg: [[93, 0], [60, 0.04]], skirt: 'midi', boots: 38 },
   'bottom.pencil': { cuff: 60, leg: [[93, 0], [60, 0.04]], skirt: 'pencil', boots: 38 },
   'bottom.gown': { cuff: 46, leg: [[93, 0], [46, 0.1]], skirt: 'gown', boots: 24 },
   'bottom.skirt': { cuff: 60, leg: [[93, 0], [60, 0.04]], skirt: 'short', boots: 38 },
@@ -89,7 +92,7 @@ const BOTTOMS: Record<string, Bottom> = {
   'bottom.briefs': { cuff: 93, leg: [[93, 0], [80, 0]], boots: 38 },
   'bottom.sarong': { cuff: 93, leg: [[93, 0], [80, 0]], skirt: 'wrap', boots: 38 },
 };
-export const PSX_CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), 'shoes.basic', 'shoes.boots', 'shoes.leather', 'shoes.laced', 'shoes.loafers', 'shoes.sandals', 'shoes.flipflops', 'shoes.barefoot', 'gloves.fingerless', 'gloves.full', 'gloves.long', 'acc.scarf'];
+export const PSX_CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), 'shoes.basic', 'shoes.boots', 'shoes.leather', 'shoes.laced', 'shoes.loafers', 'shoes.penny', 'shoes.sandals', 'shoes.flipflops', 'shoes.barefoot', 'gloves.fingerless', 'gloves.full', 'gloves.long', 'acc.scarf'];
 
 /** A character's clothes, with the edges both the shapes and the paint go by. */
 export interface Outfit {
@@ -114,12 +117,13 @@ export interface Outfit {
 
 export function outfitOf(parts: CharacterData['parts']): Outfit {
   const pick = <T,>(table: Record<string, T>, id: string | null | undefined) => (id && table[id] ? { ...table[id]!, id } : null);
-  const top = pick(TOPS, parts.top);
+  const bottom = pick(BOTTOMS, parts.bottom);
+  const bloused = parts.top === 'top.sweater' && parts.bottom === 'bottom.midi';
+  const top = pick(bloused ? { ...TOPS, 'top.sweater': BLOUSED } : TOPS, parts.top);
   if (top?.plates) {
     const plates = (top.plates = { shoulders: !parts.shoulders, arms: !parts.arms, legs: !parts.legs });
     top.sleeve = top.sleeve.map(([at, grow]) => [at, (at < 20 ? plates.shoulders : plates.arms) ? grow : Math.min(grow, 0.9)] as const);
   }
-  const bottom = pick(BOTTOMS, parts.bottom);
   /** Up to where a shoe closes around the leg. */
   const tall = bottom?.boots ?? 38;
   const closed = parts.shoes === 'shoes.boots' ? Math.min(24, tall) : parts.shoes === 'shoes.laced' || parts.shoes === 'shoes.leather' ? tall : parts.shoes === 'shoes.basic' ? 11 : 0;
@@ -222,13 +226,14 @@ const LONG: readonly SkirtRow[] = [[106, 0.9, 0, 0, 0], [92, 2.8, 0, 0.5, 0], [5
 const SHORT: readonly SkirtRow[] = [[105, 0.8, 0, 0, 0], [92, 2.4, 0, 0.45, 0], [74, 4.4, 0, 0.85, 0], [54, 6.6, 0, 0.95, 0]];
 const PLEATED: readonly SkirtRow[] = [[105, 0.8, 0, 0, 0], [92, 2.2, 0, 0.45, 0], [78, 5, 0, 0.82, 0], [62, 8.4, 0, 0.95, 0]];
 const FULL: readonly SkirtRow[] = [[106, 0.8, 0, 0, 0], [92, 3, 0, 0.45, 0], [68, 8.6, 0, 0.85, 0], [41, 14, 0, 0.7, 0.2]];
+const MIDI: readonly SkirtRow[] = [[106, 0.8, 0, 0, 0], [92, 2.6, 0, 0.45, 0], [68, 5.6, 0, 0.88, 0], [41, 8.4, 0, 0.66, 0.26]];
 const PENCIL: readonly SkirtRow[] = [[106, 0.7, 0, 0, 0], [92, 1.6, 0, 0.5, 0], [68, 4.2, 0, 0.94, 0], [45, 5, 0, 0.6, 0.35]];
 const GOWN: readonly SkirtRow[] = [[106, 0.7, 0, 0, 0], [90, 1.8, 0, 0.5, 0], [40, 5, 0, 0.45, 0.5], [4, 17, 0, 0.2, 0.75]];
 /** Knotted at the left hip and open below it. */
 const WRAP: readonly SkirtRow[] = [[101, 1.2, 0.2, 0, 0], [92, 2.8, 0.22, 0.45, 0], [64, 4.8, 0.29, 0.92, 0], [33, 6.6, 0.36, 0.6, 0.36]];
 /** Where its right half ends, across the middle. */
 const WRAPPED = [-0.2, -0.19, -0.13, -0.04];
-const SKIRTS = { tails: TAILS, tasset: TASSET, coat: COAT, long: LONG, short: SHORT, wrap: WRAP, full: FULL, pencil: PENCIL, gown: GOWN, pleated: PLEATED };
+const SKIRTS = { tails: TAILS, tasset: TASSET, coat: COAT, long: LONG, short: SHORT, wrap: WRAP, full: FULL, pencil: PENCIL, gown: GOWN, pleated: PLEATED, midi: MIDI };
 
 /** How far a skirt stands off the body in front, at a height. Coat tails are open there. */
 export const skirtGrow = (kind: Outfit['skirt'], y: number): number => (kind && kind !== 'tails' && kind !== 'coat' ? read(SKIRTS[kind].map(([at, grow]) => [at, grow] as const), y) : 0);

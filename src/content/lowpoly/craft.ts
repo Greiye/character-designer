@@ -21,10 +21,13 @@ const rowAt = (rows: Rows, y: number, off = 0): Rows[number] => {
 };
 
 /** Skirts that take the place of coat tails and hip plates. */
-export const SKIRTED = new Set(['bottom.robe', 'bottom.skirt', 'bottom.sarong', 'bottom.fullSkirt', 'bottom.pencil', 'bottom.gown', 'bottom.pleated']);
+export const SKIRTED = new Set(['bottom.robe', 'bottom.skirt', 'bottom.sarong', 'bottom.fullSkirt', 'bottom.pencil', 'bottom.gown', 'bottom.pleated', 'bottom.midi']);
 
 const TAILS: Rows = [[106, 15.8, 12.4, -11], [96, 20.4, 15.2, -13], [88, 21.9, 16.4, -14.4], [76, 22.6, 16.4, -15.4], [66, 23.4, 16, -16.8], [62, 23.9, 16.2, -17.3]];
 const PLATES: Rows = [[102, 16.6, 13.4, -12], [94, 20.2, 15.8, -14.4], [80, 22.4, 17, -16]];
+
+/** Heights of the corset's rows: what lies on it follows its curve. */
+const BONING = [103, 105, 109, 113.5, 116.4] as const;
 
 export const CRAFT_TOPS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts']) => void> = {
   'top.laced': (s, b, parts) => {
@@ -33,17 +36,20 @@ export const CRAFT_TOPS: Record<string, (s: Sculpt, body: Body, parts: Character
     const cloth = 1.5;
     wrap(s, b, 'torso', { from: 112, to: 149.6, grow: cloth, open, paint: main(1, 'leather') });
     for (const side of [1, -1]) {
-      const edge = (from: number, to: number) => [122, 130, 137, 143, 149.6].map((y) => [[side * Math.max(0.001, open(y) + from), y - (from < 0 ? 0 : 1)], [side * (open(y) + to), y - (from < 0 ? 0 : 2.6)]] as const);
+      const edge = (from: number, to: number) => [122, 126, 130, 133.5, 137, 140, 143, 146.5, 149.6].map((y) => {
+        const [a, b] = [[side * Math.max(0.001, open(y) + from), y - (from < -0.01 ? 0 : 1)], [side * (open(y) + to), y - (from < -0.01 ? 0 : 2.6)]] as const;
+        return side > 0 ? ([a, b] as const) : ([b, a] as const);
+      });
       // Linen inside the neck, then the coat's border.
       strip(s, b.torso, edge(-0.02, 0.012), 0.6, 0.7, trim(0.86, 'weave'));
-      strip(s, b.torso, edge(0.004, 0.034), cloth, 0.7, trim(1, 'stitch'));
+      strip(s, b.torso, edge(-0.001, 0.034), cloth, 1, trim(1, 'stitch'));
     }
     // Corset, laced in front.
     wrap(s, b, 'torso', { from: 101.5, to: 118, grow: 2.2, hem: 'both', rows: [101.5, 105, 109, 113.5, 118], paint: strap(1, 'leather') });
     for (const [from, to] of [[100.8, 102.8], [116.6, 118.8]] as const) wrap(s, b, 'torso', { from, to, grow: 2.7, hem: 'both', rows: [from, to], paint: trim(0.95, 'stitch') });
-    strip(s, b.torso, [[[-0.028, 103], [0.028, 103]], [[-0.028, 110], [0.028, 110]], [[-0.028, 116.4], [0.028, 116.4]]], 2.2, 0.3, strap(0.5));
-    for (const y of [104, 107.2, 110.4, 113.6]) for (const side of [1, -1]) strip(s, b.torso, [[[side * -0.022, y], [side * -0.022, y + 0.8]], [[side * 0.022, y + 2], [side * 0.022, y + 2.8]]], 2.5, 0.3, { tint: 'accent', shade: side > 0 ? 1 : 0.85 });
-    for (const a of [0.12, 0.25, 0.38]) for (const side of [1, -1]) strip(s, b.torso, [[[side * a - 0.004, 103], [side * a + 0.004, 103]], [[side * a - 0.004, 116.4], [side * a + 0.004, 116.4]]], 2.2, 0.3, strap(0.7, 'stitch'));
+    strip(s, b.torso, BONING.map((y) => [[-0.028, y], [0.028, y]] as const), 2.2, 0.3, strap(0.5));
+    for (const y of [104, 107.2, 110.4, 113.6]) for (const side of [1, -1]) strip(s, b.torso, [[[side * -0.022, y], [side * -0.022, y + 0.8]], [[side * 0.022, y + 2], [side * 0.022, y + 2.8]]], 2.6, 0.5, { tint: 'accent', shade: side > 0 ? 1 : 0.85 });
+    for (const a of [0.12, 0.25, 0.38]) for (const side of [1, -1]) strip(s, b.torso, BONING.map((y) => [[side * a - 0.004, y], [side * a + 0.004, y]] as const), 2.2, 0.3, strap(0.7, 'stitch'));
     // Short puffed sleeves.
     s.both(() => {
       wrap(s, b, 'arm', { from: -6, to: 14, grow: (d) => (d < -2 ? 1.2 : d < 1 ? 2.2 : d < 10 ? 3.6 : 1.8), hem: 'to', rows: [-6, -1, 4, 9, 14], paint: main(1, 'leather') });
@@ -65,7 +71,7 @@ export const CRAFT_TOPS: Record<string, (s: Sculpt, body: Body, parts: Character
     if (!parts.chest) {
       wrap(s, b, 'torso', { from: 104, to: 143, grow: (y) => (y < 108 ? 2.4 : 3), hem: 'both', rows: [104, 109, 115, 122, 129, 136, 140, 143], paint: (y) => main(y < 110 ? 0.86 : 1, 'metal') });
       // Raised breastbone.
-      for (const side of [1, -1]) strip(s, b.torso, [[[0, 108], [side * 0.02, 108]], [[0, 124], [side * 0.05, 124]], [[0, 137], [side * 0.03, 137]]], 3, 0.9, main(1, 'metal'));
+      strip(s, b.torso, ([[108, 0.02], [115, 0.034], [122, 0.048], [129, 0.042], [137, 0.03]] as const).map(([y, half]) => [[-half, y], [half, y]] as const), 3, 0.9, main(0.82, 'metal'));
       wrap(s, b, 'torso', { from: 140.4, to: 150, grow: (y) => (y < 143 ? 4 : 3.4), hem: 'from', rows: [140.4, 145, 150], paint: trim(1, 'metal') });
       wrap(s, b, 'neck', { from: 147.5, to: 153.5, grow: (y) => (y < 150 ? 3 : 1.8), hem: 'to', rows: [147.5, 150.5, 153.5], paint: trim(0.92, 'metal') });
     }

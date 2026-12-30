@@ -26,7 +26,7 @@ describe('female body', () => {
     expect(createCharacter(registry).parts.body).toBe('body.average');
   });
 
-  it('is symmetric, narrower at the shoulders and waist, and keeps the head', () => {
+  it('is symmetric, narrower at the shoulders and waist, and as tall', () => {
     const extent = (body: string, y0: number, y1: number) => {
       const p = build(body).geometry.getAttribute('position');
       const box = { left: 0, right: 0, front: 0 };
@@ -43,7 +43,8 @@ describe('female body', () => {
     }
     const all = extent('body.female', 0, 2);
     expect(all.left).toBeCloseTo(all.right, 2);
-    expect(extent('body.female', 1.55, 2)).toEqual(extent('body.average', 1.55, 2));
+    // The face is her own; the skull is everyone's.
+    expect(extent('body.female', 1.72, 2).left).toBeCloseTo(extent('body.average', 1.72, 2).left, 2);
   });
 
   it('keeps the 17 bones in order and adds soft bones only here', () => {

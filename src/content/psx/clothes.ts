@@ -295,15 +295,16 @@ const TOPS: Record<string, Draw> = {
     b.done();
     shortSleeve(ctx, c, 16, cloth);
   },
-  'top.sweater': (ctx, c) => {
+  'top.sweater': (ctx, c, o) => {
+    const { hem } = o.top!;
     const cloth = c.outfitPrimary;
-    const b = onTorso(ctx, 90, 51);
+    const b = onTorso(ctx, hem, 51);
     const { w, h } = b;
     b.box(0, 0, w, h, cloth).strokes(cloth, 200, 14, 1.5);
     for (let x = 3; x < w; x += 7) b.line([[x, 0], [x, h]], 1.6, dark(cloth, 0.5), 0.35).line([[x + 2.4, 0], [x + 2.4, h]], 1.2, light(cloth, 0.5), 0.3);
     b.shade([[0, 0.14], [0.4, 0], [0.95, -0.28]]);
     creases(b);
-    ribs(b, 0, torsoY(94), w, 40, cloth);
+    ribs(b, 0, torsoY(hem + 4), w, 40, cloth);
     b.done();
     const a = onArm(ctx, 50, 52);
     a.box(0, 0, a.w, a.h, cloth).strokes(cloth, 160, 14, 1.5);
@@ -680,6 +681,7 @@ const BOTTOMS: Record<string, Draw> = {
     l.line([[l.w * 0.27, 0], [l.w * 0.27, l.h]], 1.5, dark(cloth, 0.6), 0.6).done();
   },
   'bottom.fullSkirt': (ctx, c) => underSkirt(ctx, c, 60),
+  'bottom.midi': (ctx, c) => underSkirt(ctx, c, 60),
   'bottom.pencil': (ctx, c) => underSkirt(ctx, c, 60),
   'bottom.gown': (ctx, c) => underSkirt(ctx, c, 46),
   'bottom.skirt': (ctx, c) => underSkirt(ctx, c, 60),
@@ -801,6 +803,21 @@ const SHOES: Record<string, Draw> = {
     s.box(0, 0, s.w, s.h, dark(boot, 0.8)).line([[0, 46], [s.w, 46]], 3, dark(boot, 0.95)).done();
   },
   'shoes.loafers': loafers,
+  // Low slip-ons with a strap over the instep, on bare feet.
+  'shoes.penny': (ctx, c) => {
+    const shoe = c.shoes;
+    const l = onLeg(ctx, 14, 0, 97);
+    l.box(0, legY(8.6), l.w, l.h, shoe).line([[0, legY(8.6)], [l.w, legY(8.6)]], 2, dark(shoe, 0.6), 0.9).done();
+    const f = new Brush(ctx, BODY.foot, 98);
+    const { w, h } = f;
+    f.shape([[w * 0.42, 0], [w, 0], [w, h], [0, h], [0, 20], [w * 0.3, 20]], shoe);
+    f.line([[0, 20], [w * 0.3, 20], [w * 0.42, 0]], 2.4, dark(shoe, 0.6), 0.9);
+    f.box(w * 0.5, 0, 12, 36, light(shoe, 0.16)).line([[w * 0.5, 0], [w * 0.5, 36], [w * 0.5 + 12, 36], [w * 0.5 + 12, 0]], 1.6, dark(shoe, 0.6), 0.9);
+    f.line([[w * 0.68, 30], [w * 0.84, 22], [w, 20]], 1.8, dark(shoe, 0.55), 0.8).spot(w * 0.84, 10, 14, 8, '#fff0d2', 0.3);
+    f.box(0, h - 12, w, 12, dark(shoe, 0.6)).line([[0, h - 12], [w, h - 12]], 1.8, light(shoe, 0.25), 0.8).done();
+    const s = new Brush(ctx, BODY.sole, 99);
+    s.box(0, 0, s.w, s.h, dark(shoe, 0.7)).line([[0, 18], [s.w, 18]], 3, dark(shoe, 0.9)).done();
+  },
   'shoes.sandals': (ctx, c) => {
     const strap = c.shoes;
     const l = onLeg(ctx, 14, 7, 69);
@@ -921,6 +938,18 @@ const plainSkirt: Draw = (ctx, c, o) => {
   b.done();
 };
 
+/** Plain knife pleats under a waistband. */
+const knifePleats: Draw = (ctx, c, o) => {
+  const b = new Brush(ctx, skirtRegion(o.apron), 73);
+  const { w, h } = b;
+  const cloth = c.pants;
+  b.box(0, 0, w, h, cloth).strokes(cloth, 160, 16, 0.6, undefined, 0.14);
+  const wide = w / 8;
+  for (let x = 0; x < w - 1; x += wide) b.shade([[0, 0.2], [0.6, 0], [1, -0.4]], true, [x, 0, wide, h]).line([[x, 8], [x, h]], 2, dark(cloth, 0.6), 0.8);
+  b.shade([[0, -0.25], [0.3, 0], [1, 0.08]]).box(0, 0, w, 8, dark(cloth, 0.18)).line([[0, 8], [w, 8]], 1.6, dark(cloth, 0.6), 0.85);
+  b.line([[0, h - 1], [w, h - 1]], 2.4, dark(cloth, 0.6), 0.9).done();
+};
+
 const COLLARS: Record<NonNullable<Outfit['collar']>, Draw> = {
   scarf: (ctx, c) => {
     const s = new Brush(ctx, BODY.scarf, 10);
@@ -1006,6 +1035,7 @@ export const paintClothes: Draw = (ctx, c, o) => {
   if (o.top) TOPS[o.top.id]!(ctx, c, o);
   if (o.skirt === 'coat') coatTails(ctx, c, o);
   else if (o.skirt === 'pleated') paintPleats(ctx, c, skirtRegion(o.apron));
+  else if (o.skirt === 'midi') knifePleats(ctx, c, o);
   else if (o.skirt) (o.top?.id === 'top.laced' ? skirt : o.skirt === 'tasset' ? tasset : plainSkirt)(ctx, c, o);
   if (o.collar) COLLARS[o.collar](ctx, c, o);
   if (o.hair === 'hair.swept') ribbon(ctx, c, o);
