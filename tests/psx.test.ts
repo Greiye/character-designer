@@ -20,6 +20,7 @@ const LOOKS: Record<string, string | null>[] = [
   { body: 'body.average', hair: null, top: 'top.none', bottom: 'bottom.trunks', shoes: 'shoes.barefoot', neck: null },
   { body: 'body.female', hair: null, top: 'top.sweater', bottom: 'bottom.skirt', shoes: 'shoes.boots', neck: null },
   { body: 'body.average', race: 'race.fiendkin', hair: 'hair.halfup', top: 'top.vest', bottom: 'bottom.patched', shoes: 'shoes.leather', chest: 'chest.apron', neck: null },
+  { body: 'body.average', hair: null, top: 'top.plates', bottom: 'bottom.pants', shoes: 'shoes.basic', neck: null },
   { body: 'body.female', race: 'race.elf', hair: 'hair.halfup', top: 'top.vest', bottom: 'bottom.robe', shoes: 'shoes.leather', chest: 'chest.apron', neck: null },
 ];
 

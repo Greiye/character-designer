@@ -38,6 +38,7 @@ const WEAR: Record<string, Garments> = {
   'top.robe': { parts: ['robeTop', 'robeTrim', 'robeCuff', 'belt', 'robeWaist', 'robeHem'] },
   'top.padded': { parts: ['padded', 'paddedCuff', 'paddedCollar', 'paddedPad', 'paddedSeam'] },
   'top.plates': { parts: PLATE_SUIT },
+  'top.laced': { parts: ['lacedCoat', 'lacedLinen', 'lacedEdge', 'lacedCuff', 'corset', 'corsetTrim', 'corsetFront', 'corsetLace', 'coatTails', 'coatTailsTrim', 'pouch', 'pouchFlap'] },
   'top.field': { parts: ['field', 'fieldCollar', 'fieldTrim', 'fieldCuff', 'fieldPocket', 'fieldFlap'] },
   'top.vest': { parts: ['vestShirt', 'vestShirtCollar', 'vestShirtCuff', 'waistcoat', 'waistcoatSeam', 'waistcoatButton'] },
   'top.shirt': { parts: ['shirt', 'shirtTrim', 'shirtCollar'] },
@@ -55,6 +56,7 @@ const WEAR: Record<string, Garments> = {
   'top.tuxedo': { parts: ['tuxShirt', 'tuxBow', 'tuxJacket', 'tuxLapel', 'tuxButton'] },
   'top.none': { parts: [], female: ['swimBand'] },
   'bottom.pants': { parts: ['pants'] },
+  'bottom.patched': { parts: ['patched', 'patchedCuff', 'patchedPatch'] },
   'bottom.cargo': { parts: ['cargo', 'cargoPocket', 'cargoFlap', 'cargoKnee', 'cargoStrap'] },
   // Cut from the trousers above.
   'bottom.fitted': { parts: ['pants'] },
@@ -74,9 +76,11 @@ const WEAR: Record<string, Garments> = {
   'shoes.sandals': { parts: ['sandalSole', 'sandalStraps'] },
   'shoes.basic': { parts: ['shoes', 'sole'] },
   'shoes.boots': { parts: ['boots', 'bootSole', 'bootToe', 'lace0', 'lace1', 'lace2', 'lace3', 'lace4', 'lace5', 'bootStrap'] },
+  'shoes.leather': { parts: ['boots', 'bootSole', 'leatherShaft', 'leatherTop'] },
   'gloves.fingerless': { parts: ['gloveHalf', 'gloveCuff'] },
   'gloves.full': { parts: ['gloveFull', 'gloveCuff'] },
   'chest.soldier': { parts: ['vest', 'breast', 'backplate'] },
+  'chest.apron': { parts: ['apronBib', 'apronLap', 'apronPatch', 'apronPatchLow', 'apronStrap', 'apronCord', 'apronBow', 'apronTie'] },
   'chest.plates': { parts: ['plateSide', 'plateStrap', 'plateBack', 'plateFront', 'plateClasp', 'collarGuard'] },
   'shoulders.tiered': { parts: ['tier2', 'tier1', 'tier0'] },
   'arms.bracers': { parts: ['bracerCuff', 'bracerPlate'] },
@@ -92,7 +96,7 @@ export const WORN_PARTS: readonly string[] = Object.keys(WEAR);
 
 /** Whether the clothes leave more of the body bare than its painted underwear allows for. */
 export const showsSkin = (parts: CharacterData['parts']): boolean =>
-  /^top\.(none|bikini|swimsuit|tank|openShirt|tied|camisole|halter)$/.test(parts.top ?? '') || /^bottom\.(trunks|briefs|denim|sarong)$/.test(parts.bottom ?? '');
+  /^top\.(none|bikini|swimsuit|tank|openShirt|tied|camisole|halter|laced)$/.test(parts.top ?? '') || /^bottom\.(trunks|briefs|denim|sarong)$/.test(parts.bottom ?? '');
 
 /** Slots the figure dresses itself in, bottom layer first. */
 export const WORN_SLOTS = ['top', 'bottom', 'shoes', 'gloves', 'chest', 'shoulders', 'arms', 'belt', 'legs', 'back'] as const;
@@ -172,7 +176,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   const shoulderOn = (x: number) => onSide(tiered ? 'tiers' : 'shoulders', x);
   /** Whether a piece of the arms or legs is worn on this side. */
   const armed = (x: number) => elbowOn(x) || forearmOn(x);
-  for (const slot of WORN_SLOTS) if (worn(slot)) for (const name of (slot === 'legs' && tassets ? ['tasset'] : REPLACES[slot]) ?? []) {
+  for (const slot of WORN_SLOTS) if (worn(slot) && parts[slot] !== 'chest.apron') for (const name of (slot === 'legs' && tassets ? ['tasset'] : REPLACES[slot]) ?? []) {
     // On a side without the new piece, the old one stays.
     const covers = slot === 'shoulders' ? shoulderOn : slot === 'arms' ? armed : slot === 'legs' ? (x: number) => onSide(tassets ? 'tassets' : 'knees', x) : () => true;
     if (covers(1) && covers(-1)) hidden.add(name);
@@ -199,12 +203,16 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     layers.splice(layers.indexOf('suitTop'), 1, 'suit');
     layers.splice(layers.indexOf('briefs'), 1);
   }
+  // Other skirts take the place of the coat's tails; its pouch is on the right hip only.
+  if (skirt || wrapped) hidden.add('coatTails').add('coatTailsTrim');
+  if (parts.top === 'top.laced' && !worn('belt')) for (const name of ['pouch', 'pouchFlap']) kept[name] = ({ x, z }) => x < 0 && z > 0.05;
   if ((skirt || wrapped) && layers.includes('robeHem')) layers.splice(layers.indexOf('robeHem'), 1);
-  if (skirt) layers.push('belt'); // holds the skirt up, whatever is tucked into it
+  if (skirt && parts.top !== 'top.laced') layers.push('belt'); // holds the skirt up, whatever is tucked into it
   const garments = [...new Set(layers)].filter((name) => !hidden.has(name));
   const has = (name: string) => garments.includes(name);
   const [boots, chest, belt, shoulders, legs, pack] = [has('boots'), has('vest') || has('plateSide'), has('webBelt'), has('caps') || has('tier0'), has('knee'), has('pack')];
   const arms = !!worn('arms');
+  const tall = has('leatherShaft');
 
   const seen: Outfit['seen'] = {};
   const inset: Outfit['inset'] = {};
@@ -217,8 +225,11 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     seen.cargo = ({ y }) => y > 0.19; // bloused over the boots, the ends inside them
     lined.push('cargo'); // the boots cover the rest of the leg
   }
-  if (boots && fitted) seen.pants = ({ y }) => y > 0.15; // tucked into the boots
+  if (boots && fitted) seen.pants = ({ y }) => y > (tall ? 0.35 : 0.212); // tucked into the boots
   else if (boots && has('pants')) for (const name of ['boots', 'bootStrap', ...WEAR['shoes.boots']!.parts.filter((n) => n.startsWith('lace'))]) seen[name] = ({ y }) => y < 0.11;
+
+  // Only short trousers and skirts leave the shaft of a tall boot to be seen.
+  if (tall && (has('cargo') && !shorts || has('suitPants') || (has('pants') && !fitted && !skirt))) for (const name of ['leatherShaft', 'leatherTop']) hidden.add(name);
 
   // A level line on the bodies is higher at the sides here.
   const [low, rise] = isFemale(parts) ? [0.03, 0.42] : [0.01, 0.5];
@@ -250,7 +261,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   const bare = parts.top === 'top.tee' || parts.top === 'top.plates';
   if (bare) for (const name of WEAR['arms.soldier']!.parts) inset[name] = () => 0.012;
   // Trousers stay under the hem of what hangs over them.
-  if (!skirt && ['top.tee', 'top.jacket', 'top.field', 'top.padded', 'top.vest', 'top.robe', 'top.camisole', 'top.halter'].includes(parts.top ?? '')) inset.cargo = inset.pants = ({ y }) => 0.005 * ramp(y, 0.83, 0.86);
+  if (!skirt && ['top.tee', 'top.jacket', 'top.field', 'top.padded', 'top.vest', 'top.robe', 'top.camisole', 'top.halter'].includes(parts.top ?? '')) inset.cargo = inset.pants = inset.patched = ({ y }) => 0.005 * ramp(y, 0.83, 0.86);
   if (fitted) {
     const hem = inset.pants;
     inset.pants = (s) => (hem?.(s) ?? 0) + 0.006 * ramp(s.y, 0.8, 0.45) * ramp(s.y, 0.12, 0.25);
@@ -267,8 +278,19 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   // Shoulder straps run over the vest, then over the plate.
   if (chest) inset.packHarness = ({ y, z }) => (z > 0.03 && (parts.chest === 'chest.plates' ? on('plates.front') : front) ? -0.01 - 0.01 * ramp(y, 1.45, 1.4) : -0.01);
 
+  // A corset closes over the skirt, and the apron goes over all of it.
+  if (parts.top === 'top.laced' && skirt) seen.robeSkirt = ({ y }) => y < 0.98;
+  if (parts.top === 'top.laced' && (skirt || wrapped)) for (const name of ['corset', 'corsetTrim', 'corsetFront', 'corsetLace']) inset[name] = ({ y }) => -0.016 * ramp(y, 1.03, 0.97);
+  if (parts.chest === 'chest.apron') {
+    inset.apronLap = inset.apronPatchLow = () => (skirt || wrapped ? -0.024 : has('coatTails') ? -0.012 : 0);
+    if (skirt) {
+      inset.apronBib = ({ y }) => -0.024 * ramp(y, 1.13, 1.07);
+      for (const name of ['apronCord', 'apronBow', 'apronTie']) inset[name] = () => -0.024;
+    }
+  }
+
   return {
-    garments,
+    garments: garments.filter((name) => !hidden.has(name)),
     seen,
     lined,
     kept,

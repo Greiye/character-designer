@@ -128,6 +128,17 @@ const waistcoat = (s: BodySpot) => {
   if (s.along >= 0) return min(-0.004 - s.along * 0.4, 0.17 - ax);
   return min(s.y - 0.872, 0.17 - ax, s.z > 0.01 ? (ax - 0.068 * linear(s.y, 1.2, 1.47)) * 0.9 + 0.0001 : 1);
 };
+/** The laced coat's neck, down to the corset; metres to its edge. */
+const coatNeck = ({ x, y, z }: BodySpot) => (z < 0.02 ? 1 : (Math.abs(x) - lerp(0, 0.078, linear(y, 1.21, 1.48))) * 0.9);
+const coatBody = (s: BodySpot) => (s.along >= 0 ? (0.29 - s.along) * ARM : min(s.y - 1.1, coatNeck(s)));
+const puff = ({ along }: BodySpot) => (along >= 0 ? 0.016 * Math.sin(Math.PI * linear(along, -0.02, 0.29)) ** 0.8 : 0);
+/** Around the body in metres, from the edge of the coat's tails: they part in front. */
+const tails = ({ x, y, z }: BodySpot) => (Math.abs(Math.atan2(x, z - 0.02)) / (Math.PI * 2) - lerp(0.032, 0.13, linear(0.96 - y, 0, 0.36))) * 0.95;
+const tailHem = ({ y, z }: BodySpot) => y - 0.6 + 0.05 * linear(-z, -0.05, 0.12);
+/** The work apron: half its width above the waist. */
+const bib = ({ x, y, z }: BodySpot) => (z < 0 ? -1 : min(1.335 - y, lerp(0.15, 0.086, linear(y, 1.03, 1.3)) - Math.abs(x)));
+const lap = ({ x, y, z }: BodySpot) => (z < 0 ? -1 : min(y - 0.5, 0.175 - Math.abs(x)));
+const patch = (s: BodySpot, x: number, y: number, half: number) => min(half - Math.abs(s.x - x), half * 1.15 - Math.abs(s.y - y));
 /** Left hip, where a sarong is tied, around the body in turns. */
 const TIE = 0.125;
 const slit = ({ x, y, z }: BodySpot) => {
@@ -202,6 +213,24 @@ const CUTS: Record<string, CutDef> = {
   vestShirtCuff: { from: 'fieldCuff', keep: () => 1, lift: -0.002, tint: 'outfitSecondary', mat: 'linen', shade: 0.94, fine: 0 },
   waistcoat: { from: 'field', keep: waistcoat, lift: 0.0045, tint: 'outfitPrimary', mat: 'canvas', fine: 1 },
   waistcoatSeam: { from: 'field', keep: ({ x, y, z, along }) => (z < 0.03 || along >= 0 ? -1 : min(0.0022 - Math.abs(x), 1.2 - y, y - 0.875)), lift: 0.0062, tint: 'outfitPrimary', mat: 'canvas', shade: 0.5, fine: 3 },
+  // Laced coat: short puffed sleeves, a corset over it and tails below.
+  lacedCoat: { from: 'field', keep: coatBody, lift: puff, tint: 'outfitPrimary', mat: 'suede', fine: 1 },
+  lacedLinen: { from: 'field', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 1.1, coatNeck(s) + 0.014, 0.012 - coatNeck(s))), lift: -0.001, tint: 'outfitSecondary', mat: 'linen', shade: 0.9, fine: 2 },
+  lacedEdge: { from: 'field', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 1.1, coatNeck(s), 0.022 - coatNeck(s))), lift: 0.003, tint: 'outfitSecondary', mat: 'cloth', fine: 2 },
+  lacedCuff: { from: 'field', keep: ({ along }) => min(0.31 - along, along - 0.255) * ARM, lift: 0.007, tint: 'outfitSecondary', mat: 'cloth', fine: 2 },
+  corset: { from: 'drape', keep: noArms(({ y }) => min(y - 0.93, 1.15 - y)), lift: 0.017, tint: 'straps', mat: 'leather', hides: true },
+  corsetTrim: { from: 'drape', keep: noArms(({ y }) => 0.008 - Math.abs(Math.abs(y - 1.043) - 0.102)), lift: 0.021, tint: 'outfitSecondary', mat: 'cloth', fine: 3 },
+  corsetFront: { from: 'drape', keep: noArms(({ x, y, z }) => (z < 0 ? -1 : min(y - 0.95, 1.136 - y, 0.024 - Math.abs(x)))), lift: 0.0185, tint: 'straps', mat: 'leather', shade: 0.45, fine: 3 },
+  coatTails: { from: 'robeSkirt', keep: (s) => min(tailHem(s), 0.94 - s.y, tails(s)), lift: (s) => 0.012 - close(s) * 0.8, tint: 'outfitPrimary', mat: 'suede', fine: 1 },
+  coatTailsTrim: { from: 'robeSkirt', keep: (s) => min(tailHem(s), 0.94 - s.y, tails(s), 0.024 - min(tailHem(s), tails(s))), lift: (s) => 0.0145 - close(s) * 0.8, tint: 'outfitSecondary', mat: 'cloth', fine: 2 },
+  // Work apron: one sheet, over whatever is worn.
+  apronBib: { from: 'drape', keep: noArms((s) => min(bib(s), s.y - 0.97)), lift: ({ y }) => 0.03 + 0.012 * ramp(y, 1.12, 1), tint: 'straps', mat: 'canvas' },
+  apronLap: { from: 'robeSkirt', keep: (s) => min(lap(s), 0.992 - s.y), lift: 0.012, tint: 'straps', mat: 'canvas', fine: 1 },
+  apronPatch: { from: 'drape', keep: noArms((s) => (s.z < 0 ? -1 : patch(s, 0.058, 1.24, 0.024))), lift: 0.0325, tint: 'straps', mat: 'canvas', shade: 0.6, fine: 3 },
+  apronPatchLow: { from: 'robeSkirt', keep: (s) => (s.z < 0 ? -1 : patch(s, -0.085, 0.67, 0.04)), lift: 0.0145, tint: 'straps', mat: 'canvas', shade: 0.6, fine: 2 },
+  apronCord: { from: 'drape', keep: noArms(({ y }) => 0.007 - Math.abs(y - 1.005)), lift: 0.045, tint: 'outfitSecondary', mat: 'webbing', shade: 0.72, fine: 3 },
+  apronStrap: { from: 'drape', keep: noArms(({ x, y, z }) => (z < -0.02 ? -1 : min(y - 1.32, 1.5 - y, 0.011 - Math.abs(Math.abs(x) - 0.078)))), lift: 0.027, tint: 'straps', mat: 'canvas', shade: 0.85, fine: 3 },
+
   hoodie: { from: 'field', keep: (s) => (s.along >= 0 ? 1 : s.y - 0.872), lift: 0.001, tint: 'outfitPrimary', mat: 'cloth', fine: 0, hides: true },
   hoodieHem: { from: 'field', keep: (s) => (s.along >= 0 ? -1 : min(0.91 - s.y, s.y - 0.87)), lift: 0.003, tint: 'outfitPrimary', mat: 'rib', shade: 0.86, fine: 1 },
   hoodieCuff: { from: 'fieldCuff', keep: () => 1, lift: 0.001, tint: 'outfitPrimary', mat: 'rib', shade: 0.86, fine: 0 },
@@ -218,6 +247,13 @@ const CUTS: Record<string, CutDef> = {
   trunksWaist: { from: 'drape', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 0.85, 0.978 - s.y)), lift: 0.0055, tint: 'pants', mat: 'rib', shade: 0.92 },
   trunksStripe: { from: 'cargo', keep: ({ x, y, z }) => min(y - 0.6, 0.93 - y, Math.abs(x) < 0.12 ? -1 : 0.011 - Math.abs(z - 0.02)), lift: 0.0025, tint: 'outfitSecondary', mat: 'cloth', fine: 1 },
   denim: { from: 'pants', keep: ({ y }) => y - 0.735, lift: 0.001, tint: 'pants', mat: 'canvas', fine: 1, hides: 0.04 },
+  patched: { from: 'pants', keep: ({ y }) => y - 0.315, lift: ({ y }) => 0.003 + 0.007 * ramp(y, 0.62, 0.36), tint: 'pants', mat: 'linen', fine: 1, hides: 0.05 },
+  patchedCuff: { from: 'pants', keep: ({ y }) => min(y - 0.3, 0.352 - y), lift: 0.0145, tint: 'pants', mat: 'linen', shade: 1.3, fine: 1 },
+  // On the left knee, and behind the right leg.
+  patchedPatch: { from: 'pants', keep: (s) => (s.x > 0 ? (s.z < 0.02 ? -1 : patch(s, 0.115, 0.5, 0.042)) : s.z > -0.01 ? -1 : patch(s, -0.11, 0.65, 0.04)), lift: ({ y }) => 0.0055 + 0.007 * ramp(y, 0.62, 0.36), tint: 'pants', mat: 'canvas', shade: 1.45, fine: 2 },
+  // The plain shaft of a leather boot, over the ankle of the laced one.
+  leatherShaft: { from: 'drape', keep: ({ y, along }) => (along >= 0 ? -1 : min(y - 0.13, 0.385 - y)), lift: ({ y }) => 0.013 + 0.004 * ramp(y, 0.3, 0.38), tint: 'shoes', mat: 'leather' },
+  leatherTop: { from: 'drape', keep: ({ y, along }) => (along >= 0 ? -1 : min(y - 0.366, 0.388 - y)), lift: 0.0185, tint: 'shoes', mat: 'leather', shade: 0.72, fine: 3 },
   denimCuff: { from: 'pants', keep: ({ y }) => min(y - 0.73, 0.758 - y), lift: 0.0035, tint: 'pants', mat: 'canvas', shade: 1.3, fine: 1 },
   denimWaist: { from: 'drape', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 0.85, 0.974 - s.y)), lift: 0.0055, tint: 'pants', mat: 'canvas', shade: 0.86 },
   skirt: { from: 'robeSkirt', keep: ({ y }) => min(y - 0.56, 0.992 - y), lift: (s) => 0.022 * ramp(0.95 - s.y, 0, 0.36) - close(s), tint: 'pants', mat: 'canvas', fine: 1 },
@@ -236,6 +272,9 @@ const KNOTS: Record<string, KnotDef> = {
   plateClasp: { at: { x: 0.078, y: 1.362, z: 0.12 }, lift: 0.05, tint: 'straps', mat: 'metal', both: true, tubes: [[[0, -0.014, 0, 0.011, 0.002], [0, -0.012, 0, 0.0135, 0.004], [0, 0.012, 0, 0.0135, 0.004], [0, 0.014, 0, 0.011, 0.002]]] },
   trunksCord: { at: { x: 0, y: 0.95, z: 0.13 }, lift: 0.011, tint: 'outfitSecondary', mat: 'webbing', tubes: [lump(0.007), cord(1, 0.075), cord(-1, 0.085)] },
   waistcoatButton: { at: { x: 0.012, y: 1.06, z: 0.13 }, lift: 0.02, tint: 'straps', mat: 'leather', tubes: [lump(0.0075), ...[0.055, -0.055, -0.11].map((dy) => lump(0.0075).map(([x, y, z, w, t]) => [x, y + dy, z, w, t] as const))] },
+  corsetLace: { at: { x: 0, y: 1.05, z: 0.13 }, lift: 0.021, tint: 'accent', mat: 'webbing', tubes: [-0.085, -0.05, -0.015, 0.02, 0.055].flatMap((dy) => [1, -1].map((s) => [[-0.02 * s, dy, 0, 0.0026, 0.002], [0, dy + 0.0165, 0.002, 0.0026, 0.002], [0.02 * s, dy + 0.033, 0, 0.0026, 0.002]] as const)) },
+  apronBow: { at: { x: 0, y: 1.005, z: 0.13 }, lift: 0.048, tint: 'outfitSecondary', mat: 'webbing', shade: 0.72, tubes: [lump(0.009), ...[1, -1].flatMap((s) => [[[0, 0, 0, 0.004, 0.003], [s * 0.025, 0.012, 0.004, 0.004, 0.003], [s * 0.042, 0.002, 0.004, 0.004, 0.003], [s * 0.03, -0.014, 0.004, 0.004, 0.003], [0, 0, 0, 0.004, 0.003]], [[0, 0, 0, 0.004, 0.003], [s * 0.014, -0.05, 0.005, 0.004, 0.003], [s * 0.012, -0.11, 0.008, 0.004, 0.003]]] as const)] },
+  apronTie: { at: { x: 0, y: 1.005, z: -0.1 }, lift: 0.048, tint: 'outfitSecondary', mat: 'webbing', shade: 0.72, tubes: [lump(0.009), ...[1, -1].map((s) => [[0, 0, 0, 0.004, 0.003], [s * 0.016, -0.07, -0.006, 0.005, 0.003], [s * 0.012, -0.17 - s * 0.02, -0.01, 0.005, 0.003]] as const)] },
   tiedKnot: { at: { x: 0, y: 1.22, z: 0.14 }, lift: 0.018, tint: 'outfitPrimary', mat: 'linen', shade: 0.97, tubes: [lump(0.019), end(1, 0.045, -0.085, 0.015), end(-1, 0.038, -0.095, 0.015)] },
   bikiniKnot: { at: { x: 0, y: 1.225, z: -0.07 }, lift: 0.008, tint: 'outfitSecondary', mat: 'webbing', tubes: [lump(0.0085), [[0, 0, 0, 0.004, 0.002], [0.018, -0.04, -0.004, 0.005, 0.002], [0.024, -0.085, -0.002, 0.005, 0.002]], [[0, 0, 0, 0.004, 0.002], [-0.016, -0.045, -0.004, 0.005, 0.002], [-0.02, -0.095, -0.002, 0.005, 0.002]]] },
   sarongKnot: { at: { x: 0.1, y: 0.965, z: 0.1 }, lift: 0.022, tint: 'pants', mat: 'linen', shade: 0.97, tubes: [lump(0.02), end(1, 0.035, -0.13, 0.02), end(-1, 0.02, -0.15, 0.018)] },

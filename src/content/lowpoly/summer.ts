@@ -119,13 +119,19 @@ export const SUMMER_TOPS: Record<string, (s: Sculpt, body: Body, parts: Characte
 const sleeves = (s: Sculpt, b: Body, to: number, wide: number): void =>
   void s.both(() => wrap(s, b, 'arm', { from: -6, to, grow: (d) => lerp(0.9, wide, ramp(d, -6, to)), hem: 'to', rows: [-6, -1, 5, 12, 17, 21].filter((d) => d < to - 2).concat(to - 1.8, to), paint: (d) => main(d > to - 2 ? 0.9 : 1, d > to - 2 ? 'stitch' : 'weave') }));
 
-/** One skirt around both legs: it swings with them, less than they do. `slit` leaves it open on the left side, by half its width in turns. */
-export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, half: number, front: number, back: number])[], paint: (row: number) => Paint, o: { slit?: (y: number) => number; pleat?: number; sides?: number } = {}): void {
+/**
+ * One skirt around both legs: it swings with them, less than they do. `slit`
+ * leaves it open on the left side, by half its width in turns; `span` is the
+ * stretch it covers instead, in turns from the front. `dip` is how many
+ * centimeters its hem hangs lower behind.
+ */
+export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, half: number, front: number, back: number])[], paint: (row: number) => Paint, o: { slit?: (y: number) => number; span?: (y: number) => readonly [from: number, to: number]; dip?: number; pleat?: number; sides?: number } = {}): void {
   const [first, sides] = [rows[0]![0], o.sides ?? 16];
   const ring = ([y, w, front, back]: readonly [number, number, number, number]): Corner[] => {
     const gap = o.slit?.(y) ?? 0;
+    const [from, to] = o.span?.(y) ?? [(o.slit ? 0.13 : 0) + gap, (o.slit ? 1.13 : 1) - gap];
     return Array.from({ length: sides + 1 }, (_, i) => {
-      const turn = (o.slit ? 0.13 : 0) + gap + ((1 - 2 * gap) * i) / sides;
+      const turn = from + ((to - from) * i) / sides;
       const a = turn * Math.PI * 2;
       // Every other point sits in: folds, deeper toward the hem.
       const fold = i % 2 ? 1 - (o.pleat ?? 0.1) * ((first - y) / 90) : 1;
@@ -133,7 +139,8 @@ export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, h
       const left = 0.5 + 0.5 * Math.max(-1, Math.min(1, x / 9));
       const upper = Math.min(0.8, Math.max(0, (96 - y) / 26));
       const lower = upper * Math.min(0.55, Math.max(0, (56 - y) / 60));
-      return b.corner([x, y, z], undefined, 0, [(i / sides) * 120, y], ([
+      const drop = (o.dip ?? 0) * Math.max(0, -Math.cos(a)) * ramp(first - y, 0, 40);
+      return b.corner([x, y - drop, z], undefined, 0, [(i / sides) * 120, y], ([
         ['hips', 1 - upper], ['leftUpperLeg', (upper - lower) * left], ['rightUpperLeg', (upper - lower) * (1 - left)], ['leftLowerLeg', lower * left], ['rightLowerLeg', lower * (1 - left)],
       ] as [string, number][]).filter(([, k]) => k > 0).sort((p, q) => q[1] - p[1]).slice(0, 4));
     });

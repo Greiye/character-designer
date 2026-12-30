@@ -37,6 +37,26 @@ export const ARMOR_2D: Record<string, (body: BodyShape) => LayerDef[]> = {
       ),
     ];
   },
+  'chest.apron': ({ sw, nw, sides = FLARE }) => {
+    const waist = sw + sides[1] - 26;
+    const half = Math.min(76, sw - 24);
+    return [
+      layer(
+        mirrored(shape(`M ${CX - nw - 26} 408 L ${CX - nw - 10} 402 L ${CX - half + 24} 506 L ${CX - half + 4} 506 Z`)) +
+          shape(`M ${CX - half} 500 Q ${CX} 510 ${CX + half} 500 C ${CX + half + 4} 580 ${CX + waist - 6} 640 ${CX + waist} 700 L ${CX + waist + 10} 768 H ${CX - waist - 10} L ${CX - waist} 700 C ${CX - waist + 6} 640 ${CX - half - 4} 580 ${CX - half} 500 Z`) +
+          line(`M ${CX - half + 4} 518 Q ${CX} 528 ${CX + half - 4} 518`) +
+          shape(`M ${CX + 22} 560 l 38 -4 l 3 44 l -39 4 Z`, SHADE, 3) + [30, 46].map((x) => line(`M ${CX + x} 552 v 12 M ${CX + x + 2} 596 v 12`, LINE, 3)).join(''),
+        Z.CHEST_ARMOR,
+        'straps',
+      ),
+      layer(
+        line(`M ${CX - waist - 8} 700 Q ${CX} 714 ${CX + waist + 8} 700`, LINE, 12) + line(`M ${CX - waist - 8} 700 Q ${CX} 714 ${CX + waist + 8} 700`, LIGHT, 7) +
+          mirrored(line(`M ${CX} 708 q -34 -18 -36 4 q 4 16 36 -4 l -14 44`, LINE, 9) + line(`M ${CX} 708 q -34 -18 -36 4 q 4 16 36 -4 l -14 44`, LIGHT, 5)),
+        Z.ARMOR_TRIM,
+        'straps',
+      ),
+    ];
+  },
   'shoulders.soldier': ({ sw }) => {
     const x = CX - sw;
     return pair(
@@ -86,6 +106,11 @@ const FINGERS = 'M 196 330 V 236 Q 212 212 228 236 V 200 Q 246 176 264 200 V 196
 /** Pictures of the parts that are out of frame on the bust. */
 export const ICONS_2D: Record<string, LayerDef[]> = {
   'bottom.pants': icon([PANTS, 'pants']),
+  'bottom.patched': icon([
+    shape('M 156 172 H 356 L 388 500 H 276 L 256 300 L 236 500 H 124 Z') + line('M 256 178 V 300') + line('M 160 206 Q 190 226 202 178') + line('M 352 206 Q 322 226 310 178') +
+      mirrored(shape('M 118 492 H 242 L 240 540 H 116 Z', LIGHT)) + shape('M 296 366 L 356 360 L 362 428 L 300 434 Z', LIGHT, 3) + [310, 332].map((x) => line(`M ${x} 356 v 16 M ${x + 4} 422 v 16`, LINE, 3)).join('') + shape('M 164 270 L 206 274 L 204 320 L 160 316 Z', SHADE, 3),
+    'pants',
+  ]),
   'bottom.fitted': icon([shape('M 162 172 H 350 L 356 380 L 332 600 H 278 L 256 300 L 234 600 H 180 L 156 380 Z') + line('M 256 178 V 300') + line('M 166 208 H 346'), 'pants']),
   'bottom.shorts': icon([shape('M 156 192 H 356 L 392 500 H 272 L 256 330 L 240 500 H 120 Z') + line('M 256 198 V 330') + mirrored(line('M 160 226 Q 190 246 202 198') + line('M 124 478 H 238')), 'pants']),
   'bottom.cargo': icon(
@@ -118,6 +143,7 @@ export const ICONS_2D: Record<string, LayerDef[]> = {
   'shoes.flipflops': icon([shape(FOOT, LIGHT), 'skin'], [shape(SOLE) + shape('M 368 436 Q 300 404 214 484 L 246 484 Q 300 430 362 452 Z'), 'shoes']),
   'shoes.barefoot': icon([shape(FOOT) + line('M 372 452 Q 392 452 402 462', SHADE), 'skin']),
   'shoes.basic': icon([shape(SHOE) + shape('M 106 480 H 408 V 506 H 106 Z', SHADE) + line('M 236 392 L 262 366') + line('M 264 406 L 288 380'), 'shoes']),
+  'shoes.leather': icon([shape(BOOT) + shape('M 118 500 H 422 V 526 H 118 Z', DEEP) + shape('M 118 160 H 268 V 192 H 118 Z', SHADE) + line('M 140 384 Q 200 400 250 372') + line('M 170 424 Q 236 432 276 404'), 'shoes']),
   'shoes.boots': icon(
     [shape(BOOT) + shape('M 118 500 H 422 V 534 H 118 Z', DEEP) + [210, 250, 290, 330].map((y) => line(`M 196 ${y} H 256`, DEEP, 5)).join(''), 'shoes'],
     [shape('M 334 410 Q 410 426 416 486 V 500 H 330 Q 316 450 334 410 Z'), 'armor'],

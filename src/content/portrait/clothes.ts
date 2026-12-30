@@ -188,7 +188,134 @@ const vestTop: Draw = (ctx, c, b) => {
   }
 };
 
+/** Leather around the waist, under a border. The rest of it is out of the picture. */
+function corset(ctx: Ctx, c: CharacterData, laced: boolean): void {
+  const [leather, trim, cord] = [tint(c, 'straps'), tint(c, 'outfitSecondary'), tint(c, 'accent')];
+  piece(ctx, (p) => { p.moveTo(CX - OUT, 846); p.quadraticCurveTo(CX, 874, CX + OUT, 846); p.lineTo(CX + OUT, HEM); p.lineTo(CX - OUT, HEM); p.closePath(); }, leather, () => {
+    for (const s of [-1, 1]) for (const x of [84, 158]) pen(ctx, [[X(s, x), 850], [X(s, x - 4), 990]], 3.4, leather.line);
+    if (!laced) return;
+    fill(ctx, (p) => p.rect(CX - 30, 850, 60, 140), leather.deep);
+    for (const y of [880, 914, 948, 982]) for (const s of [-1, 1]) pen(ctx, [[X(s, 26), y], [X(s, -26), y + 28]], 6, s > 0 ? cord.base : cord.shade);
+  });
+  piece(ctx, (p) => { p.moveTo(CX - OUT, 836); p.quadraticCurveTo(CX, 862, CX + OUT, 836); p.lineTo(CX + OUT, 858); p.quadraticCurveTo(CX, 886, CX - OUT, 858); p.closePath(); }, trim);
+}
+/** Short sleeves gathered above a border; the arm goes on below them. */
+function puffs(ctx: Ctx, c: CharacterData, b: BodyLook, r: Ramp): void {
+  const [trim, skin] = [tint(c, 'outfitSecondary'), tint(c, 'skin')];
+  const a = armpit(b);
+  for (const s of [-1, 1]) {
+    fill(ctx, poly([[X(s, a + 16), 770], [X(s, OUT), 770], [X(s, OUT), HEM], [X(s, a + 14), HEM]]), skin.base);
+    fill(ctx, poly([[X(s, a + 16), 790], [X(s, OUT), 790], [X(s, OUT), 826], [X(s, a + 16), 816]]), skin.shade);
+    pen(ctx, [[X(s, a + 16), 790], [X(s, a + 12), 990]], 3, skin.line);
+    piece(ctx, poly([[X(s, a + 8), 764], [X(s, OUT), 772], [X(s, OUT), 798], [X(s, a + 10), 792]]), trim);
+    for (const x of [30, 58, 84]) pen(ctx, [[X(s, a + x), 758], [X(s, a + x - 6), 700]], 3, r.shade);
+  }
+}
+/** Laced coat: open neck with two borders, puffed sleeves, corset. */
+const laced: Draw = (ctx, c, b) => {
+  const [r, trim] = [tint(c, 'outfitPrimary'), tint(c, 'outfitSecondary')];
+  const n = b.neck;
+  garment(ctx, b, torso(b, n + 26, 846), r);
+  puffs(ctx, c, b, r);
+  const line = (p: Parameters<Shape>[0], s: number, grow: number) => {
+    p.moveTo(X(s, n + 20 + grow), 520);
+    p.bezierCurveTo(X(s, n + 26 + grow), 620, X(s, 34 + grow), 740, X(s, grow - 4), 856);
+  };
+  for (const [from, to, ramp] of [[-14, 10, { ...trim, base: trim.shade }], [8, 34, trim]] as const) for (const s of [-1, 1]) {
+    piece(ctx, (p) => {
+      line(p, s, from);
+      p.lineTo(X(s, to - 4), 856);
+      p.bezierCurveTo(X(s, 34 + to), 740, X(s, n + 26 + to), 620, X(s, n + 20 + to), 520);
+      p.closePath();
+    }, ramp);
+  }
+  corset(ctx, c, true);
+};
+
+/** Plate suit: gorget, breastplate and layered shoulders over dark cloth. */
+const suit = (side: 'front' | 'back'): Draw => (ctx, c, b) => {
+  const [steel, bright] = [tint(c, 'outfitPrimary'), tint(c, 'outfitSecondary')];
+  const a = armpit(b);
+  garment(ctx, b, torso(b, b.neck + 8, 560), { ...steel, base: steel.shade, shade: steel.deep }, 0.4, side);
+  const breast: Shape = (p) => {
+    p.moveTo(CX - a + 14, 600);
+    p.lineTo(CX + a - 14, 600);
+    p.bezierCurveTo(CX + a - 6, 700, CX + a + 8, 760, CX + a + 8, 830);
+    p.lineTo(CX + a - 8, HEM);
+    p.lineTo(CX - a + 8, HEM);
+    p.lineTo(CX - a - 8, 830);
+    p.bezierCurveTo(CX - a - 8, 760, CX - a + 6, 700, CX - a + 14, 600);
+    p.closePath();
+  };
+  piece(ctx, breast, steel, () => {
+    plateShine(ctx, steel, 640, 960);
+    for (const s of [-1, 1]) pen(ctx, [[X(s, a - 16), 660], [X(s, a - 6), 800], [X(s, a - 20), 980]], 16, steel.shade);
+    if (side === 'back') return;
+    pen(ctx, [[CX, 660], [CX, 990]], 4, steel.line);
+    pen(ctx, [[CX + 7, 670], [CX + 7, 980]], 5, steel.light);
+    pen(ctx, [[CX - 96, 716], [CX - 88, 790], [CX - 60, 830]], 9, steel.light);
+  }, 2.8);
+  if (!c.parts.shoulders) for (const s of [-1, 1]) {
+    // The lowest first, each under the next.
+    for (const [y, out] of [[806, 0], [748, -8], [688, -20]] as const) {
+      piece(ctx, poly([[X(s, b.shoulder - 58 + out), 582], [X(s, b.shoulder - 30), 566], [X(s, OUT), 566], [X(s, OUT), y + 14], [X(s, b.shoulder), y + 10], [X(s, b.shoulder - 44 + out), y - 22]]), bright, () => {
+        fill(ctx, (p) => p.rect(CX - OUT, y - 22, 2 * OUT, 40), bright.shade);
+        pen(ctx, [[X(s, b.shoulder - 30), y - 38], [X(s, b.shoulder + 6), y - 26], [X(s, b.shoulder + 40), y - 24]], 5, bright.light);
+      }, 2.8);
+    }
+  }
+  const low = side === 'front' ? 668 : 640;
+  piece(ctx, (p) => {
+    p.moveTo(X(-1, b.neck + 2), 500);
+    p.lineTo(X(1, b.neck + 2), 500);
+    p.lineTo(X(1, b.neck + 74), 590);
+    p.quadraticCurveTo(CX + 60, low, CX, low + 8);
+    p.quadraticCurveTo(CX - 60, low, X(-1, b.neck + 74), 590);
+    p.closePath();
+  }, bright, () => {
+    pen(ctx, [[X(-1, b.neck + 58), 594], [CX - 50, low - 24], [CX, low - 18], [CX + 50, low - 24], [X(1, b.neck + 58), 594]], 6, bright.shade);
+    pen(ctx, [[X(-1, b.neck + 16), 552], [CX, 582], [X(1, b.neck + 16), 552]], 4, bright.line);
+  }, 2.8);
+};
+
+/** Bib of the work apron, on its neck straps; seen from behind, the straps and the cord. */
+const apron = (ctx: Ctx, c: CharacterData, b: BodyLook, side: 'front' | 'back'): void => {
+  const [r, cord] = [tint(c, 'straps'), clothRamp('#a8977a')];
+  const a = armpit(b);
+  const half = Math.min(a - 34, 118);
+  for (const s of [-1, 1]) piece(ctx, poly(side === 'front' ? [[X(s, b.neck + 14), 540], [X(s, b.neck + 38), 548], [X(s, half - 6), 706], [X(s, half - 30), 706]] : [[X(s, b.neck + 14), 520], [X(s, b.neck + 38), 530], [X(s, b.neck + 34), 580], [X(s, b.neck + 6), 566]]), r);
+  if (side === 'front') {
+    const bib: Shape = (p) => {
+      p.moveTo(CX - half, 694);
+      p.quadraticCurveTo(CX, 706, CX + half, 694);
+      p.bezierCurveTo(CX + half + 8, 800, CX + a - 8, 860, CX + a + 10, HEM);
+      p.lineTo(CX - a - 10, HEM);
+      p.bezierCurveTo(CX - a + 8, 860, CX - half - 8, 800, CX - half, 694);
+      p.closePath();
+    };
+    piece(ctx, bib, r, () => {
+      fill(ctx, (p) => p.rect(CX - OUT, 940, 2 * OUT, 60), r.shade);
+      pen(ctx, [[CX - half - 4, 716], [CX, 728], [CX + half + 4, 716]], 3, r.line);
+      for (const s of [-1, 1]) pen(ctx, [[X(s, half - 24), 990], [X(s, half - 40), 900], [X(s, half - 34), 840]], 4, r.shade);
+      const patch: Pt[] = [[CX + 34, 776], [CX + 84, 770], [CX + 88, 830], [CX + 36, 836]];
+      piece(ctx, poly(patch), { ...r, base: r.shade });
+      for (const [x, y] of [[46, 772], [66, 770], [48, 834], [70, 832]] as const) pen(ctx, [[CX + x, y - 7], [CX + x + 1, y + 7]], 3, r.line);
+    });
+  }
+  pen(ctx, [[CX - OUT, 926], [CX, 942], [CX + OUT, 926]], 9, cord.line);
+  pen(ctx, [[CX - OUT, 926], [CX, 942], [CX + OUT, 926]], 5, cord.base);
+};
+
 const BACKS: Record<PartId, Draw> = {
+  'top.laced': (ctx, c, b) => {
+    const [r, trim] = [tint(c, 'outfitPrimary'), tint(c, 'outfitSecondary')];
+    garment(ctx, b, torso(b, b.neck + 14, 570), r, 0, 'back');
+    puffs(ctx, c, b, r);
+    pen(ctx, [[CX, 600], [CX + 2, 720], [CX, 850]], 2.8, r.line);
+    backCollar(ctx, b, trim, 8, 540);
+    corset(ctx, c, false);
+  },
+  'top.plates': suit('back'),
   'top.vest': (ctx, c, b) => {
     const [r, linen] = [tint(c, 'outfitPrimary'), tint(c, 'outfitSecondary')];
     garment(ctx, b, torso(b, b.neck + 8, 560), linen, 0, 'back');
@@ -248,6 +375,8 @@ const TOPS: Record<PartId, Garment> = Object.fromEntries([
   garmentOf(13, 'top.padded', padded),
   garmentOf(8, 'top.field', field),
   garmentOf(8, 'top.vest', vestTop),
+  garmentOf(9, 'top.laced', laced),
+  garmentOf(13, 'top.plates', suit('front')),
   ...Object.entries(SUMMER_TOPS),
   ...Object.entries(FORMAL_TOPS),
 ]);
@@ -350,6 +479,7 @@ export function drawArmor(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): 
       }
     }
     if (c.parts.chest === 'chest.soldier') vest(on, c, b, side);
+    if (c.parts.chest === 'chest.apron') apron(on, c, b, side);
   }
   if (c.parts.shoulders === 'shoulders.soldier') {
     // Caps stand out from the arms only.

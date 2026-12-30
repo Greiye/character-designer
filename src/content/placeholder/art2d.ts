@@ -445,6 +445,41 @@ const TOPS: Record<string, OutfitDraw> = {
     ),
     layer(`<rect x="${CX - 16}" y="694" width="32" height="26" rx="4" fill="#c9b27a" stroke="${INK}" stroke-width="3"/>`, Z.OUTFIT_DETAIL),
   ],
+  'top.laced': (shape) => {
+    const { nw, sw } = shape;
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const coat = fill(`M ${CX - nw - 10} 400 C ${CX - nw - 34} 410 ${CX - sw + 12} 414 ${CX - sw - 6} 436 C ${CX - sw - chest - 14} 480 ${CX - sw - chest - 8} 530 ${CX - sw - chest} 556 C ${CX - sw - waist} 600 ${CX - sw - waist} 640 ${CX - sw - waist} 640 H ${CX} V 600 Z`);
+    const edge = (d: number, w: number) => ink(`M ${CX - nw - d} 402 L ${CX - d * 0.4} 604`, LINE, w + 5) + ink(`M ${CX - nw - d} 402 L ${CX - d * 0.4} 604`, BASE, w);
+    const hips = (y: number, w: number) => `M ${CX - sw - waist - w} ${y} Q ${CX} ${y + 12} ${CX + sw + waist + w} ${y}`;
+    return [
+      layer(mirrored(coat + ink(`M ${CX - sw + 4} 470 Q ${CX - sw + 26} 520 ${CX - sw + 20} 556`, SHADE)), Z.OUTFIT, 'outfitPrimary'),
+      layer(fill(`${hips(626, 0)} L ${CX + sw + hem} 768 H ${CX - sw - hem} Z`) + mirrored(ink(`M ${CX - 60} 636 V 768`, SHADE)) + fill(`M ${CX - 24} 632 H ${CX + 24} V 768 H ${CX - 24} Z`, DEEP, 3), Z.OUTFIT_TRIM, 'straps'),
+      layer([652, 690, 728].map((y) => mirrored(ink(`M ${CX - 20} ${y} L ${CX + 20} ${y + 28}`, BASE, 6))).join(''), Z.OUTFIT_DETAIL, 'accent'),
+      layer(mirrored(edge(8, 14)) + ink(hips(628, 2), LINE, 18) + ink(hips(628, 0), BASE, 12), Z.OUTFIT_DETAIL, 'outfitSecondary'),
+    ];
+  },
+  'top.plates': (shape) => {
+    const { nw, sw } = shape;
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const at = sw - 30;
+    const tier = (y: number, out: number, color: string) => fill(`M ${CX - sw + 34 - out} 420 C ${CX - sw + 4} 408 ${CX - sw - 30 - out} 430 ${CX - sw - 32 - out} ${y} Q ${CX - sw - 4} ${y + 18} ${CX - sw + 30} ${y - 4} Z`, color);
+    return [
+      layer(fill(torsoPath(shape, 6, 402, 424), DEEP), Z.OUTFIT, 'outfitPrimary'),
+      layer(
+        fill(`M ${CX - at + 8} 446 H ${CX + at - 8} C ${CX + at} 500 ${CX + at + chest + 8} 540 ${CX + at + waist + 14} 640 L ${CX + at + hem + 10} 768 H ${CX - at - hem - 10} L ${CX - at - waist - 14} 640 C ${CX - at - chest - 8} 540 ${CX - at} 500 ${CX - at + 8} 446 Z`) +
+          ink(`M ${CX} 500 V 700`, SHADE) + mirrored(ink(`M ${CX - at + 36} 530 Q ${CX - at + 30} 590 ${CX - at + 50} 640`, LIGHT, 7)),
+        Z.OUTFIT_TRIM,
+        'outfitPrimary',
+      ),
+      layer(
+        mirrored(tier(556, 0, SHADE) + tier(516, 3, BASE) + tier(474, 6, LIGHT)) +
+          fill(`M ${CX - nw - 4} 394 H ${CX + nw + 4} L ${CX + nw + 58} 428 Q ${CX + 50} 492 ${CX} 496 Q ${CX - 50} 492 ${CX - nw - 58} 428 Z`) + ink(`M ${CX - nw - 10} 420 Q ${CX} 446 ${CX + nw + 10} 420`, SHADE) +
+          fill(`M ${CX - sw - waist + 14} 700 Q ${CX} 712 ${CX + sw + waist - 14} 700 L ${CX + sw + hem - 14} 736 Q ${CX} 748 ${CX - sw - hem + 14} 736 Z`),
+        Z.OUTFIT_DETAIL,
+        'outfitSecondary',
+      ),
+    ];
+  },
   'top.vest': (shape) => {
     const { nw } = shape;
     const [chest, waist, hem] = shape.sides ?? FLARE;

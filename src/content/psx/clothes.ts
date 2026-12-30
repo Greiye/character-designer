@@ -8,8 +8,8 @@ import { Brush, dark, light, mix } from './brush';
 import { ROUND_ARM, ROUND_LEG, creases, onArm, onLeg, onTorso, ribs, torsoLine, within, type Points } from './cloth';
 import { flush, type PsxColors } from './colors';
 import { paintApron, paintHorns, paintPatches } from './gear';
-import { BODY, armY, legY, skirtRegion, torsoY } from './regions';
-import type { Outfit } from './wear';
+import { BODY, armY, legY, skirtRegion, torsoY, type Region } from './regions';
+import { greaved, type Outfit } from './wear';
 
 type Draw = (ctx: CanvasRenderingContext2D, c: PsxColors, o: Outfit) => void;
 
@@ -185,6 +185,40 @@ const TOPS: Record<string, Draw> = {
     }
     a.shade([[0, 0], [0.6, 0.1], [1, -0.4]], false, [0, 0, around, armY(14)]);
     a.trim([[0, armY(13.6)], [around, armY(13.6)]], 9, c.outfitSecondary, 14);
+    a.shade(ROUND_ARM, true);
+    a.done();
+  },
+  'top.plates': (ctx, c, o) => {
+    const [steel, light0] = [c.outfitPrimary, c.outfitSecondary];
+    const under = dark(steel, 0.5);
+    const b = onTorso(ctx, 82, 60);
+    const { w, h } = b;
+    // Breastplate and backplate, with a ridge down the front and riveted edges.
+    b.box(0, 0, w, h, steel).strokes(steel, 160, 26, 1.5, undefined, 0.2).shade([[0, 0.34], [0.1, 0.12], [0.42, -0.06], [0.52, -0.42], [0.62, -0.1], [1, -0.3]]);
+    b.spot(40, torsoY(131), 34, 26, '#dfe8f2', 0.34).spot(30, torsoY(116), 22, 12, '#170f1e', 0.3).spot(188, torsoY(130), 34, 26, '#dfe8f2', 0.16);
+    b.line([[1.5, torsoY(141)], [1.5, torsoY(106)]], 3, light(steel, 0.5), 0.7).line([[126, torsoY(140)], [128, torsoY(105)]], 5, dark(steel, 0.8), 0.9);
+    b.line(torsoLine([0, 109], [60, 111], [126, 110], [190, 111], [w, 109]), 2.2, dark(steel, 0.75), 0.9).line(torsoLine([0, 110.2], [60, 112.2], [126, 111.2], [190, 112.2], [w, 110.2]), 1.4, light(steel, 0.5), 0.6);
+    // Gorget over the collarbones.
+    const edge = torsoLine([0, 139], [40, 139.5], [84, 143], [126, 146], [170, 143], [214, 140], [w, 139]);
+    b.shape([[0, 0], ...edge, [w, 0]], light0).line(edge, 3.4, dark(light0, 0.65), 0.95).line(edge.map(([x, y]) => [x, y - 4] as const), 1.4, light(light0, 0.5), 0.7);
+    // Belt, then two plates over the hips.
+    const [t, u] = [torsoY(104.6), torsoY(99.6)];
+    b.box(0, t, w, u - t, light0).shade([[0, 0.1], [1, -0.35]], true, [0, t, w, u - t]);
+    for (const y of [t, u]) b.line([[0, y], [w, y]], 2.2, dark(light0, 0.75), 0.9);
+    b.box(0, t + 1, 9, u - t - 2, light(light0, 0.3)).line([[9, t], [9, u]], 1.8, dark(light0, 0.75), 0.9);
+    b.done();
+    const a = onArm(ctx, 49, 61);
+    a.box(0, 0, a.w, a.h, under).strokes(under, 200, 18, 1.5);
+    for (const [at, k] of [[20, 0.4], [24, 0.5], [28, 0.45]] as const) a.fold([4, armY(at)], [a.w / 2, armY(at + 2)], [a.w - 4, armY(at - 1)], 6, k);
+    // Three shoulder plates, each under the one above, and a bracer.
+    const { shoulders, arms } = o.top!.plates!;
+    for (const [from, to] of [[-5, 4.4], [4.4, 10], [10, 15.4], [31.6, 48.6]] as const) {
+      if (!(to < 20 ? shoulders : arms)) continue;
+      const [y0, y1] = [armY(from), armY(to)];
+      a.box(0, y0, a.w, y1 - y0, light0).shade([[0, to > 5 && to < 20 ? -0.3 : 0.05], [0.35, 0.16], [1, -0.28]], false, [0, y0, a.w, y1 - y0]);
+      a.line([[0, y1], [a.w, y1]], 3, dark(light0, 0.8), 0.95).line([[0, y1 - 3.4], [a.w, y1 - 3.4]], 1.3, light(light0, 0.5), 0.7);
+    }
+    if (arms) a.line([[0, armY(31.6)], [a.w, armY(31.6)]], 2.6, dark(light0, 0.75), 0.95).line([[0, armY(34)], [a.w, armY(34)]], 1.8, dark(light0, 0.55), 0.8);
     a.shade(ROUND_ARM, true);
     a.done();
   },
@@ -811,6 +845,17 @@ const skirt: Draw = (ctx, c, o) => {
 };
 
 /** A plain skirt, or a cloth tied around the hips. */
+/** Two rows of steel over the hips. */
+const tasset: Draw = (ctx, c, o) => {
+  const b = new Brush(ctx, skirtRegion(o.apron), 63);
+  const steel = c.outfitPrimary;
+  b.box(0, 0, b.w, b.h, steel).strokes(steel, 90, 26, 0.1, undefined, 0.2);
+  for (const [y0, y1] of [[0, b.h * 0.52], [b.h * 0.52, b.h]] as const) {
+    b.shade([[0, 0.06], [0.5, -0.06], [1, -0.34]], true, [0, y0, b.w, y1 - y0]).line([[0, y1 - 1], [b.w, y1 - 1]], 3, dark(steel, 0.85)).line([[0, y1 - 5], [b.w, y1 - 5]], 1.6, light(steel, 0.45), 0.7);
+  }
+  b.line([[1.5, 0], [1.5, b.h]], 3, light(steel, 0.4), 0.6).done();
+};
+
 const plainSkirt: Draw = (ctx, c, o) => {
   const b = new Brush(ctx, skirtRegion(o.apron), 72);
   const { w, h } = b;
@@ -870,7 +915,7 @@ const COLLARS: Record<NonNullable<Outfit['collar']>, Draw> = {
   },
   stand: (ctx, c, o) => {
     const h = new Brush(ctx, BODY.scarf, 37);
-    const cloth = o.top!.id === 'top.tuxedo' ? c.accent : o.top!.id === 'top.padded' || o.top!.id === 'top.vest' || o.bow ? c.outfitSecondary : c.outfitPrimary;
+    const cloth = o.top!.id === 'top.tuxedo' ? c.accent : o.top!.id === 'top.padded' || ['top.vest', 'top.plates'].includes(o.top!.id) || o.bow ? c.outfitSecondary : c.outfitPrimary;
     h.box(0, 0, h.w, h.h, cloth).strokes(cloth, 90, 16, 0.1).shade([[0, 0.2], [0.4, 0], [1, -0.35]]);
     h.line([[0, 10], [h.w, 10]], 1.6, dark(cloth, 0.6), 0.8).line([[0, 40], [h.w, 40]], 1.6, dark(cloth, 0.6), 0.6).line([[2, 0], [2, h.h]], 3, dark(cloth, 0.65), 0.9);
     h.done();
@@ -893,6 +938,19 @@ const pouch: Draw = (ctx, c) => {
   p.done();
 };
 
+/** Steel from the ankle to above the knee, ridged in front. */
+function paintGreaves(ctx: CanvasRenderingContext2D, c: PsxColors): void {
+  const steel = c.outfitSecondary;
+  const l = new Brush(ctx, BODY.leg, 62);
+  const [t, u] = [legY(48.6), legY(12)];
+  const at: Region = [0, t, l.w, u - t];
+  l.box(...at, steel).strokes(steel, 120, 24, 1.5, at, 0.16).shade([[0, 0.1], [0.4, 0.04], [1, -0.25]], false, at).shade(ROUND_LEG, true, at);
+  // The front is at both edges, a hinge at the side.
+  for (const x of [1.5, l.w - 1.5]) l.line([[x, t], [x, u]], 3, light(steel, 0.55), 0.8);
+  l.line([[l.w * 0.27, t], [l.w * 0.27, u]], 2, dark(steel, 0.7), 0.8).line([[0, legY(43.6)], [l.w, legY(43.6)]], 2.2, dark(steel, 0.65), 0.85);
+  l.line([[0, t], [l.w, t]], 3, dark(steel, 0.75), 0.95).line([[0, u], [l.w, u]], 3, dark(steel, 0.75), 0.95).done();
+}
+
 /** Dresses the skin, from the inside out. */
 export const paintClothes: Draw = (ctx, c, o) => {
   if (o.shoes) SHOES[o.shoes.id]?.(ctx, c, o);
@@ -901,10 +959,11 @@ export const paintClothes: Draw = (ctx, c, o) => {
     BOTTOMS[o.bottom.id]!(ctx, c, o);
     if (o.shoes && o.shoes.top > o.bottom.cuff) SHOES[o.shoes.id]?.(ctx, c, o);
   }
+  if (greaved(o)) paintGreaves(ctx, c);
   if (o.gloves) gloves(ctx, c, o);
   if (o.top) TOPS[o.top.id]!(ctx, c, o);
   if (o.skirt === 'pleated') paintPleats(ctx, c, skirtRegion(o.apron));
-  else if (o.skirt) (o.top?.id === 'top.laced' ? skirt : plainSkirt)(ctx, c, o);
+  else if (o.skirt) (o.top?.id === 'top.laced' ? skirt : o.skirt === 'tasset' ? tasset : plainSkirt)(ctx, c, o);
   if (o.collar) COLLARS[o.collar](ctx, c, o);
   if (o.hair === 'hair.swept') ribbon(ctx, c, o);
   if (o.bow) paintBow(ctx, c);
