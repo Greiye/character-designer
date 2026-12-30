@@ -43,6 +43,20 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
     },
   },
   {
+    // The showcase of the anime look, drawn in every other one too.
+    id: 'ren',
+    name: 'Ren',
+    description: 'Traveler in a long coat',
+    view: 'anime',
+    character: {
+      parts: {
+        body: 'body.average', hair: 'hair.layered', beard: null, eyes: 'eyes.sharp', brows: 'brows.stern', mouth: 'mouth.neutral',
+        top: 'top.coat', bottom: 'bottom.fitted', shoes: 'shoes.boots',
+      },
+      tints: { skin: '#f2d3c2', hair: '#2b2b30', eyes: '#6b7690', outfitPrimary: '#3b4152', outfitSecondary: '#1c1d24', accent: '#8c2f35', pants: '#1d1e25', shoes: '#17171b', straps: '#2a2a31', armor: '#4a4d57' },
+    },
+  },
+  {
     // From Mike's character sheet.
     id: 'kazka',
     name: 'Kazka',

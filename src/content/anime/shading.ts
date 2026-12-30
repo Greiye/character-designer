@@ -27,10 +27,16 @@ export function animeShading<T extends THREE.Material>(material: T, tone: Tone, 
     before.call(material, shader, renderer);
     const edge = tone === 'skin' ? '0.02, 0.1' : '0.1, 0.22';
     const lights = THREE.ShaderChunk.lights_physical_pars_fragment
-      .replace('vec3 irradiance = dotNL * directLight.color;', `float lit = ${lit ?? `smoothstep(${edge}, dot(geometryNormal, directLight.direction))`};\nvec3 irradiance = dotNL * directLight.color;`)
+      .replace('vec3 irradiance = dotNL * directLight.color;', `float lit = ${lit ?? `smoothstep(${edge}, dot(geometryNormal, directLight.direction))`};
+        // A lamp beside or behind the character only catches the edges: no flat patch across a cheek.
+        if (lamp > 0.5) lit *= mix(smoothstep(0.5, 0.22, dot(geometryNormal, geometryViewDir)), 1.0, smoothstep(0.3, 0.8, dot(directLight.direction, geometryViewDir)));
+vec3 irradiance = dotNL * directLight.color;`)
       .replace('reflectedLight.directDiffuse += irradiance *', `reflectedLight.directDiffuse += ${tone === 'skin' ? '(lit * (1.0 - ' + SHADE.skin + ') + lit * (1.0 - lit) * vec3(0.30, 0.02, 0.0))' : `lit * (1.0 - ${SHADE[tone]})`} * directLight.color * PI *`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <lights_physical_pars_fragment>', lights)
+      .replace('#include <lights_physical_pars_fragment>', `float lamp = 0.0;\n${lights}`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin
+        .replace('getPointLightInfo(', 'lamp = 1.0;\ngetPointLightInfo(')
+        .replace('getDirectionalLightInfo(', 'lamp = 0.0;\ngetDirectionalLightInfo('))
       .replace(
         '#include <aomap_fragment>',
         `#ifdef USE_ENVMAP

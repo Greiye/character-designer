@@ -290,14 +290,14 @@ const STYLES: Record<string, (h: Hair) => void> = {
     h.cap(0.98, 1.1, 1.52);
     // Nape and the sides behind the ears.
     h.row(13, 112, (a, i) => ({ from: a, to: a + (180 - a) * 0.06, root: 0.75, tip: h.about(1.66 - 0.05 * (i % 2), 0.02), width: 1.7, off: [0.5, 0.8, 0.45], hug: 1, shade: 0.74, belly: 0.55 }));
-    h.row(11, 100, (a, i) => ({ from: a - 6, to: a + 5, root: 0.4, tip: h.about(1.47 - 0.07 * (i % 2), 0.02), width: 2.3, off: [0.8, 1.7, 1.15], bow: 5, hug: 0.95, shade: 0.83, belly: 0.55 }), 2);
+    h.row(10, 117, (a, i) => ({ from: a - 6, to: a + 5, root: 0.4, tip: h.about(1.47 - 0.07 * (i % 2), 0.02), width: 2.3, off: [0.8, 1.7, 1.15], bow: 5, hug: 0.95, shade: 0.83, belly: 0.55 }), 2);
     h.row(9, 88, (a, i) => ({ from: a - 14, to: a + 9, root: 0.14, tip: h.about(1.24 - 0.09 * (i % 2), 0.02), width: 2.9, off: [1.6, 2.4, 1.5], bow: 8, hug: 0.8, shade: 0.92, belly: 0.55 }), 3);
     h.row(7, 70, (a, i) => ({ from: a - 26, to: a + 14, root: 0.03, tip: h.about(0.94 - 0.1 * (i % 2), 0.02), width: 3.3, off: [2, 3, 2.2], bow: 12, hug: 0.6, shade: 1, belly: 0.55 }), 3);
     for (const s of [1, -1]) {
       // A sideburn, then hair pushed back over the top of the ear.
-      h.lock({ from: s * 66, to: s * 76, root: 0.6, tip: 1.5, width: 1, off: [0.5, 0.75, 0.35], hug: 1, shade: 0.8, belly: 0.4 });
-      h.forked({ from: s * 58, to: s * 72, root: 0.3, tip: 1.42, width: 2.1, off: [0.9, 1.7, 0.7], bow: s * 5, hug: 0.95, shade: 0.88, belly: 0.55 }, 2);
-      h.forked({ from: s * 70, to: s * 96, root: 0.28, tip: 1.25, width: 2.8, off: [0.9, 1.9, 1.0], bow: s * 6, hug: 0.9, shade: 0.9, belly: 0.55 }, 2);
+      h.lock({ from: s * 62, to: s * 66, root: 0.6, tip: 1.46, width: 0.9, off: [0.5, 0.75, 0.35], hug: 1, shade: 0.8, belly: 0.4 });
+      h.forked({ from: s * 54, to: s * 60, root: 0.3, tip: 1.4, width: 1.9, off: [0.9, 1.7, 0.7], bow: s * 5, hug: 0.95, shade: 0.88, belly: 0.55 }, 2);
+      h.forked({ from: s * 66, to: s * 88, root: 0.28, tip: 1.14, width: 2.8, off: [0.9, 1.9, 1.3], bow: s * 6, hug: 0.9, shade: 0.9, belly: 0.55 }, 2);
     }
     // No scalp between the bangs.
     for (let a = -54; a <= 54; a += 13) h.lock({ from: a, to: a + 4, root: 0.45, tip: h.about(1.06, 0.03), width: 1.8, off: [0.8, 1, 0.6], hug: 1, shade: 0.74, belly: 0.5 });
@@ -310,8 +310,8 @@ const STYLES: Record<string, (h: Hair) => void> = {
       h.forked({ from, to, root: 0.05, tip, width, off: [2, 3.3, 2.3], bow, hug: 0.7, shade: 1.02, belly: 0.55 }, 3);
     }
     // Loose hairs.
-    for (const [from, to, tip, bow, off] of [[-10, -34, 1.3, -16, 2.6], [22, 6, 1.34, -14, 2.5], [40, 62, 1.16, 12, 1.9], [100, 114, 1.05, 12, 2.5], [-96, -112, 1.0, -12, 2.6], [150, 172, 1.3, 14, 3], [-140, -160, 0.95, -18, 3.7]] as const) {
-      if (!h.hat) h.lock({ from, to, root: 0.1, tip, width: 0.24, off: [0.8, 3.3, off], bow, hug: 0.5, shade: 0.95, belly: 0.5 });
+    for (const [from, to, tip, bow, off] of [[-10, -34, 1.3, -16, 2.2], [22, 6, 1.34, -14, 2.1], [40, 62, 1.16, 12, 1.7], [100, 114, 1.05, 12, 1.9], [-96, -112, 1.0, -12, 1.9], [150, 172, 1.3, 14, 2], [-140, -160, 0.95, -18, 2.4]] as const) {
+      if (!h.hat) h.lock({ from, to, root: 0.1, tip, width: 0.24, off: [0.8, 2.5, off], bow, hug: 0.5, shade: 0.95, belly: 0.5 });
     }
     h.cowlick([[0.2, 2, -0.6], [-1.8, 3.2, -1.6], [-4, 1.6, -2.2]], 0.7);
     h.cowlick([[0.4, 1.6, -1.2], [2, 2.6, -2.8], [3.8, 0.8, -4]], 0.6, [0.4, 0.8, 0.2]);

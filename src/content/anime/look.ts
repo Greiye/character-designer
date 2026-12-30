@@ -119,6 +119,50 @@ export function slimBody(info: BodyInfo, p: Float32Array): void {
       p[i + 2] = toward(chest![2], p[i + 2]!, k);
     }
   }
+  relaxHands(info, p);
+}
+
+/**
+ * Hands at rest instead of flat boards: fingers curl toward the palm, more
+ * toward the little finger, and the thumb lies closer. The cage has no finger
+ * bones, so this bends its points.
+ */
+function relaxHands(info: BodyInfo, p: Float32Array): void {
+  const male = info.sex === 'm';
+  const wrist = new THREE.Vector3(...(info.joints.leftHand as [number, number, number]));
+  const along = new THREE.Vector3(...(info.joints.leftHandTip as [number, number, number])).sub(wrist);
+  // In units in which the hand has its average size, cm.
+  const unit = along.length() / (male ? 11.3 : 8.7);
+  along.normalize();
+  const palm = new THREE.Vector3(0, -0.94, -0.33);
+  palm.addScaledVector(along, -palm.dot(along)).normalize();
+  const thumbward = new THREE.Vector3().crossVectors(palm, along);
+  const [knuckles, root] = male ? [11, [5.4, 4]] as const : [8, [3, 3.8]] as const;
+  const d = new THREE.Vector3();
+  for (let i = 0; i < p.length; i += 3) {
+    const side = Math.sign(p[i]!);
+    if (p[i]! * side < wrist.x) continue;
+    d.set(p[i]! * side, p[i + 1]!, p[i + 2]!).sub(wrist).divideScalar(unit);
+    let [a, s, h] = [d.dot(along), d.dot(thumbward), d.dot(palm)];
+    const thumb = ease(s, root[1] + 0.1, root[1] + 1.6) * ease(a, root[0] - 3, root[0] + 0.5);
+    if (thumb > 0) {
+      const [sin, cos] = [Math.sin(-0.36 * thumb), Math.cos(0.36 * thumb)];
+      [a, s] = [root[0] + (a - root[0]) * cos - (s - root[1]) * sin, root[1] + (a - root[0]) * sin + (s - root[1]) * cos];
+      h += 0.7 * thumb;
+    } else if (a > knuckles) {
+      // An even bend from the knuckles on, along an arc.
+      const curve = 0.088 - 0.007 * Math.max(-5, Math.min(3, s));
+      const u = a - knuckles;
+      const turn = curve * u;
+      const r = 1 / curve - h * (1 - 0.1 * ease(u, 0, 4));
+      a = knuckles + Math.sin(turn) * r;
+      h = 1 / curve - Math.cos(turn) * r;
+    } else continue;
+    d.copy(wrist).addScaledVector(along, a * unit).addScaledVector(thumbward, s * unit).addScaledVector(palm, h * unit);
+    p[i] = d.x * side;
+    p[i + 1] = d.y;
+    p[i + 2] = d.z;
+  }
 }
 
 export interface AnimeOptions {

@@ -129,7 +129,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'hair.swept', slot: 'hair', label: 'Swept' },
     { id: 'hair.halfup', slot: 'hair', label: 'Half up, graying', standIn: 'hair.swept' },
     { id: 'hair.tousled', slot: 'hair', label: 'Tousled', standIn: 'hair.spiky' },
-    { id: 'hair.layered', slot: 'hair', label: 'Layered', standIn: 'hair.crop' },
+    { id: 'hair.layered', slot: 'hair', label: 'Layered' },
     { id: 'hair.mane', slot: 'hair', label: 'Wild mane', standIn: 'hair.long' },
     { id: 'hair.afro', slot: 'hair', label: 'Afro' },
     { id: 'hair.buzz', slot: 'hair', label: 'Close-cut' },
