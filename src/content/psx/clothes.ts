@@ -437,6 +437,30 @@ const TOPS: Record<string, Draw> = {
     b.shape(torsoLine([0, 147], [6, 147], [4, 142.6], [9, 121], [0, 114]), c.accent).line(torsoLine([6, 147], [4, 142.6], [9, 121], [0, 114]), 1.6, dark(c.accent, 0.5), 0.9).line(torsoLine([0, 142.6], [4, 142.6]), 1.8, dark(c.accent, 0.6), 0.9);
     b.done();
   },
+  'top.coat': (ctx, c) => {
+    const [cloth, knit] = [c.outfitPrimary, c.outfitSecondary];
+    const leather = light(knit, 0.12);
+    const b = onTorso(ctx, 98, 91);
+    const { w, h } = b;
+    b.box(0, 0, w, h, cloth).strokes(cloth, 300, 20, 1.4).shade([[0, 0.14], [0.4, 0], [0.95, -0.28]]);
+    creases(b);
+    // The turtleneck in the opening.
+    const edge = torsoLine([36, 150], [30, 138], [22, 118], [20, 98]);
+    b.shape([[0, 0], ...edge, [0, h]], knit);
+    for (let x = 3; x < 34; x += 5) b.line(torsoLine([x, 150], [x * 0.7, 98]), 1.3, x % 10 === 3 ? dark(knit, 0.5) : light(knit, 0.14), 0.8);
+    b.line(edge, 5, dark(cloth, 0.75), 0.8);
+    const lapel = torsoLine([37, 150], [50, 147], [60, 145], [44, 126], [23, 108], [28, 130]);
+    b.shape(lapel, leather).line([...lapel, lapel[0]!], 1.8, dark(leather, 0.6), 0.95).line(torsoLine([53, 143], [41, 127]), 1.6, light(leather, 0.3), 0.6);
+    for (const cm of [113, 106]) b.spot(38, torsoY(cm), 3.4, 3.4, dark(c.accent, 0.5), 1).spot(37.4, torsoY(cm + 0.3), 2.4, 2.4, light(c.accent, 0.15), 1);
+    // The belt goes round the back.
+    b.box(44, torsoY(102.4), w, 14, leather).line(torsoLine([44, 102.4], [w, 102.4]), 1.8, dark(leather, 0.7), 0.95).line(torsoLine([44, 99], [w, 99]), 1.8, dark(leather, 0.7), 0.95);
+    b.line(torsoLine([w - 1, 146], [w - 1, 103]), 1.6, dark(cloth, 0.65), 0.8).done();
+    const a = onArm(ctx, 50, 92);
+    a.box(0, 0, a.w, a.h, cloth).strokes(cloth, 240, 20, 1.5);
+    for (const [at, k] of [[8, 0.3], [21, 0.45], [25, 0.55], [29, 0.45], [40, 0.35]] as const) a.fold([6, armY(at)], [a.w / 2, armY(at + 2)], [a.w - 8, armY(at - 1)], 6, k);
+    a.box(0, armY(45.6), a.w, 40, leather).line([[0, armY(45.6)], [a.w, armY(45.6)]], 2.2, dark(leather, 0.7), 0.95);
+    a.shade(ROUND_ARM, true).done();
+  },
   'top.tuxedo': (ctx, c) => {
     tailored(ctx, c, { hem: 91, close: 112, lapel: c.accent, notch: false, trim: c.accent });
     const b = onTorso(ctx, 91, 78);
@@ -844,7 +868,20 @@ const skirt: Draw = (ctx, c, o) => {
   b.done();
 };
 
-/** A plain skirt, or a cloth tied around the hips. */
+/** The tails of the long coat, its lining turned out along the front edge. */
+const coatTails: Draw = (ctx, c, o) => {
+  const b = new Brush(ctx, skirtRegion(o.apron), 93);
+  const { w, h } = b;
+  const cloth = c.outfitPrimary;
+  b.box(0, 0, w, h, cloth).strokes(cloth, 220, 26, 1.5).shade([[0, 0.08], [0.5, 0], [1, -0.22]]);
+  for (const [x, k] of [[34, 0.5], [58, 0.6], [84, 0.65], [112, 0.6], [138, 0.6]] as const) b.fold([x, 8], [x + 2, h * 0.5], [x + (b.random() - 0.4) * 10, h], 9, k);
+  b.shape([[0, h * 0.36], [11, h], [0, h]], c.accent).line([[0, h * 0.36], [11, h]], 2.2, dark(c.accent, 0.6), 0.95);
+  b.line([[1.4, 0], [1.4, h * 0.36]], 2.6, dark(cloth, 0.7)).line([[0, h - 5], [w, h - 5]], 1.4, dark(cloth, 0.6), 0.8).line([[0, h - 1], [w, h - 1]], 2.4, dark(cloth, 0.8));
+  // Pocket flap.
+  b.box(44, 26, 34, 11, light(cloth, 0.08)).line([[44, 37], [78, 37], [78, 26]], 2, dark(cloth, 0.7), 0.9);
+  b.done();
+};
+
 /** Two rows of steel over the hips. */
 const tasset: Draw = (ctx, c, o) => {
   const b = new Brush(ctx, skirtRegion(o.apron), 63);
@@ -856,6 +893,7 @@ const tasset: Draw = (ctx, c, o) => {
   b.line([[1.5, 0], [1.5, b.h]], 3, light(steel, 0.4), 0.6).done();
 };
 
+/** A plain skirt, or a cloth tied around the hips. */
 const plainSkirt: Draw = (ctx, c, o) => {
   const b = new Brush(ctx, skirtRegion(o.apron), 72);
   const { w, h } = b;
@@ -962,7 +1000,8 @@ export const paintClothes: Draw = (ctx, c, o) => {
   if (greaved(o)) paintGreaves(ctx, c);
   if (o.gloves) gloves(ctx, c, o);
   if (o.top) TOPS[o.top.id]!(ctx, c, o);
-  if (o.skirt === 'pleated') paintPleats(ctx, c, skirtRegion(o.apron));
+  if (o.skirt === 'coat') coatTails(ctx, c, o);
+  else if (o.skirt === 'pleated') paintPleats(ctx, c, skirtRegion(o.apron));
   else if (o.skirt) (o.top?.id === 'top.laced' ? skirt : o.skirt === 'tasset' ? tasset : plainSkirt)(ctx, c, o);
   if (o.collar) COLLARS[o.collar](ctx, c, o);
   if (o.hair === 'hair.swept') ribbon(ctx, c, o);

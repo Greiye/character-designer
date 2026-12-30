@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { CharacterFilter } from '../../core/options';
+import type { CharacterFilter, Wireframe } from '../../core/options';
+import { Cinematic } from './cinematic';
 
 /** What the material shaders do per filter: 0 normal light, 1 flat, 2 cel, 3 comic, 4 sketch, 5 ink wash. */
 const SHADING: Record<CharacterFilter, number> = { none: 0, flat: 1, cel: 2, comic: 3, sketch: 4, wash: 5, pixel: 2 };
@@ -26,6 +27,7 @@ float charFilterNoise( vec2 p ) {
 const FRAGMENT_PARS = /* glsl */ `
 #define CHAR_FILTER
 uniform int charFilter;
+uniform int charWire;
 uniform float charFilterScale;
 uniform float charFilterBrightness;
 float charFilterStep( float edge, float x ) { float w = max( fwidth( x ), 0.004 ); return smoothstep( edge - w, edge + w, x ); }
@@ -112,6 +114,12 @@ if ( charFilter > 0 ) {
   }
   outgoingLight *= charFilterBrightness;
 }
+if ( charWire == 1 ) {
+  // Lines that show on what they lie on.
+  outgoingLight = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) > 0.12 ? vec3( 0.01, 0.02, 0.06 ) : vec3( 0.32, 0.62, 0.85 );
+} else if ( charWire == 2 ) outgoingLight = vec3( 0.16 + 0.42 * clamp( normal.z, 0.0, 1.0 ) );
+else if ( charWire == 3 ) outgoingLight = vec3( 0.01, 0.02, 0.06 );
+else if ( charWire == 4 ) outgoingLight = vec3( 0.05, 0.28, 0.75 );
 `;
 
 /** Bump maps and painted relief would tear the edges of the bands. */
@@ -209,12 +217,16 @@ void main() {
 export class CharacterFilters {
   private readonly uniforms = {
     charFilter: { value: 0 },
+    charWire: { value: 0 },
     charFilterScale: { value: 1 },
     charFilterBrightness: { value: 1 },
   };
   private readonly patched = new WeakSet<THREE.Material>();
   private filter: CharacterFilter = 'none';
   private outline = 1;
+  wireframe: Wireframe = 'off';
+  cinematic = false;
+  private film: Cinematic | null = null;
   private target: THREE.WebGLRenderTarget | null = null;
   private quad: { scene: THREE.Scene; camera: THREE.Camera; material: THREE.ShaderMaterial; geometry: THREE.BufferGeometry } | null = null;
   private readonly size = new THREE.Vector2();
@@ -228,7 +240,7 @@ export class CharacterFilters {
 
   /** Adds the shading to materials under `root` that don't have it yet. Unlit ones stay as they are. */
   prepare(root: THREE.Object3D): void {
-    if (this.filter === 'none') return;
+    if (this.filter === 'none' && this.wireframe === 'off') return;
     root.traverse((node) => {
       const material = (node as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       if (!material) return;
@@ -263,7 +275,8 @@ export class CharacterFilters {
     this.uniforms.charFilterScale.value = scale;
     const ink = INK[this.filter];
     if (ink === undefined) {
-      renderer.render(scene, camera);
+      if (this.cinematic && this.filter === 'none' && this.wireframe === 'off') (this.film ??= new Cinematic()).render(renderer, scene, camera);
+      else this.shoot(renderer, scene, camera, root);
       return;
     }
 
@@ -282,7 +295,7 @@ export class CharacterFilters {
     } else u.backdrop!.value.set(0, 0, 0, 0);
     renderer.setRenderTarget(target);
     try {
-      renderer.render(scene, camera);
+      this.shoot(renderer, scene, camera, root);
     } finally {
       renderer.setRenderTarget(null);
       scene.background = background;
@@ -298,6 +311,37 @@ export class CharacterFilters {
     u.levels!.value = pixels ? 12 : 0;
     u.wash!.value = this.filter === 'wash' ? scale : 0;
     renderer.render(quad, flat);
+  }
+
+  /** The picture, with the triangles of the character drawn in if wanted. */
+  private shoot(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, root: THREE.Object3D): void {
+    if (this.wireframe === 'off') return void renderer.render(scene, camera);
+    const wire = this.uniforms.charWire;
+    const materials = new Map<THREE.MeshStandardMaterial, readonly [boolean, number, number]>();
+    const outlines: THREE.Object3D[] = [];
+    root.traverseVisible((node) => {
+      if (/\.ink$/.test(node.name)) outlines.push(node);
+      else for (const m of [(node as THREE.Mesh).material ?? []].flat()) if ('wireframe' in m) materials.set(m as THREE.MeshStandardMaterial, [m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits]);
+    });
+    const { autoClear } = renderer;
+    try {
+      for (const o of outlines) o.visible = false;
+      if (this.wireframe === 'lines') root.visible = false; // only what stands around it
+      for (const m of materials.keys()) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      wire.value = this.wireframe === 'clay' ? 2 : 0;
+      renderer.render(scene, camera);
+      root.visible = true;
+      for (const m of materials.keys()) m.wireframe = true;
+      wire.value = { over: 1, clay: 3, lines: 4 }[this.wireframe];
+      renderer.autoClear = false;
+      renderer.render(root, camera);
+    } finally {
+      renderer.autoClear = autoClear;
+      root.visible = true;
+      for (const o of outlines) o.visible = true;
+      for (const [m, [polygonOffset, polygonOffsetFactor, polygonOffsetUnits]] of materials) Object.assign(m, { wireframe: false, polygonOffset, polygonOffsetFactor, polygonOffsetUnits });
+      wire.value = 0;
+    }
   }
 
   private resizeTarget(width: number, height: number, pixels: boolean): THREE.WebGLRenderTarget {
@@ -322,6 +366,8 @@ export class CharacterFilters {
   }
 
   dispose(): void {
+    this.film?.dispose();
+    this.film = null;
     this.releaseTarget();
     this.quad?.material.dispose();
     this.quad?.geometry.dispose();

@@ -16,12 +16,12 @@ const SKIN: Paint = { tint: 'skin' };
 const THICKNESS: Record<string, number> = {
   'top.tee': 1.3, 'top.jacket': 2.1, 'top.robe': 1.5, 'top.padded': 2, 'top.field': 1.9, 'top.vest': 1.9,
   'top.shirt': 1.8, 'top.sweater': 1.2, 'top.hoodie': 2.6, 'top.tank': 1.2, 'top.openShirt': 2, 'top.tied': 1.4, 'top.bikini': 0.9, 'top.swimsuit': 0.9,
-  'top.camisole': 1, 'top.halter': 1, 'top.suit': 2.2, 'top.tuxedo': 2.2, 'top.cardigan': 2.6, 'top.laced': 2, 'top.plates': 3.2,
+  'top.camisole': 1, 'top.halter': 1, 'top.suit': 2.2, 'top.tuxedo': 2.2, 'top.cardigan': 2.6, 'top.coat': 2.4, 'top.laced': 2, 'top.plates': 3.2,
   'bottom.pants': 1.1, 'bottom.fitted': 0.7, 'bottom.shorts': 1.4, 'bottom.cargo': 1.7, 'bottom.robe': 0.8,
   'bottom.trunks': 1.6, 'bottom.denim': 1.3, 'bottom.briefs': 0.9, 'bottom.sarong': 0.9, 'bottom.skirt': 0.9, 'bottom.pleated': 0.9,
   'bottom.dress': 1.1, 'bottom.fullSkirt': 0.9, 'bottom.pencil': 0.9, 'bottom.gown': 0.9, 'bottom.patched': 1.7,
 };
-const SLEEVE: Record<string, number> = { 'top.jacket': 1.7, 'top.robe': 2, 'top.padded': 1.6, 'top.field': 1.6, 'top.vest': 2, 'top.sweater': 1, 'top.hoodie': 1.9, 'top.suit': 1.6, 'top.tuxedo': 1.6, 'top.cardigan': 2.2, 'top.laced': 2.4, 'top.plates': 1.4 };
+const SLEEVE: Record<string, number> = { 'top.jacket': 1.7, 'top.robe': 2, 'top.padded': 1.6, 'top.field': 1.6, 'top.vest': 2, 'top.sweater': 1, 'top.hoodie': 1.9, 'top.suit': 1.6, 'top.tuxedo': 1.6, 'top.cardigan': 2.2, 'top.coat': 1.9, 'top.laced': 2.4, 'top.plates': 1.4 };
 export const layers = (parts: CharacterData['parts']) => ({
   // The plate suit without its own breastplate is only the cloth under it.
   torso: parts.top === 'top.plates' && parts.chest && parts.chest !== 'chest.apron' ? 1.2 : (THICKNESS[parts.top ?? ''] ?? 0),
@@ -58,6 +58,30 @@ const TOPS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts']
     s.both(() => wrap(s, b, 'arm', { from: -6, to: 19, grow: ramp(-6, 19, 1, 2.4), hem: 'to', rows: [-6, -1, 5, 12, 17, 19], paint: (d) => main(d > 17 ? 0.9 : 1, d > 17 ? 'stitch' : 'weave') }));
     for (const side of [1, -1]) strip(s, b.torso, [[[side * 0.012, 142.5], [side * 0.06, 141]], [[side * 0.03, 147], [side * 0.115, 144.5]], [[side * 0.07, 150.4], [side * 0.14, 147.5]]], 2, 0.6, main(0.94, 'stitch'));
     collar(s, b, main(0.94, 'stitch'), { height: 2.2, gap: 0.06, lean: 1.2, grow: 1.3 });
+  },
+  // Open over a turtleneck, belted at the back, with tails to the calf.
+  'top.coat': (s, b) => {
+    wrap(s, b, 'torso', { from: 91, to: 150.5, grow: 0.9, paint: trim(0.92, 'knit') });
+    wrap(s, b, 'neck', { from: 147, to: 156, grow: (y) => (y < 149 ? 1.5 : 1), hem: 'to', rows: [147, 150, 153.4, 156], paint: (y) => trim(y > 153.4 ? 1 : 0.88, 'knit') });
+    const cloth = ramp(100, 122, 2.6, 2);
+    const gap = ramp(100, 148, 0.05, 0.08);
+    wrap(s, b, 'torso', { from: 99, to: 149.5, grow: cloth, open: gap, paint: main(1, 'weave') });
+    // Tails in deep folds, red inside.
+    const rows = [[102, 16.8, 13.8, -11.6], [97, 18.8, 14.8, -12.8], [84, 21.6, 16, -15], [66, 24, 17.4, -17.4], [48, 26.6, 19, -20], [36, 28.4, 20, -22], [33.6, 28.6, 20.2, -22.2]] as const;
+    const slit = (y: number) => lerp(0.055, 0.1, Math.min(1, Math.max(0, (100 - y) / 60)));
+    skirt(s, b, rows, (i) => main(i === 5 ? 0.86 : 1, i === 5 ? 'stitch' : 'weave'), { slit, front: true, pleat: 0.16, sides: 20 });
+    skirt(s, b, rows.map(([y, w, f, k]) => [y, w - 0.5, f - 0.5, k + 0.5] as const), () => ({ tint: 'accent', shade: 0.8 }), { slit, front: true, pleat: 0.16, sides: 20 });
+    wrap(s, b, 'torso', { from: 97.6, to: 102.4, grow: 3.4, hem: 'both', open: () => 0.12, paint: trim(1, 'belt') });
+    for (const side of [1, -1]) {
+      const at = (y: number, w: number): [number, number] => [side * (gap(y) + w), y];
+      strip(s, b.torso, [[at(108, -0.004), at(108, 0.006)], [at(118, -0.005), at(120, 0.04)], [at(130, -0.005), at(133, 0.068)], [at(139, -0.005), at(143.5, 0.092)], [at(148.6, -0.004), at(147, 0.045)]], cloth, 0.9, trim(1.04, 'leather'));
+      for (const y of [112, 105.6]) strip(s, b.torso, [[at(y - 0.9, 0.042), at(y - 0.9, 0.06)], [at(y + 0.9, 0.042), at(y + 0.9, 0.06)]], cloth, 0.9, { tint: 'accent', tile: 'metal' });
+    }
+    s.both(() => {
+      wrap(s, b, 'arm', { from: -6, to: 53, grow: (d) => 1.7 + 0.5 * Math.min(1, Math.max(0, (d - 28) / 24)), hem: 'to', rows: [-6, -1, 5, 12, 20, 25.5, 30, 38, 48, 53], paint: main(1, 'weave') });
+      wrap(s, b, 'arm', { from: 48.4, to: 53.4, grow: 2.8, hem: 'both', paint: trim(1, 'stitch') });
+    });
+    collar(s, b, main(0.9, 'weave'), { height: 6.4, gap: 0.1, lean: 3, grow: 2.2 });
   },
   'top.sweater': (s, b) => {
     wrap(s, b, 'torso', { from: 91, to: 150.5, grow: ramp(91, 112, 2.2, 1.2), hem: 'from', paint: (y) => main(y < 96 ? 0.88 : 1, 'knit') });

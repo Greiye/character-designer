@@ -89,6 +89,19 @@ class Hair {
     this.ribbon(path.map((s) => s.p), path.map((s) => s.n), l.width, l.shade ?? 1, l.belly ?? 0.45, path.map((s) => s.down));
   }
 
+  /** A clump that splits into `ends` points: narrower locks beside it, each a little shorter. */
+  forked(l: Lock, ends: number): void {
+    const wide = (l.width / 9) * (180 / Math.PI) * 0.62; // degrees its half width covers
+    for (let i = 1; i < ends; i++) {
+      const side = i % 2 ? 1 : -1;
+      this.lock({
+        ...l, from: l.from + side * wide * 0.3, to: l.to + side * wide, tip: l.tip - 0.07 - 0.05 * i, width: l.width * (0.62 - 0.08 * i),
+        off: [l.off[0], l.off[1] - 0.12 * i, l.off[2] + 0.1 - 0.2 * i], bow: (l.bow ?? 0) * 0.7, shade: (l.shade ?? 1) - 0.05 * i,
+      });
+    }
+    this.lock(l);
+  }
+
   /** A curved, tapering strip along `points`; `out` is away from the head. `ring` places the shine. */
   ribbon(points: THREE.Vector3[], out: THREE.Vector3[], width: number, shade: number, belly: number, ring: number[] | null): void {
     const across = 6;
@@ -184,10 +197,10 @@ class Hair {
   }
 
   /** `n` locks side by side round the back, from ear to ear. */
-  row(n: number, edge: number, make: (turn: number, i: number) => Lock): void {
+  row(n: number, edge: number, make: (turn: number, i: number) => Lock, ends = 1): void {
     for (let i = 0; i < n; i++) {
       const turn = edge + ((360 - 2 * edge) * (i + 0.5)) / n;
-      this.lock(make(turn, i));
+      this.forked(make(turn, i), ends);
     }
   }
 
@@ -271,6 +284,50 @@ const STYLES: Record<string, (h: Hair) => void> = {
     h.cowlick([[0.4, 5.6, 0.6], [-3.4, 7.8, 1], [-7.4, 6.2, 1.4]], 1.25);
     h.cowlick([[-0.6, 3.6, 2.6], [-2.6, 5.4, 6.4], [-5.6, 2.2, 10.4]], 1.3, [0.75, 0.6, 0.1]);
     h.cowlick([[1, 2.8, -1.4], [4, 4.2, -4.6], [7, 0.4, -8]], 1.2, [0.6, 0.7, 0.2]);
+  },
+  // Short and layered: broad clumps that fall forward from a whorl, split at their ends, over a tapered nape. The ears show.
+  'hair.layered': (h) => {
+    h.cap(0.98, 1.1, 1.52);
+    // Closes the whorl, where the clumps above lift off.
+    for (let a = 0; a < 360; a += 30) h.lock({ from: a, to: a + 10, root: 0.01, tip: 0.62, width: 2.4, off: [1.7, 1.9, 1.2], hug: 1, shade: 0.78, belly: 0.55 });
+    // Under a hat nothing kicks out.
+    const kick = (v: number) => (h.hat ? Math.min(v, 1.4) : v);
+    // Nape and the sides behind the ears: the ends turn out over the collar.
+    h.row(13, 112, (a, i) => ({ from: a, to: a + (180 - a) * 0.06 + (i % 3 - 1) * 4, root: 0.75, tip: h.about(1.7 - 0.07 * (i % 2), 0.03), width: 1.6, off: [0.5, 0.8, kick(0.5 + 0.9 * (i % 2))], hug: 1, shade: 0.74, belly: 0.5 }));
+    h.row(10, 117, (a, i) => ({ from: a - 6, to: a + 5, root: 0.4, tip: h.about(1.5 - 0.1 * (i % 2), 0.03), width: 2.2, off: [0.8, 1.6, kick(1.2 + 1.3 * (i % 2))], bow: 5, hug: 0.95, shade: 0.83, belly: 0.48 }), 3);
+    h.row(9, 92, (a, i) => ({ from: a - 14, to: a + 9, root: 0.14, tip: h.about(1.26 - 0.13 * (i % 2), 0.03), width: 2.7, off: [1.6, 2.3, kick(1.5 + 1.7 * (i % 2))], bow: 8, hug: 0.8, shade: 0.92, belly: 0.48 }), 3);
+    h.row(7, 74, (a, i) => ({ from: a - 26, to: a + 14, root: 0.03, tip: h.about(0.92 - 0.14 * (i % 2), 0.03), width: 3, off: [2, 3.1, kick(2.6 + 1.6 * (i % 2))], bow: 14, hug: 0.6, shade: 1, belly: 0.48 }), 3);
+    for (const s of [1, -1]) {
+      // A sideburn, then hair that falls over the top of the ear.
+      h.lock({ from: s * 62, to: s * 66, root: 0.6, tip: 1.46, width: 0.9, off: [0.5, 0.75, 0.35], hug: 1, shade: 0.8, belly: 0.4 });
+      h.forked({ from: s * 54, to: s * 60, root: 0.3, tip: 1.4, width: 1.9, off: [0.9, 1.7, 0.7], bow: s * 5, hug: 0.95, shade: 0.88, belly: 0.55 }, 2);
+      h.lock({ from: s * 66, to: s * 104, root: 0.24, tip: 1.42, width: 2.4, off: [0.9, 2.1, 2.9], bow: s * 4, hug: 0.6, shade: 0.88, belly: 0.5 });
+      h.lock({ from: s * 60, to: s * 88, root: 0.26, tip: 1.34, width: 2.2, off: [0.9, 2.3, 3], bow: s * 5, hug: 0.6, shade: 0.94, belly: 0.5 });
+      h.lock({ from: s * 78, to: s * 116, root: 0.3, tip: 1.36, width: 2.2, off: [0.9, 2, 2.6], bow: s * 5, hug: 0.7, shade: 0.9, belly: 0.5 });
+    }
+    // No scalp between the bangs.
+    for (let a = -54; a <= 54; a += 13) h.lock({ from: a, to: a + 4, root: 0.45, tip: h.about(1.06, 0.03), width: 1.8, off: [0.8, 1, 0.6], hug: 1, shade: 0.74, belly: 0.5 });
+    // Bangs sweep to one side, long and short in turn.
+    for (const [from, to, tip, width, bow, off] of [
+      [-34, -68, 1.5, 1.8, -8, 1.4], [-22, -46, 1.3, 2.2, -12, 1.6], [-8, -28, 1.37, 2.3, -16, 2.1], [6, -6, 1.21, 1.9, -13, 1.6],
+      [17, 8, 1.4, 2.2, -14, 2.2], [28, 33, 1.18, 1.9, 6, 1.7], [36, 54, 1.32, 2.2, 10, 1.7], [46, 70, 1.52, 1.7, 7, 1.4],
+    ] as const) h.forked({ from, to, root: 0.12, tip, width, off: [1.8, 2.9, off], bow, hug: 1, shade: 0.93 + (tip * 100 % 3) * 0.02, belly: 0.5 }, 3);
+    for (const [from, to, tip, width, bow, off] of [[-24, -56, 1.08, 2.3, -16, 3.2], [-4, -18, 1.02, 2.5, -18, 3], [20, 22, 1.06, 2.4, -12, 2.9], [36, 62, 1.1, 2.2, 12, 3.3]] as const) {
+      h.forked({ from, to, root: 0.05, tip, width, off: [2.1, 3.7, kick(off)], bow, hug: 0.7, shade: 1.02, belly: 0.5 }, 3);
+    }
+    if (!h.hat) {
+      // Clumps that stand up from the rest round the crown, so the outline is never one smooth line.
+      for (const [from, to, root, tip, off, width] of [
+        [-60, -92, 0.12, 0.86, 4.6, 1.5], [74, 104, 0.12, 0.8, 4.8, 1.5], [130, 156, 0.08, 0.74, 5, 1.6], [-128, -150, 0.08, 0.82, 4.9, 1.6], [172, 196, 0.05, 0.64, 4.8, 1.7],
+        [-96, -118, 0.4, 1.2, 4, 1.2], [104, 126, 0.4, 1.14, 4.1, 1.2], [150, 166, 0.5, 1.36, 3.7, 1.3], [-156, -170, 0.5, 1.4, 3.7, 1.3],
+      ] as const) h.lock({ from, to, root, tip, width, off: [1.4, 2.5, off], bow: Math.sign(to - from) * 6, hug: 0.4, shade: 0.98, belly: 0.4 });
+      // Loose hairs that leave the surface near their ends.
+      for (const [from, to, root, tip, bow, off] of [[-14, -40, 0.3, 1.24, -14, 3.6], [26, 10, 0.3, 1.28, -12, 3.4], [44, 70, 0.4, 1.12, 10, 4.4], [98, 118, 0.6, 1.3, 10, 4.4], [-92, -114, 0.6, 1.26, -10, 4.5], [150, 176, 0.7, 1.56, 12, 3.6], [-140, -162, 0.7, 1.52, -12, 3.8], [120, 144, 0.1, 0.7, 14, 5.6], [-80, -112, 0.1, 0.66, -14, 5.8]] as const) {
+        h.lock({ from, to, root, tip, width: 0.26, off: [2, 2.6, off], bow, hug: 0.4, shade: 0.95, belly: 0.4 });
+      }
+    }
+    h.cowlick([[0.2, 2, -0.6], [-1.8, 3.8, -1.6], [-4.6, 2.4, -2.2]], 0.8);
+    h.cowlick([[0.4, 1.6, -1.2], [2, 3.2, -2.8], [4.4, 1.4, -4]], 0.7, [0.4, 0.8, 0.2]);
   },
   // Long, ragged and never combed: spikes on top, layers of loose points down to the shoulder blades.
   'hair.mane': (h) => {

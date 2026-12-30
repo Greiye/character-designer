@@ -6,7 +6,7 @@ import { PLACEHOLDER_EXPRESSIONS, placeholderRegistry } from '../src/content/pla
 import { FACE_ATLAS, atlasKey, faceCells } from '../src/content/anime/face';
 import { ANIME_HAIR, hairGeometry, inkGeometry } from '../src/content/anime/hair';
 import { EYE_X, EYE_Y, headGeometry, onSkull } from '../src/content/anime/head';
-import { animePhysique, belowHead, headFrame, slimBody } from '../src/content/anime/look';
+import { animePhysique, belowHead, headFrame, shadeAnime, slimBody } from '../src/content/anime/look';
 import { physiqueOf } from '../src/content/placeholder/bodies';
 import { HumanAsset, type HumanMeta } from '../src/content/stylized/human';
 import type { LiveState } from '../src/renderers/three/types';
@@ -51,6 +51,37 @@ describe('anime pack', () => {
       expect(top, id).toBeLessThan(chin + 0.02);
       expect(neck.r, id).toBeGreaterThan(3);
     }
+  });
+});
+
+describe('anime hands', () => {
+  it('curl toward the palm, both alike', () => {
+    for (const [id, info] of bodies) {
+      const before = human.floats(`pos.${id.slice(5)}`);
+      const after = before.slice();
+      slimBody(info, after);
+      const reach = (p: Float32Array, side: number) => {
+        let [far, low] = [0, 0];
+        for (let i = 0; i < p.length; i += 3) if (p[i]! * side > far) [far, low] = [p[i]! * side, p[i + 1]!];
+        return [far, low] as const;
+      };
+      const [flat, bent] = [reach(before, 1), reach(after, 1)];
+      expect(bent[0], id).toBeLessThan(flat[0] - 0.005);
+      expect(bent[0], id).toBeGreaterThan(flat[0] - 0.06);
+      expect(bent[1], id).toBeLessThan(flat[1]); // palms face down in the bind pose
+      expect(reach(after, -1)[0], id).toBeCloseTo(bent[0], 2);
+    }
+  });
+});
+
+describe('anime light', () => {
+  it('finds its places in the shader of the installed three.js', () => {
+    const material = new THREE.MeshStandardMaterial();
+    shadeAnime(material, 'skin');
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const shader = { vertexShader, fragmentShader, uniforms: {} };
+    material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+    for (const piece of ['float lamp = 0.0;', 'lamp = 1.0;\ngetPointLightInfo(', 'lamp = 0.0;\ngetDirectionalLightInfo(', 'if (lamp > 0.5) lit *=']) expect(shader.fragmentShader).toContain(piece);
   });
 });
 

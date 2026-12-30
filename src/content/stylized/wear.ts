@@ -38,7 +38,7 @@ const WEAR: Record<string, Garments> = {
   'top.robe': { parts: ['robeTop', 'robeTrim', 'robeCuff', 'belt', 'robeWaist', 'robeHem'] },
   'top.padded': { parts: ['padded', 'paddedCuff', 'paddedCollar', 'paddedPad', 'paddedSeam'] },
   'top.plates': { parts: PLATE_SUIT },
-  'top.laced': { parts: ['lacedCoat', 'lacedLinen', 'lacedEdge', 'lacedCuff', 'corset', 'corsetTrim', 'corsetFront', 'corsetLace', 'coatTails', 'coatTailsTrim', 'pouch', 'pouchFlap'] },
+  'top.laced': { parts: ['lacedCoat', 'lacedLinen', 'lacedEdge', 'lacedCuff', 'corset', 'corsetTrim', 'corsetFront', 'corsetLace', 'lacedTails', 'lacedTailsTrim', 'pouch', 'pouchFlap'] },
   'top.field': { parts: ['field', 'fieldCollar', 'fieldTrim', 'fieldCuff', 'fieldPocket', 'fieldFlap'] },
   'top.vest': { parts: ['vestShirt', 'vestShirtCollar', 'vestShirtCuff', 'waistcoat', 'waistcoatSeam', 'waistcoatButton'] },
   'top.shirt': { parts: ['shirt', 'shirtTrim', 'shirtCollar'] },
@@ -54,6 +54,7 @@ const WEAR: Record<string, Garments> = {
   'top.halter': { parts: ['halter'], female: ['swimBand'] },
   'top.suit': { parts: ['suitShirt', 'suitTie', 'suitJacket', 'suitButton'] },
   'top.tuxedo': { parts: ['tuxShirt', 'tuxBow', 'tuxJacket', 'tuxLapel', 'tuxButton'] },
+  'top.coat': { parts: ['knit', 'knitBase', 'knitNeck', 'knitThroat', 'coat', 'coatCuff', 'coatLapel', 'coatCollar', 'coatTail', 'coatLining', 'coatFlap', 'coatBelt', 'coatButton0', 'coatButton1'] },
   'top.none': { parts: [], female: ['swimBand'] },
   'bottom.pants': { parts: ['pants'] },
   'bottom.patched': { parts: ['patched', 'patchedCuff', 'patchedPatch'] },
@@ -204,7 +205,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     layers.splice(layers.indexOf('briefs'), 1);
   }
   // Other skirts take the place of the coat's tails; its pouch is on the right hip only.
-  if (skirt || wrapped) hidden.add('coatTails').add('coatTailsTrim');
+  if (skirt || wrapped) hidden.add('lacedTails').add('lacedTailsTrim');
   if (parts.top === 'top.laced' && !worn('belt')) for (const name of ['pouch', 'pouchFlap']) kept[name] = ({ x, z }) => x < 0 && z > 0.05;
   if ((skirt || wrapped) && layers.includes('robeHem')) layers.splice(layers.indexOf('robeHem'), 1);
   if (skirt && parts.top !== 'top.laced') layers.push('belt'); // holds the skirt up, whatever is tucked into it
@@ -282,7 +283,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   if (parts.top === 'top.laced' && skirt) seen.robeSkirt = ({ y }) => y < 0.98;
   if (parts.top === 'top.laced' && (skirt || wrapped)) for (const name of ['corset', 'corsetTrim', 'corsetFront', 'corsetLace']) inset[name] = ({ y }) => -0.016 * ramp(y, 1.03, 0.97);
   if (parts.chest === 'chest.apron') {
-    inset.apronLap = inset.apronPatchLow = () => (skirt || wrapped ? -0.024 : has('coatTails') ? -0.012 : 0);
+    inset.apronLap = inset.apronPatchLow = () => (skirt || wrapped ? -0.024 : has('lacedTails') ? -0.012 : 0);
     if (skirt) {
       inset.apronBib = ({ y }) => -0.024 * ramp(y, 1.13, 1.07);
       for (const name of ['apronCord', 'apronBow', 'apronTie']) inset[name] = () => -0.024;

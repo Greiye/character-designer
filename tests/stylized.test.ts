@@ -192,8 +192,8 @@ describe('clothes', () => {
 
   it('keeps the coat tails and tall boots clear of what is worn with them', () => {
     const coat = { ...base, top: 'top.laced', bottom: 'bottom.fitted', shoes: 'shoes.leather' };
-    expect(dress(coat).garments).toEqual(expect.arrayContaining(['coatTails', 'corset', 'pouch', 'leatherShaft']));
-    expect(dress({ ...coat, bottom: 'bottom.robe' }).garments).not.toContain('coatTails');
+    expect(dress(coat).garments).toEqual(expect.arrayContaining(['lacedTails', 'corset', 'pouch', 'leatherShaft']));
+    expect(dress({ ...coat, bottom: 'bottom.robe' }).garments).not.toContain('lacedTails');
     // Trouser legs hang over the shaft; rolled-up ones show it.
     expect(dress({ ...coat, bottom: 'bottom.pants' }).garments).not.toContain('leatherShaft');
     expect(dress({ ...coat, bottom: 'bottom.patched' }).garments).toContain('leatherShaft');
@@ -202,7 +202,7 @@ describe('clothes', () => {
   });
 
   it('wears any top with any bottom and shoes, never bare', () => {
-    const chest = ['tee', 'padded', 'vestShirt', 'jacket', 'robeTop', 'under', 'field', 'shirt', 'sweater', 'hoodie', 'tank', 'swimBand', 'swimBandTrim', 'bikini', 'suit', 'suitTop', 'camisole', 'halter', 'suitJacket', 'tuxJacket', 'lacedCoat'];
+    const chest = ['tee', 'padded', 'vestShirt', 'jacket', 'robeTop', 'under', 'field', 'shirt', 'sweater', 'hoodie', 'tank', 'swimBand', 'swimBandTrim', 'bikini', 'suit', 'suitTop', 'camisole', 'halter', 'suitJacket', 'tuxJacket', 'lacedCoat', 'coat', 'knit'];
     const hips = ['pants', 'cargo', 'briefs', 'suit', 'trunks', 'denim', 'suitPants', 'pencil', 'gown', 'patched'];
     for (const body of ['body.average', 'body.female']) {
       for (const { id: top } of registry.partsFor('top').filter((p) => p.standIn === undefined)) {

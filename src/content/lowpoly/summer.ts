@@ -121,15 +121,15 @@ const sleeves = (s: Sculpt, b: Body, to: number, wide: number): void =>
 
 /**
  * One skirt around both legs: it swings with them, less than they do. `slit`
- * leaves it open on the left side, by half its width in turns; `span` is the
+ * leaves it open on the left side, by half its width in turns, or in `front`; `span` is the
  * stretch it covers instead, in turns from the front. `dip` is how many
  * centimeters its hem hangs lower behind.
  */
-export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, half: number, front: number, back: number])[], paint: (row: number) => Paint, o: { slit?: (y: number) => number; span?: (y: number) => readonly [from: number, to: number]; dip?: number; pleat?: number; sides?: number } = {}): void {
+export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, half: number, front: number, back: number])[], paint: (row: number) => Paint, o: { slit?: (y: number) => number; front?: boolean; span?: (y: number) => readonly [from: number, to: number]; dip?: number; pleat?: number; sides?: number } = {}): void {
   const [first, sides] = [rows[0]![0], o.sides ?? 16];
   const ring = ([y, w, front, back]: readonly [number, number, number, number]): Corner[] => {
     const gap = o.slit?.(y) ?? 0;
-    const [from, to] = o.span?.(y) ?? [(o.slit ? 0.13 : 0) + gap, (o.slit ? 1.13 : 1) - gap];
+    const [from, to] = o.span?.(y) ?? [(o.slit && !o.front ? 0.13 : 0) + gap, (o.slit && !o.front ? 1.13 : 1) - gap];
     return Array.from({ length: sides + 1 }, (_, i) => {
       const turn = from + ((to - from) * i) / sides;
       const a = turn * Math.PI * 2;
@@ -149,7 +149,7 @@ export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, h
 }
 
 /** How far the hems of longer tops stand off the hips: skirts go over them, so they look tucked in. */
-const HEM: Record<string, number> = { 'top.tee': 2.5, 'top.jacket': 3, 'top.field': 3.1, 'top.vest': 2.9, 'top.padded': 2.5, 'top.robe': 3, 'top.shirt': 2.9, 'top.sweater': 2.2, 'top.hoodie': 3.6, 'top.tank': 2.3, 'top.openShirt': 3.6, 'top.camisole': 1.5, 'top.halter': 1.5, 'top.suit': 0, 'top.tuxedo': 2.6 };
+const HEM: Record<string, number> = { 'top.tee': 2.5, 'top.jacket': 3, 'top.field': 3.1, 'top.vest': 2.9, 'top.padded': 2.5, 'top.robe': 3, 'top.shirt': 2.9, 'top.sweater': 2.2, 'top.hoodie': 3.6, 'top.tank': 2.3, 'top.openShirt': 3.6, 'top.camisole': 1.5, 'top.halter': 1.5, 'top.suit': 0, 'top.tuxedo': 2.6, 'top.coat': 0 };
 type Rows = Parameters<typeof skirt>[2];
 export const over = (parts: CharacterData['parts'], rows: Rows): Rows => {
   const lift = HEM[parts.top ?? ''] ?? 0;
