@@ -106,7 +106,7 @@ new Designer(container, { registry, renderers, viewOptions: { quality: 'medium' 
 designer.setViewOptions({ hidden: ['hat'] });
 ```
 
-**Filters** redraw either 3D look: `flat` (plain colors, no light), `cel` (stepped shade and ink lines), `comic` (halftone dots, heavy lines), `sketch` (pencil hatching) and `pixel` (big pixels). `outline` sets the line thickness, 0 for none:
+**Filters** redraw either 3D look: `flat` (plain colors, no light), `cel` (stepped shade and ink lines), `comic` (halftone dots, heavy lines), `sketch` (pencil hatching), `wash` (brushed ink darks, pale skin, screentone and loose lines) and `pixel` (big pixels). `outline` sets the line thickness, 0 for none:
 
 ```ts
 renderer.setOptions({ filter: 'cel', outline: 1.5 });

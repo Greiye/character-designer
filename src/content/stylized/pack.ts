@@ -1041,7 +1041,7 @@ class Figure {
       });
     }
     this.racial = (['head', 'hips'] as const).map((on) => {
-      const group = raceMeshes(character, this.anime ? animeBody(this.info) : this.info, on, this.anime ? 0.8 : 1, this.anime ? 0.52 : 1);
+      const group = raceMeshes(character, this.anime ? animeBody(this.info) : this.info, on, this.anime ? 0.97 : 1, this.anime ? 0.52 : 1);
       if (this.anime) group.traverse((o) => { if ((o as THREE.Mesh).isMesh) shadeAnime((o as THREE.Mesh).material as THREE.Material, 'cloth'); });
       this.bones[on]!.add(group);
       return group;

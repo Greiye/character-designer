@@ -11,16 +11,16 @@ import type { BodyInfo } from '../stylized/human';
 import type { HairPinch } from '../stylized/materials';
 import { atlasKey, baseKey, drawFaceAtlas, drawFaceBase, faceCells } from './face';
 import { hairGeometry, inkGeometry } from './hair';
-import { EYE_X, EYE_Y, MOUTH_Y, headGeometry, paintArea, type HeadFrame } from './head';
+import { EYE_X, EYE_Y, MOUTH_Y, TOP, headGeometry, paintArea, type HeadFrame } from './head';
 import { animeShading, faceMaterial, hairMaterial, inkMaterial, strandTexture, type FaceUniforms, type Tone } from './shading';
 
 const HEAD = HUMANOID_BONES.indexOf('head');
 const NECK = HUMANOID_BONES.indexOf('neck');
 const CHEST = HUMANOID_BONES.indexOf('chest');
 
-/** Drawn size of the head, which makes grown figures about seven heads tall. */
-const HEAD_SIZE = 0.94;
-const CHIN_BELOW_EYES = 0.113;
+/** Drawn size of the head, which makes grown figures 6.9 heads tall, hair included. */
+const HEAD_SIZE = 1.17;
+const CHIN_BELOW_EYES = 0.118;
 const NECK_FORWARD = 0.01;
 export function headFrame(info: BodyInfo): HeadFrame {
   const z = info.eye[2] - 0.072;
@@ -74,9 +74,9 @@ export function animeBody(info: BodyInfo): BodyInfo {
   return {
     ...info,
     eye: onBody(frame, 0, EYE_Y, 8.8),
-    top: onBody(frame, 0, 25.6, 0)[1],
-    headMin: [-onBody(frame, 8.8, 0, 0)[0], side, onBody(frame, 0, 0, -11.1)[2]],
-    headMax: [onBody(frame, 8.8, 0, 0)[0], side, onBody(frame, 0, 0, 10)[2]],
+    top: onBody(frame, 0, TOP + 0.6, 0)[1],
+    headMin: [-onBody(frame, 8.4, 0, 0)[0], side, onBody(frame, 0, 0, -10.3)[2]],
+    headMax: [onBody(frame, 8.4, 0, 0)[0], side, onBody(frame, 0, 0, 10)[2]],
   };
 }
 

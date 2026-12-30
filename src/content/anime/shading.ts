@@ -24,7 +24,7 @@ export function animeShading<T extends THREE.Material>(material: T, tone: Tone):
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    const edge = tone === 'skin' ? '-0.12, 0.22' : '-0.05, 0.4';
+    const edge = tone === 'skin' ? '0.02, 0.1' : '0.1, 0.22';
     const lights = THREE.ShaderChunk.lights_physical_pars_fragment
       .replace('vec3 irradiance = dotNL * directLight.color;', `float lit = smoothstep(${edge}, dot(geometryNormal, directLight.direction));\nvec3 irradiance = dotNL * directLight.color;`)
       .replace('reflectedLight.directDiffuse += irradiance *', `reflectedLight.directDiffuse += lit * directLight.color * PI * (1.0 - ${SHADE[tone]}) *`);
@@ -58,13 +58,23 @@ export function faceMaterial(map: THREE.Texture, uniforms: FaceUniforms): THREE.
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float front;\nvarying float vFront;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFront = front;');
+      .replace('#include <common>', '#include <common>\nattribute float front;\nvarying float vFront;\nvarying vec3 vAhead;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFront = front;')
+      .replace(
+        '#include <skinnormal_vertex>',
+        `#include <skinnormal_vertex>
+        vec3 ahead = vec3(0.0, 0.0, 1.0);
+        #ifdef USE_SKINNING
+          ahead = vec4(skinMatrix * vec4(ahead, 0.0)).xyz;
+        #endif
+        vAhead = normalMatrix * ahead;`,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         varying float vFront;
+        varying vec3 vAhead;
         uniform sampler2D faceAtlas;
         uniform sampler2D facePaint;
         uniform vec4 faceCells[5];
@@ -79,9 +89,18 @@ export function faceMaterial(map: THREE.Texture, uniforms: FaceUniforms): THREE.
         vec2 sheet = vec2(${columns.toFixed(1)}, ${rows.toFixed(1)});
         vec2 gx = dFdx(onFace) / cellSize / sheet;
         vec2 gy = dFdy(onFace) / cellSize / sheet;
+        // From the side an eye is a wedge: it opens straight up from the front of the iris and closes toward the ear.
+        float aside = 1.0 - smoothstep(0.12, 0.5, dot(normalize(vAhead), normalize(vViewPosition)));
         for (int i = 0; i < 5; i++) {
           vec4 cell = faceCells[i];
-          vec2 d = (onFace - cell.xy) / cellSize * vec2(cell.w, 1.0);
+          vec2 from = onFace - cell.xy;
+          if (i < 2) {
+            float outward = from.x * sign(cell.x);
+            float edge = mix(-3.0, -1.35 + 0.22 * from.y * from.y, aside);
+            if (outward < edge) continue;
+            from.x = sign(cell.x) * mix(outward, -0.35 + (outward + 1.35) * 0.76, aside);
+          }
+          vec2 d = from / cellSize * vec2(cell.w, 1.0);
           if (abs(d.x) < 0.5 && abs(d.y) < 0.5) {
             vec2 at = vec2(mod(cell.z, sheet.x) + 0.5 + d.x, sheet.y - floor(cell.z / sheet.x + 0.001) - 0.5 + d.y) / sheet;
             over(face, textureGrad(faceAtlas, at, gx, gy));
@@ -162,7 +181,7 @@ export function inkMaterial(tone: 'skin' | 'hair', sway?: { value: THREE.Vector3
     if (sway && pinch) swayShader(shader, sway, pinch, false);
     shader.vertexShader = shader.vertexShader.replace(
       '#include <skinning_vertex>',
-      `transformed += normal * clamp(0.00042 * distance(cameraPosition, (modelMatrix * vec4(position, 1.0)).xyz), 0.0004, 0.0022);
+      `transformed += normal * clamp(0.0006 * distance(cameraPosition, (modelMatrix * vec4(position, 1.0)).xyz), 0.0006, 0.0032);
       #include <skinning_vertex>`,
     );
   };
