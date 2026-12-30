@@ -100,6 +100,7 @@ export class ThreeRenderer implements CharacterRenderer {
   private lights: { light: THREE.Light; intensity: number; position: THREE.Vector3; color: THREE.Color }[] = [];
   private readonly filters = new CharacterFilters();
   private environmentIntensity = 1;
+  private pointer: AbortController | null = null;
   private windTime = 0;
   private readonly wind = new THREE.Vector3();
   /** Spring bones under the character root. */
@@ -367,6 +368,7 @@ export class ThreeRenderer implements CharacterRenderer {
         return { light, intensity: light.intensity, position: light.position.clone(), color: light.color.clone() };
       });
 
+    if (this.pack.look && this.options.controls !== false) this.follow(renderer.domElement);
     if (this.canDrag) this.listen(renderer.domElement); // before the orbit controls, to have the first say
 
     if (this.options.controls !== false) {
@@ -401,6 +403,22 @@ export class ThreeRenderer implements CharacterRenderer {
     this.camera.updateMatrixWorld();
     this.raycaster.setFromCamera(at, this.camera);
     return this.raycaster;
+  }
+
+  /** Lets the eyes follow the mouse, also beside the picture. */
+  private follow(canvas: HTMLCanvasElement): void {
+    const { signal } = (this.pointer = new AbortController());
+    const away = () => this.pack.look!(this.root, null);
+    window.addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      if (!this.view.lookAtPointer || !canvas.isConnected) return away();
+      const { ray } = this.aim(event);
+      const head = (this.anchors.get('head') ?? this.root).getWorldPosition(new THREE.Vector3());
+      // The pointer hangs in the air between the head and the viewer.
+      this.pack.look!(this.root, ray.at(ray.origin.distanceTo(head) * 0.78, new THREE.Vector3()));
+      this.loop();
+    }, { signal, passive: true });
+    document.documentElement.addEventListener('pointerleave', away, { signal });
   }
 
   private listen(canvas: HTMLCanvasElement): void {
@@ -1033,6 +1051,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.stage?.dispose();
     this.observer?.disconnect();
     this.controls?.dispose();
+    this.pointer?.abort();
     for (const entry of this.slots.values()) disposeObject(entry.object);
     this.slots.clear();
     this.faceTexture?.dispose();

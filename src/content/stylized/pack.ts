@@ -293,6 +293,7 @@ class Figure {
   private moveSkin: () => void = () => {};
   private readonly toFrame = new THREE.Matrix4();
   /** Stands in for all the strands: they lean the way this one spring bone does. */
+  private lookingAt: THREE.Vector3 | null = null;
   private readonly hairSpring = springJoint(0.2, { stiffness: 6, drag: 0.16, gravity: 0, maxAngle: 0.55, collide: false });
   private readonly hairSway = { value: new THREE.Vector3() };
   /** Stands in for the painted head, with its hair, eyes and mouth. */
@@ -862,17 +863,29 @@ class Figure {
     return null;
   }
 
+  /** Anime: where the eyes look, in world space. */
+  look(at: THREE.Vector3 | null): void {
+    this.lookingAt = at;
+  }
+
   /** Leans the hair and runs the cloth. Inertia is measured in `frame`'s space, or in the world. */
   simulate(dt: number, frame?: THREE.Object3D, wind?: THREE.Vector3): boolean {
     this.hairSway.value.copy(HANG).applyQuaternion(this.hairSpring.quaternion).sub(HANG);
     this.group.updateWorldMatrix(true, true);
+    let faceMoves = false;
+    if (this.animeHead) {
+      // From the world into the bind pose, which the head is made in.
+      const { head } = this.bones;
+      this.animeHead.gaze.at = this.lookingAt && head!.worldToLocal(this.lookingAt.clone()).add(v3(this.info.joints.head!));
+      faceMoves = this.animeHead.step(dt);
+    }
     const shifted = this.soft?.update(dt, frame) ?? false;
     if (shifted) this.moveSkin();
     const clothStill = !this.sheets.length || (!this.clothOn && this.clothFlat);
     const drawn = new Set<object>();
     const moving = clothStill ? false : this.swing(dt, shifted, drawn, frame, wind);
     if (shifted) for (const part of this.overSoft) if (!drawn.has(part)) part.move(null);
-    return moving || shifted;
+    return moving || shifted || faceMoves;
   }
 
   /** Runs the cloth, and adds the garments it drew to `drawn`. */
@@ -1585,11 +1598,17 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       const group = root.getObjectByName('human');
       return (group && figures.get(group)?.simulate(dt, frame, wind)) ?? false;
     },
+    ...(options.anime ? {
+      look(root, at) {
+        const group = root.getObjectByName('human');
+        if (group) figures.get(group)?.look(at);
+      },
+    } satisfies Pick<ThreePack, 'look'> : {}),
     grab(root, hit) {
       const group = root.getObjectByName('human');
       return (group && figures.get(group)?.grab(hit)) ?? null;
     },
-    viewOptions: ['clothPhysics', 'clothLooseness', 'bodyPhysics', 'bodySoftness', 'fabricDetail', ...(options.anime ? (['cinematic'] as const) : (['skinDetail'] as const)), 'shadows'],
+    viewOptions: ['clothPhysics', 'clothLooseness', 'bodyPhysics', 'bodySoftness', 'fabricDetail', ...(options.anime ? (['cinematic', 'lookAtPointer'] as const) : (['skinDetail'] as const)), 'shadows'],
     setOptions(root, options) {
       const group = root.getObjectByName('human');
       if (group) figures.get(group)?.setOptions(options);

@@ -56,6 +56,11 @@ export interface FaceUniforms {
   facePaint: { value: THREE.Texture | null };
   /** x, y, cell and mirror of each feature, see `faceCells`. */
   faceCells: { value: THREE.Vector4[] };
+  /** The cells before the last change, and how far each feature has come from there, 0 to 1. */
+  faceWas: { value: THREE.Vector4[] };
+  faceNow: { value: number[] };
+  /** How far the irises have moved, cm: toward the character's left, and up. */
+  faceGaze: { value: THREE.Vector2 };
 }
 
 /** The head casts its shadow from a little inside, so it falls on the neck and clothes but not in ragged patches on the face, whose shade is drawn. */
@@ -128,9 +133,29 @@ export function faceMaterial(map: THREE.Texture, uniforms: FaceUniforms): THREE.
         uniform sampler2D faceAtlas;
         uniform sampler2D facePaint;
         uniform vec4 faceCells[5];
+        uniform vec4 faceWas[5];
+        uniform float faceNow[5];
+        uniform vec2 faceGaze;
         ${FACE_LIGHT}
         // Sheets are premultiplied and mixed as painted, in sRGB.
-        void over(inout vec3 color, vec4 top) { color = color * (1.0 - top.a) + top.rgb; }`,
+        void over(inout vec3 color, vec4 top) { color = color * (1.0 - top.a) + top.rgb; }
+        vec4 feature(int i, vec4 cell, vec2 onFace, float aside, vec2 gx, vec2 gy) {
+          vec2 sheet = vec2(${columns.toFixed(1)}, ${rows.toFixed(1)});
+          vec2 from = onFace - cell.xy;
+          if (i < 2) {
+            float outward = from.x * sign(cell.x);
+            float edge = mix(-3.0, -1.35 + 0.22 * from.y * from.y, aside);
+            if (outward < edge) return vec4(0.0);
+            from.x = sign(cell.x) * mix(outward, -0.35 + (outward + 1.35) * 0.76, aside);
+            // The iris slides along between the lids; lids and corners stay.
+            vec2 out_ = abs(from + vec2(0.0, 0.4));
+            from -= faceGaze * (1.0 - aside) * (1.0 - smoothstep(0.75, 1.8, out_.x)) * (1.0 - smoothstep(0.55, 1.25, out_.y));
+          }
+          vec2 d = from / vec2(${cm[0].toFixed(2)}, ${cm[1].toFixed(2)}) * vec2(cell.w, 1.0);
+          if (abs(d.x) >= 0.5 || abs(d.y) >= 0.5) return vec4(0.0);
+          vec2 at = vec2(mod(cell.z, sheet.x) + 0.5 + d.x, sheet.y - floor(cell.z / sheet.x + 0.001) - 0.5 + d.y) / sheet;
+          return textureGrad(faceAtlas, at, gx, gy);
+        }`,
       )
       .replace(
         '#include <map_fragment>',
@@ -143,19 +168,9 @@ export function faceMaterial(map: THREE.Texture, uniforms: FaceUniforms): THREE.
         // From the side an eye is a wedge: it opens straight up from the front of the iris and closes toward the ear.
         float aside = 1.0 - smoothstep(0.12, 0.5, dot(normalize(vAhead), normalize(vViewPosition)));
         for (int i = 0; i < 5; i++) {
-          vec4 cell = faceCells[i];
-          vec2 from = onFace - cell.xy;
-          if (i < 2) {
-            float outward = from.x * sign(cell.x);
-            float edge = mix(-3.0, -1.35 + 0.22 * from.y * from.y, aside);
-            if (outward < edge) continue;
-            from.x = sign(cell.x) * mix(outward, -0.35 + (outward + 1.35) * 0.76, aside);
-          }
-          vec2 d = from / cellSize * vec2(cell.w, 1.0);
-          if (abs(d.x) < 0.5 && abs(d.y) < 0.5) {
-            vec2 at = vec2(mod(cell.z, sheet.x) + 0.5 + d.x, sheet.y - floor(cell.z / sheet.x + 0.001) - 0.5 + d.y) / sheet;
-            over(face, textureGrad(faceAtlas, at, gx, gy));
-          }
+          vec4 now = feature(i, faceCells[i], onFace, aside, gx, gy);
+          if (faceNow[i] < 1.0) now = mix(feature(i, faceWas[i], onFace, aside, gx, gy), now, faceNow[i]);
+          over(face, now);
         }
         over(face, texture2D(facePaint, vMapUv));
         // Behind the face there is only skin, the color itself.
@@ -197,11 +212,11 @@ export function strandTexture(): THREE.Texture {
 }
 
 /** Hair with strands, darker roots and a ring of shine. `flex` and `sway` are those of `swayingHair`. */
-export function hairMaterial(strands: THREE.Texture, sway: { value: THREE.Vector3 }, pinch: HairPinch): THREE.MeshStandardMaterial {
+export function hairMaterial(strands: THREE.Texture, sway: { value: THREE.Vector3 }, pinch: HairPinch, lag: { value: THREE.Vector3 }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ map: strands, side: THREE.DoubleSide, roughness: 1, vertexColors: true });
   material.userData.tintChannel = 'hair';
   material.onBeforeCompile = (shader) => {
-    swayShader(shader, sway, pinch, false);
+    swayShader(shader, sway, pinch, false, lag);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float ring;\nvarying float vRing;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRing = ring;');
@@ -227,11 +242,11 @@ export function hairMaterial(strands: THREE.Texture, sway: { value: THREE.Vector
  * The drawn line: the same shape a little larger, seen from inside. It stays
  * about as thick on screen from close up to a full figure.
  */
-export function inkMaterial(tone: 'skin' | 'hair', sway?: { value: THREE.Vector3 }, pinch?: HairPinch): THREE.MeshBasicMaterial {
+export function inkMaterial(tone: 'skin' | 'hair', sway?: { value: THREE.Vector3 }, pinch?: HairPinch, lag?: { value: THREE.Vector3 }): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ side: THREE.BackSide });
   material.userData = { tintChannel: tone, shade: tone === 'skin' ? 0.13 : 0.22 };
   material.onBeforeCompile = (shader) => {
-    if (sway && pinch) swayShader(shader, sway, pinch, false);
+    if (sway && pinch) swayShader(shader, sway, pinch, false, lag);
     shader.vertexShader = shader.vertexShader.replace(
       '#include <skinning_vertex>',
       `transformed += normal * clamp(0.0006 * distance(cameraPosition, (modelMatrix * vec4(position, 1.0)).xyz), 0.0006, 0.0032);

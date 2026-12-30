@@ -50,19 +50,23 @@ export function swayingHair<T extends THREE.Material>(material: T, sway: { value
   return material;
 }
 
-/** The vertex shader of swaying, pullable strands. `solid` keeps them out of the head by their normals. */
-export function swayShader(shader: THREE.WebGLProgramParametersWithUniforms, sway: { value: THREE.Vector3 }, pinch: HairPinch, solid: boolean): void {
+/**
+ * The vertex shader of swaying, pullable strands. `solid` keeps them out of the head by their normals.
+ * With `lag`, a later copy of the sway, the ends trail behind and clumps don't all move alike.
+ */
+export function swayShader(shader: THREE.WebGLProgramParametersWithUniforms, sway: { value: THREE.Vector3 }, pinch: HairPinch, solid: boolean, lag?: { value: THREE.Vector3 }): void {
   shader.uniforms.hairSway = sway;
+  if (lag) shader.uniforms.hairLag = lag;
   shader.uniforms.pinchAt = pinch.at;
   shader.uniforms.pinchBy = pinch.by;
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float flex;\nuniform vec3 hairSway, pinchAt, pinchBy;')
+    .replace('#include <common>', '#include <common>\nattribute float flex;\nuniform vec3 hairSway, hairLag, pinchAt, pinchBy;')
     .replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
         vec3 pinchFrom = position - pinchAt;
         float pinched = max(0.0, 1.0 - dot(pinchFrom, pinchFrom) / ${(PINCH_RADIUS ** 2).toFixed(6)});
-        vec3 swayBy = hairSway * flex + pinchBy * pinched * pinched * min(1.0, flex / ${PINCH_FLEX.toFixed(3)});
+        vec3 swayBy = ${lag ? 'mix(hairSway, hairLag, smoothstep(0.01, 0.1, flex)) * (1.0 + 0.3 * sin(position.x * 80.0 + position.z * 60.0))' : 'hairSway'} * flex + pinchBy * pinched * pinched * min(1.0, flex / ${PINCH_FLEX.toFixed(3)});
         transformed += swayBy${solid ? ' - normal * min(0.0, dot(swayBy, normal)) * 0.8' : ''};`,
     );
 }

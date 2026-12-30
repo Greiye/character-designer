@@ -9,7 +9,7 @@ import type { FaceFrame } from '../skin/chart';
 import type { SkinLayer } from '../skin/layer';
 import type { BodyInfo } from '../stylized/human';
 import type { HairPinch } from '../stylized/materials';
-import { atlasKey, baseKey, drawFaceAtlas, drawFaceBase, faceCells } from './face';
+import { atlasKey, baseKey, drawFaceAtlas, drawFaceBase, faceCells, type FaceCell } from './face';
 import { hairGeometry, inkGeometry } from './hair';
 import { EYE_X, EYE_Y, MOUTH_Y, TOP, headGeometry, paintArea, type HeadFrame } from './head';
 import { animeShading, faceMaterial, hairMaterial, inkMaterial, innerShadow, strandTexture, type FaceUniforms, type Tone } from './shading';
@@ -170,6 +170,9 @@ export interface AnimeOptions {
   faceAtlas?: string;
 }
 
+/** Seconds in which eyes, mouth and brows change over. */
+const FADE = [0.05, 0.05, 0.08, 0.16, 0.16];
+
 type AddMesh = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material) => THREE.SkinnedMesh;
 
 function sheet(canvas: HTMLCanvasElement | HTMLImageElement): THREE.Texture {
@@ -203,12 +206,13 @@ export class AnimeHead {
   private readonly hairInk: THREE.Material;
   private readonly keys: Record<string, string> = {};
   private readonly hair = new Map<string, THREE.SkinnedMesh>();
+  private readonly lag = { value: new THREE.Vector3() };
   private customAtlas: Promise<HTMLImageElement | null> | null = null;
 
   constructor(
     info: BodyInfo,
     private readonly add: AddMesh,
-    sway: { value: THREE.Vector3 },
+    private readonly sway: { value: THREE.Vector3 },
     pinch: HairPinch,
     private readonly options: AnimeOptions,
     /** Tattoos and the like, for the neck. */
@@ -223,14 +227,17 @@ export class AnimeHead {
       faceAtlas: { value: sheet(this.atlas) },
       facePaint: { value: sheet(this.paint) },
       faceCells: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, -99, 0, 1)) },
+      faceWas: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, -99, 0, 1)) },
+      faceNow: { value: [1, 1, 1, 1, 1] },
+      faceGaze: { value: new THREE.Vector2() },
     };
     this.uniforms.facePaint.value!.needsUpdate = true;
-    this.hairMaterial = hairMaterial(this.strands, sway, pinch);
+    this.hairMaterial = hairMaterial(this.strands, sway, pinch, this.lag);
     this.face = this.add('face', this.skin(new THREE.BufferGeometry()), details.patch(faceMaterial(this.baseMap, this.uniforms)));
     this.face.userData.skin = details;
     this.face.customDepthMaterial = innerShadow();
     this.faceInk = this.ink('face.ink', new THREE.BufferGeometry(), inkMaterial('skin'));
-    this.hairInk = inkMaterial('hair', sway, pinch);
+    this.hairInk = inkMaterial('hair', sway, pinch, this.lag);
   }
 
   private ink(name: string, geometry: THREE.BufferGeometry, material: THREE.Material): THREE.SkinnedMesh {
@@ -262,6 +269,61 @@ export class AnimeHead {
   /** Whether this mesh is hair that can be pulled. */
   isHair(mesh: THREE.Object3D): boolean {
     return mesh === this.hair.get('hair');
+  }
+
+  /** Where the eyes look, in the head's space, or null for straight ahead. */
+  readonly gaze: { at: THREE.Vector3 | null } = { at: null };
+  private readonly glance = { at: new THREE.Vector2(), next: 1.5 };
+  private lastStep = -1e9;
+
+  /** Moves the eyes and fades the last change of the face. Returns whether anything moved. */
+  step(dt: number): boolean {
+    this.lastStep = performance.now();
+    let moving = false;
+    const now = this.uniforms.faceNow.value;
+    now.forEach((t, i) => {
+      if (t >= 1) return;
+      now[i] = Math.min(1, t + dt / FADE[i]!);
+      moving = true;
+    });
+    // Nobody stares: now and then the eyes jump a little.
+    const { glance } = this;
+    if ((glance.next -= dt) < 0) {
+      const away = Math.random() < 0.3 ? 0.2 : 0.06;
+      glance.at.set((Math.random() * 2 - 1) * away, (Math.random() * 2 - 1) * away * 0.3);
+      glance.next = 0.8 + Math.random() * 2.4;
+    }
+    const to = glance.at.clone();
+    const { at } = this.gaze;
+    if (at) {
+      const eye = this.frame.chin + (EYE_Y * (this.frame.size ?? 1)) / 100;
+      const [x, y, z] = [at.x, at.y - eye, Math.max(0.15, at.z - this.frame.z)];
+      to.multiplyScalar(0.4);
+      to.x += Math.max(-1, Math.min(1, Math.atan2(x, z) / 0.7)) * 0.42;
+      to.y += Math.max(-1, Math.min(1, Math.atan2(y, z) / 0.6)) * 0.16;
+    }
+    // The ends of the hair come after the rest.
+    const trail = this.sway.value.distanceToSquared(this.lag.value);
+    this.lag.value.lerp(this.sway.value, 1 - Math.exp(-dt * 7));
+    const eyes = this.uniforms.faceGaze.value;
+    const before = eyes.clone();
+    eyes.lerp(to, 1 - Math.exp(-dt * 22));
+    return before.distanceToSquared(eyes) > 1e-7 || trail > 1e-5 || moving;
+  }
+
+  /** Sets which cells make the face. While frames are being drawn, changed features fade over. */
+  private setCells(cells: readonly FaceCell[]): void {
+    const { faceCells: now, faceWas: was, faceNow: t } = this.uniforms;
+    const live = performance.now() - this.lastStep < 250;
+    cells.forEach((cell, i) => {
+      const old = now.value[i]!;
+      if (old.z !== cell[2] || old.w !== cell[3]) {
+        // Mid-fade, what shows most is where the next one starts.
+        if (t.value[i]! >= 0.5) was.value[i]!.copy(old);
+        t.value[i] = live ? 0 : 1;
+      }
+      old.set(...cell);
+    });
   }
 
   private changed(what: string, key: string): boolean {
@@ -298,7 +360,7 @@ export class AnimeHead {
       drawFaceBase(this.base.getContext('2d')!, character);
       this.baseMap.needsUpdate = true;
     }
-    faceCells(character, state).forEach((cell, i) => this.uniforms.faceCells.value[i]!.set(...cell));
+    this.setCells(faceCells(character, state));
     if (this.changed('atlas', this.options.faceAtlas ?? atlasKey(character))) {
       if (this.options.faceAtlas) {
         const image = await (this.customAtlas ??= loadImage(this.options.faceAtlas));
