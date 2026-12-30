@@ -61,9 +61,9 @@ describe('low-poly figure', () => {
     for (const { id: body } of registry.partsFor('body')) {
       const count = triangles(make(wearing({ ...bare, body })));
       expect(count, body).toBeGreaterThan(1200);
-      expect(count, body).toBeLessThan(7000);
+      expect(count, body).toBeLessThan(3500);
     }
-    for (let seed = 0; seed < 12; seed++) expect(triangles(make(randomizeCharacter(registry, plain, createRng(seed)))), `seed ${seed}`).toBeLessThan(18000);
+    for (let seed = 0; seed < 12; seed++) expect(triangles(make(randomizeCharacter(registry, plain, createRng(seed)))), `seed ${seed}`).toBeLessThan(10000);
   }, 30_000);
 
   it('recolors by moving texture coordinates only', () => {

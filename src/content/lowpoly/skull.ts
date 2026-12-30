@@ -93,14 +93,15 @@ export function faceDepth(x: number, y: number, female: boolean): number {
   return middle + c ** BOX * (front - middle) + relief(x, y, female) * Math.min(1, Math.max(0, (c - 0.1) / 0.4));
 }
 
-const HALF = [0.006, 0.013, 0.02, 0.027, 0.035, 0.044, 0.054, 0.066, 0.08, 0.097, 0.118, 0.143, 0.172, 0.205, 0.245, 0.295, 0.35, 0.42];
-/** Around the head, close together over the face. */
-export const FACE_COLUMNS: readonly number[] = [0, ...HALF, 0.5, ...HALF.map((a) => 1 - a).reverse()];
-export const FACE_LINES: readonly number[] = [
-  156, 156.5, 157.2, 158, 158.7, 159.2, 159.65, 160.05, 160.35, 160.7, 161.2, 161.8, 162.2, 162.6, 162.95, 163.35, 163.9, 164.6, 165.3, 166, 166.7, 167.5, 168.4, 169.4, 170.5, 172, 173.6, 175.2, 176.6, 177.8, 178.5, 178.8,
-];
+const HALF = [0.012, 0.024, 0.04, 0.06, 0.085, 0.115, 0.15, 0.19];
+/** Over the face from ear to ear, close together in the middle. */
+export const FACE_COLUMNS: readonly number[] = [...HALF.map((a) => -a).reverse(), 0, ...HALF];
+export const FACE_LINES: readonly number[] = [156, 157.2, 158.5, 159.6, 160.35, 161, 161.9, 162.6, 163.3, 164.4, 165.6, 166.8, 168.2, 169.8, 171.6, 174, 176.4, 178.1, 178.8];
+/** Behind the ears nothing is drawn on the head, so it takes few of the face's lines. */
+export const BACK_COLUMNS: readonly number[] = [0.27, 0.38, 0.5, 0.62, 0.73];
+export const BACK_LINES: readonly number[] = [156, 158.5, 161, 163.3, 166.8, 171.6, 174, 176.4, 178.1, 178.8];
 /** Coarser, for what lies over the head. */
-export const HEAD_SIDES = 20;
+export const HEAD_SIDES = 14;
 export const HEAD_ROWS: readonly number[] = [156, 157.2, 159, 161, 163, 166.4, 170, 173.4, 176.2, 178, 178.8];
 
 /** Older heights were measured on a taller skull. */

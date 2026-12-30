@@ -11,7 +11,7 @@
 import type { SoftBone } from '../humanoid/rig';
 import { humanoidWeights } from '../humanoid/rig';
 import { ARM } from '../humanoid/planes';
-import { FACE_COLUMNS, FACE_LINES, HEAD_ROWS, HEAD_SIDES, faceDepth, skull } from './skull';
+import { BACK_COLUMNS, BACK_LINES, FACE_COLUMNS, FACE_LINES, HEAD_ROWS, HEAD_SIDES, faceDepth, skull } from './skull';
 import { lerp, type Corner, type Paint, type Sculpt, type Vec3, type Weights } from './sculpt';
 
 export type Reshape = (x: number, y: number, z: number) => Vec3;
@@ -165,9 +165,9 @@ export class Body {
 }
 
 export { HEAD_ROWS, HEAD_SIDES } from './skull';
-export const TORSO_SIDES = 20;
-export const ARM_SIDES = 12;
-export const LEG_SIDES = 14;
+export const TORSO_SIDES = 16;
+export const ARM_SIDES = 8;
+export const LEG_SIDES = 10;
 const TABLES = { torso: [TORSO, TORSO_SIDES], neck: [NECK, 8], arm: [ARM_TABLE, ARM_SIDES], leg: [LEG, LEG_SIDES], head: [HEAD_ROWS.map((y) => [y, 0, 0, 0] as const), HEAD_SIDES] } as const;
 export type SurfaceName = keyof typeof TABLES;
 
@@ -256,7 +256,7 @@ export function cut(s: Sculpt, body: Body, name: 'torso' | 'arm' | 'leg', o: Cut
   const [table, sides] = TABLES[name];
   const rows = stops(table, o.from, o.to);
   const grow = typeof o.grow === 'function' ? o.grow : () => o.grow as number;
-  const fine = o.fine ?? 3;
+  const fine = o.fine ?? 2;
   const edge: Paint = { ...o.paint, shade: (o.paint.shade ?? 1) * 0.62, tile: 'plain' };
   interface Point { k: [number, number, number]; keep: number }
   s.piece(() => {
@@ -344,15 +344,15 @@ export function hands(s: Sculpt, body: Body, glove: { paint: Paint; tips: boolea
   /** Along the fingers, out of the back of the hand, toward the thumb. */
   const at = (x: number, y: number, z: number): Vec3 => [0, 1, 2].map((c) => wrist[c]! + k * (x * f[c]! + y * back[c]! + (c === 2 ? z : 0))) as Vec3;
   const slab = (x: number, half: number, thick: number, z = 0, y = 0): Corner[] =>
-    ([[-half, 0], [-half * 0.86, thick * 0.7], [-half * 0.4, thick], [half * 0.4, thick], [half * 0.86, thick * 0.7], [half, 0], [half * 0.84, -thick * 0.75], [half * 0.4, -thick], [-half * 0.4, -thick], [-half * 0.84, -thick * 0.75]] as const).map(([u, v]) => ({ p: at(x, y + v, z + u), w }));
-  const round = [[-1, -0.35], [-0.5, -1], [0.5, -1], [1, -0.35], [0.62, 0.9], [-0.62, 0.9]] as const;
+    ([[-half, 0], [-half * 0.7, thick * 0.9], [half * 0.7, thick * 0.9], [half, 0], [half * 0.7, -thick * 0.9], [-half * 0.7, -thick * 0.9]] as const).map(([u, v]) => ({ p: at(x, y + v, z + u), w }));
+  const round = [[-1, 0], [0, -1.05], [1, 0], [0.62, 0.9], [-0.62, 0.9]] as const;
   s.both(() => {
     const palm = glove?.paint ?? skin;
-    s.loft([slab(-1.6, 2.7 + grow, 2.4 + grow), slab(1.4, 3.3 + grow, 2.35 + grow, 0.2), slab(4.2, 3.9 + grow, 2.1 + grow, 0.15), slab(6.6, 4 + grow, 1.6 + grow, 0.05), slab(8, 3.75 + grow, 1.15 + grow, 0, -0.1)], palm, { start: true, end: true });
+    s.loft([slab(-1.6, 2.7 + grow, 2.4 + grow), slab(2.4, 3.6 + grow, 2.3 + grow, 0.18), slab(6.2, 4 + grow, 1.7 + grow, 0.05), slab(8, 3.75 + grow, 1.15 + grow, 0, -0.1)], palm, { start: true, end: true });
     const finger = (path: Vec3[], size: number, out: Vec3) =>
       s.loft(
         path.map((p, i) => {
-          const taper = size * [1, 0.98, 0.86, 0.68, 0.34][i]! + (glove && (glove.tips || i < 2) ? 0.15 : 0);
+          const taper = size * [1, 0.98, 0.84, 0.42][i]! + (glove && (glove.tips || i < 2) ? 0.15 : 0);
           return round.map(([u, v]): Corner => ({ p: at(p[0] + out[0] * u * taper, p[1] + out[1] * u * taper + v * taper * 0.9, p[2] + out[2] * u * taper), w }));
         }),
         (i) => (glove && (glove.tips || i < 1) ? glove.paint : skin),
@@ -360,9 +360,9 @@ export function hands(s: Sculpt, body: Body, glove: { paint: Paint; tips: boolea
       );
     for (const [z, length] of [[2.95, 7.2], [0.98, 8], [-1, 7.5], [-2.9, 6]] as const) {
       // Relaxed: each joint bends a little more toward the palm.
-      finger([[6.8, 0, z], [7 + length * 0.38, -0.3, z * 1.05], [7 + length * 0.69, -1.2, z * 1.04], [7 + length * 0.9, -2.6, z * 1.02], [7 + length * 0.95, -3.2, z * 1.02]], 1, [0, 0, 1]);
+      finger([[6.8, 0, z], [7 + length * 0.38, -0.3, z * 1.05], [7 + length * 0.72, -1.4, z * 1.04], [7 + length * 0.95, -3.1, z * 1.02]], 1, [0, 0, 1]);
     }
-    finger([[1.6, -0.9, 2.3], [4.2, -1.7, 3.9], [7, -2.6, 4.9], [9.4, -3.2, 5.3], [10.3, -3.4, 5.2]], 1.3, [0.75, 0, -0.66]);
+    finger([[1.6, -0.9, 2.3], [4.2, -1.7, 3.9], [7.4, -2.7, 5], [10.2, -3.4, 5.2]], 1.3, [0.75, 0, -0.66]);
     if (glove) {
       const cuff = (x: number, r: number) => slab(x, 3.5 * r, 2.9 * r);
       s.loft([cuff(-3.4, 1.12), cuff(-0.6, 1.06), cuff(-0.4, 0.9)], { ...glove.paint, shade: 0.72, tile: 'stitch' });
@@ -438,7 +438,7 @@ export function feet(s: Sculpt, body: Body, paint: Paint, o: { grow: number; toe
 }
 
 /** An ear's rim seen from the side: [forward, up], from the front of the lobe. */
-const EAR = [[0.55, -2.5], [-0.15, -2.75], [-0.8, -2.2], [-1.15, -1.1], [-1.55, 0.2], [-1.6, 1.5], [-1.05, 2.5], [-0.1, 2.85], [0.8, 2.3], [1.05, 1.1], [0.95, -0.4], [0.85, -1.6]] as const;
+const EAR = [[0.4, -2.7], [-0.7, -2.4], [-1.2, -1], [-1.65, 0.9], [-1, 2.55], [0.2, 2.8], [1.05, 1.5], [0.95, -1]] as const;
 const earRing = (body: Body, k: number, x: number, lean: number, shade = 1): Corner[] => EAR.map(([z, y]) => ({ ...body.onHead([x - z * lean, 166 + y * k, 0.9 + z * k]), k: shade }));
 
 /** The hollow of a round ear, redder than the skin around it. */
@@ -446,11 +446,33 @@ export function earHollow(s: Sculpt, body: Body, color: string): void {
   s.both(() => s.loft([earRing(body, 0.68, 7.88, 0.36), earRing(body, 0.5, 7.7, 0.32, 0.86)], { color, crease: 20 }, { end: true }));
 }
 
+/** Close-set corners over the face, few behind it; along the ears each strip of the back fans out to the face's lines. */
+function skullMesh(s: Sculpt, body: Body, skin: Paint): void {
+  const front = FACE_LINES.map((y) => FACE_COLUMNS.map((a) => body.head(a, y)));
+  const back = BACK_LINES.map((y) => BACK_COLUMNS.map((a) => body.head(a, y)));
+  const last = FACE_COLUMNS.length - 1;
+  s.piece(() => {
+    s.loft(front, skin, { closed: false });
+    s.loft(back, skin, { closed: false });
+    for (let r = 1; r < back.length; r++) {
+      const [lo, hi] = [back[r - 1]!, back[r]!];
+      const [from, to] = [FACE_LINES.indexOf(BACK_LINES[r - 1]!), FACE_LINES.indexOf(BACK_LINES[r]!)];
+      for (let i = from; i < to; i++) {
+        s.tri(skin, front[i]![last]!, lo[0]!, front[i + 1]![last]!);
+        s.tri(skin, lo[lo.length - 1]!, front[i]![0]!, front[i + 1]![0]!);
+      }
+      s.tri(skin, front[to]![last]!, lo[0]!, hi[0]!);
+      s.tri(skin, lo[lo.length - 1]!, front[to]![0]!, hi[hi.length - 1]!);
+    }
+    for (const [f, b] of [[front[0]!, back[0]!], [front[front.length - 1]!, back[back.length - 1]!]] as const) s.fan([...f, ...b], skin);
+  });
+}
+
 /** Head, ears and neck. The features are painted on by `features.ts`. */
 export function head(s: Sculpt, body: Body, ears?: Vec3 | null): void {
   const skin: Paint = { tint: 'skin', crease: 70, occlusion: 0.55 };
-  wrap(s, body, 'neck', { from: 145.5, to: 163, grow: 0, sides: 16, rows: [145.5, 149, 152, 155, 157.5, 160, 163], paint: skin });
-  s.loft(FACE_LINES.map((y) => FACE_COLUMNS.map((a) => body.head(a, y))), skin, { start: true, end: true });
+  wrap(s, body, 'neck', { from: 145.5, to: 163, grow: 0, sides: 10, rows: [145.5, 149, 152, 157.5, 163], paint: skin });
+  skullMesh(s, body, skin);
   if (ears) {
     // Pointed: a leaf from the side of the head to the tip.
     const [out, up, back] = ears;
@@ -463,7 +485,7 @@ export function head(s: Sculpt, body: Body, ears?: Vec3 | null): void {
   } else if (ears !== null) {
     s.both(() => {
       const ring = (k: number, x: number, lean: number, shade = 1) => earRing(body, k, x, lean, shade);
-      s.loft([ring(0.8, 6.3, 0.1), ring(0.98, 7.3, 0.36), ring(1, 7.75, 0.4), ring(0.82, 7.8, 0.4)], { ...skin, occlusion: 0.2 });
+      s.loft([ring(0.8, 6.3, 0.1), ring(1, 7.75, 0.4), ring(0.82, 7.8, 0.4)], { ...skin, occlusion: 0.2 });
       s.loft([ring(0.82, 7.8, 0.4, 0.92), ring(0.62, 7.35, 0.3, 0.72)], { ...skin, crease: 20, occlusion: 0.2 }, { end: true });
     });
   }
