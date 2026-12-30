@@ -727,6 +727,40 @@ const BOTTOMS: Record<string, Draw> = {
 
 // ---------------------------------------------------------------- shoes and gloves
 
+/** Laced up the front, to the ankle or the knee. */
+const lacedBoots: Draw = (ctx, c, o) => {
+  const boot = c.shoes;
+  const top = o.shoes!.top;
+  const b = onLeg(ctx, top + 0.4, 0, 6);
+  const { w, h } = b;
+  b.box(0, 0, w, h, boot).strokes(boot, 460, 18, 1.5, undefined, 0.26);
+  if (top > 42) b.shade([[0, 0.25], [1, 0.04]], false, [0, legY(top), w, legY(38.6) - legY(top)]);
+  else b.trim([[0, legY(top - 0.8)], [w, legY(top - 0.8)]], 5, c.straps);
+  b.shade([[0, -0.6], [0.25, 0]], false, [0, legY(38.4), w, legY(20) - legY(38.4)]);
+  b.trim([[0, legY(38.8)], [w, legY(38.8)]], 5, c.outfitSecondary);
+  for (const [d, k] of [[31, 0.4], [20, 0.5], [16.5, 0.6], [13, 0.6]] as const) b.fold([w * 0.16, legY(d)], [w * 0.4, legY(d - 2)], [w * 0.8, legY(d + 0.8)], 6, k);
+  // Laced up the front: half of it at each edge.
+  b.box(0, legY(36.5), 9, h, dark(boot, 0.65)).box(w - 9, legY(36.5), 9, h, dark(boot, 0.65));
+  const cord = mix(c.straps, '#e8d8b8', 0.55);
+  b.lacing(-10, 10, legY(35.5), legY(8), 9, cord, 2.4).lacing(w - 10, w + 10, legY(35.5), legY(8), 9, cord, 2.4);
+  b.trim([[0, legY(25)], [w, legY(25)]], 5, c.straps);
+  b.shade(ROUND_LEG, true);
+  b.done();
+
+  const f = new Brush(ctx, BODY.foot, 7);
+  f.box(0, 0, f.w, f.h, boot).strokes(boot, 90, 12, 0.2, undefined, 0.26);
+  f.shade([[0, 0.3], [0.45, 0.02], [0.8, -0.35], [1, -0.3]]);
+  f.spot(f.w * 0.84, 16, 18, 10, '#fff0d2', 0.35);
+  f.line([[f.w * 0.62, 0], [f.w * 0.68, 34], [f.w * 0.62, 58]], 2, dark(boot, 0.75), 0.9).line([[f.w * 0.65, 0], [f.w * 0.71, 34], [f.w * 0.65, 58]], 1.2, light(boot, 0.4), 0.5);
+  f.lacing(f.w * 0.36, f.w * 0.58, 1, 13, 1, cord);
+  f.box(0, f.h - 17, f.w, 17, dark(boot, 0.78)).line([[0, f.h - 17], [f.w, f.h - 17]], 2.4, light(c.straps, 0.25), 0.9);
+  f.done();
+  const s = new Brush(ctx, BODY.sole, 8);
+  s.box(0, 0, 64, 64, dark(boot, 0.8));
+  for (let i = 4; i < 64; i += 8) s.line([[0, i], [64, i]], 2, dark(boot, 0.95));
+  s.done();
+};
+
 const SHOES: Record<string, Draw> = {
   'shoes.basic': (ctx, c, o) => {
     const shoe = c.shoes;
@@ -747,38 +781,8 @@ const SHOES: Record<string, Draw> = {
     for (let i = 4; i < 64; i += 8) s.line([[0, i], [32, i + 5], [64, i]], 2, dark(rubber, 0.75));
     s.done();
   },
-  'shoes.boots': (ctx, c, o) => {
-    const boot = c.shoes;
-    const top = o.shoes!.top;
-    const b = onLeg(ctx, top + 0.4, 0, 6);
-    const { w, h } = b;
-    b.box(0, 0, w, h, boot).strokes(boot, 460, 18, 1.5, undefined, 0.26);
-    if (top > 42) b.shade([[0, 0.25], [1, 0.04]], false, [0, legY(top), w, legY(38.6) - legY(top)]);
-    else b.trim([[0, legY(top - 0.8)], [w, legY(top - 0.8)]], 5, c.straps);
-    b.shade([[0, -0.6], [0.25, 0]], false, [0, legY(38.4), w, legY(20) - legY(38.4)]);
-    b.trim([[0, legY(38.8)], [w, legY(38.8)]], 5, c.outfitSecondary);
-    for (const [d, k] of [[31, 0.4], [20, 0.5], [16.5, 0.6], [13, 0.6]] as const) b.fold([w * 0.16, legY(d)], [w * 0.4, legY(d - 2)], [w * 0.8, legY(d + 0.8)], 6, k);
-    // Laced up the front: half of it at each edge.
-    b.box(0, legY(36.5), 9, h, dark(boot, 0.65)).box(w - 9, legY(36.5), 9, h, dark(boot, 0.65));
-    const cord = mix(c.straps, '#e8d8b8', 0.55);
-    b.lacing(-10, 10, legY(35.5), legY(8), 9, cord, 2.4).lacing(w - 10, w + 10, legY(35.5), legY(8), 9, cord, 2.4);
-    b.trim([[0, legY(25)], [w, legY(25)]], 5, c.straps);
-    b.shade(ROUND_LEG, true);
-    b.done();
-
-    const f = new Brush(ctx, BODY.foot, 7);
-    f.box(0, 0, f.w, f.h, boot).strokes(boot, 90, 12, 0.2, undefined, 0.26);
-    f.shade([[0, 0.3], [0.45, 0.02], [0.8, -0.35], [1, -0.3]]);
-    f.spot(f.w * 0.84, 16, 18, 10, '#fff0d2', 0.35);
-    f.line([[f.w * 0.62, 0], [f.w * 0.68, 34], [f.w * 0.62, 58]], 2, dark(boot, 0.75), 0.9).line([[f.w * 0.65, 0], [f.w * 0.71, 34], [f.w * 0.65, 58]], 1.2, light(boot, 0.4), 0.5);
-    f.lacing(f.w * 0.36, f.w * 0.58, 1, 13, 1, cord);
-    f.box(0, f.h - 17, f.w, 17, dark(boot, 0.78)).line([[0, f.h - 17], [f.w, f.h - 17]], 2.4, light(c.straps, 0.25), 0.9);
-    f.done();
-    const s = new Brush(ctx, BODY.sole, 8);
-    s.box(0, 0, 64, 64, dark(boot, 0.8));
-    for (let i = 4; i < 64; i += 8) s.line([[0, i], [64, i]], 2, dark(boot, 0.95));
-    s.done();
-  },
+  'shoes.boots': lacedBoots,
+  'shoes.laced': lacedBoots,
   // Plain and worn, without laces.
   'shoes.leather': (ctx, c, o) => {
     const boot = c.shoes;

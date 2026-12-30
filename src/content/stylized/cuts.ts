@@ -300,6 +300,15 @@ const CUTS: Record<string, CutDef> = {
   // The plain shaft of a leather boot, over the ankle of the laced one.
   leatherShaft: { from: 'drape', keep: ({ y, along }) => (along >= 0 ? -1 : min(y - 0.13, 0.385 - y)), lift: ({ y }) => 0.013 + 0.004 * ramp(y, 0.3, 0.38), tint: 'shoes', mat: 'leather' },
   leatherTop: { from: 'drape', keep: ({ y, along }) => (along >= 0 ? -1 : min(y - 0.366, 0.388 - y)), lift: 0.0185, tint: 'shoes', mat: 'leather', shade: 0.72, fine: 3 },
+  // Laced up to under the knee, with a trimmed edge.
+  lacedShaft: { from: 'drape', keep: ({ y, along }) => (along >= 0 ? -1 : min(y - 0.13, 0.44 - y)), lift: ({ y }) => 0.012 + 0.004 * ramp(y, 0.34, 0.43), tint: 'shoes', mat: 'leather' },
+  lacedShaftTop: { from: 'drape', keep: ({ y, along }) => (along >= 0 ? -1 : min(y - 0.42, 0.443 - y)), lift: 0.018, tint: 'outfitSecondary', mat: 'cloth', fine: 3 },
+  lacedTongue: { from: 'drape', keep: (s) => (s.along >= 0 || s.z < 0 ? -1 : min(s.y - 0.15, 0.418 - s.y, 0.017 - Math.abs(across(s)) * 0.058)), lift: ({ y }) => 0.0135 + 0.004 * ramp(y, 0.34, 0.43), tint: 'shoes', mat: 'leather', shade: 0.45, fine: 3 },
+  lacedStrap: { from: 'drape', keep: ({ y, along }) => (along >= 0 ? -1 : 0.009 - Math.abs(y - 0.272)), lift: 0.017, tint: 'straps', mat: 'webbing', fine: 3 },
+  // Long gloves, up to under the elbow.
+  gloveLong: { from: 'drape', keep: ({ along }) => min(along - 0.5, 0.97 - along) * ARM, lift: 0.006, tint: 'gloves', mat: 'leather', weave: 'arm', fine: 1 },
+  gloveLongTop: { from: 'drape', keep: ({ along }) => min(along - 0.495, 0.535 - along) * ARM, lift: 0.009, tint: 'gloves', mat: 'leather', shade: 0.7, weave: 'arm', fine: 3 },
+  gloveLongStrap: { from: 'drape', keep: ({ along }) => Math.max(0.018 - Math.abs(along - 0.66), 0.018 - Math.abs(along - 0.81)) * ARM, lift: 0.009, tint: 'straps', mat: 'webbing', fine: 3 },
   denimCuff: { from: 'pants', keep: ({ y }) => min(y - 0.73, 0.758 - y), lift: 0.0035, tint: 'pants', mat: 'canvas', shade: 1.3, fine: 1 },
   denimWaist: { from: 'drape', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 0.85, 0.974 - s.y)), lift: 0.0055, tint: 'pants', mat: 'canvas', shade: 0.86 },
   skirt: { from: 'robeSkirt', keep: ({ y }) => min(y - 0.56, 0.992 - y), lift: (s) => 0.022 * ramp(0.95 - s.y, 0, 0.36) - close(s), tint: 'pants', mat: 'canvas', fine: 1 },
@@ -323,6 +332,7 @@ const KNOTS: Record<string, KnotDef> = {
   trunksCord: { at: { x: 0, y: 0.95, z: 0.13 }, lift: 0.011, tint: 'outfitSecondary', mat: 'webbing', tubes: [lump(0.007), cord(1, 0.075), cord(-1, 0.085)] },
   waistcoatButton: { at: { x: 0.012, y: 1.06, z: 0.13 }, lift: 0.02, tint: 'straps', mat: 'leather', tubes: [lump(0.0075), ...[0.055, -0.055, -0.11].map((dy) => lump(0.0075).map(([x, y, z, w, t]) => [x, y + dy, z, w, t] as const))] },
   corsetLace: { at: { x: 0, y: 1.05, z: 0.13 }, lift: 0.021, tint: 'accent', mat: 'webbing', tubes: [-0.085, -0.05, -0.015, 0.02, 0.055].flatMap((dy) => [1, -1].map((s) => [[-0.02 * s, dy, 0, 0.0026, 0.002], [0, dy + 0.0165, 0.002, 0.0026, 0.002], [0.02 * s, dy + 0.033, 0, 0.0026, 0.002]] as const)) },
+  ...Object.fromEntries([0.17, 0.21, 0.31, 0.35, 0.39].map((y, i) => [`shaftLace${i}`, { at: { x: 0.109, y, z: 0.1 }, lift: 0.019, tint: 'straps', mat: 'webbing', shade: 3.2, both: true, tubes: [1, -1].map((s) => [[-0.018 * s, -0.013, -0.002, 0.0026, 0.002], [0, 0, 0.001, 0.0026, 0.002], [0.018 * s, 0.013, -0.002, 0.0026, 0.002]] as const) } satisfies KnotDef])),
   apronBow: { at: { x: 0, y: 1.005, z: 0.13 }, lift: 0.048, tint: 'outfitSecondary', mat: 'webbing', shade: 0.72, tubes: [lump(0.009), ...[1, -1].flatMap((s) => [[[0, 0, 0, 0.004, 0.003], [s * 0.025, 0.012, 0.004, 0.004, 0.003], [s * 0.042, 0.002, 0.004, 0.004, 0.003], [s * 0.03, -0.014, 0.004, 0.004, 0.003], [0, 0, 0, 0.004, 0.003]], [[0, 0, 0, 0.004, 0.003], [s * 0.014, -0.05, 0.005, 0.004, 0.003], [s * 0.012, -0.11, 0.008, 0.004, 0.003]]] as const)] },
   apronTie: { at: { x: 0, y: 1.005, z: -0.1 }, lift: 0.048, tint: 'outfitSecondary', mat: 'webbing', shade: 0.72, tubes: [lump(0.009), ...[1, -1].map((s) => [[0, 0, 0, 0.004, 0.003], [s * 0.016, -0.07, -0.006, 0.005, 0.003], [s * 0.012, -0.17 - s * 0.02, -0.01, 0.005, 0.003]] as const)] },
   tiedKnot: { at: { x: 0, y: 1.22, z: 0.14 }, lift: 0.018, tint: 'outfitPrimary', mat: 'linen', shade: 0.97, tubes: [lump(0.019), end(1, 0.045, -0.085, 0.015), end(-1, 0.038, -0.095, 0.015)] },

@@ -144,11 +144,21 @@ export const ICONS_2D: Record<string, LayerDef[]> = {
   'shoes.barefoot': icon([shape(FOOT) + line('M 372 452 Q 392 452 402 462', SHADE), 'skin']),
   'shoes.basic': icon([shape(SHOE) + shape('M 106 480 H 408 V 506 H 106 Z', SHADE) + line('M 236 392 L 262 366') + line('M 264 406 L 288 380'), 'shoes']),
   'shoes.leather': icon([shape(BOOT) + shape('M 118 500 H 422 V 526 H 118 Z', DEEP) + shape('M 118 160 H 268 V 192 H 118 Z', SHADE) + line('M 140 384 Q 200 400 250 372') + line('M 170 424 Q 236 432 276 404'), 'shoes']),
+  'shoes.laced': icon(
+    [shape('M 118 92 H 270 L 256 356 Q 270 398 330 408 Q 410 424 416 486 V 520 H 124 Z') + shape('M 118 500 H 422 V 526 H 118 Z', DEEP) + [150, 185, 220, 255, 290, 325].map((y) => line(`M 204 ${y} L 252 ${y + 26} M 252 ${y} L 204 ${y + 26}`, DEEP, 5)).join(''), 'shoes'],
+    [shape('M 114 84 H 274 V 116 H 114 Z'), 'outfitSecondary'],
+    [shape('M 122 372 H 262 V 396 H 122 Z'), 'straps'],
+  ),
   'shoes.boots': icon(
     [shape(BOOT) + shape('M 118 500 H 422 V 534 H 118 Z', DEEP) + [210, 250, 290, 330].map((y) => line(`M 196 ${y} H 256`, DEEP, 5)).join(''), 'shoes'],
     [shape('M 334 410 Q 410 426 416 486 V 500 H 330 Q 316 450 334 410 Z'), 'armor'],
   ),
   'gloves.fingerless': icon([shape(FINGERS, LIGHT), 'skin'], [shape(PALM) + shape('M 172 500 H 334 L 330 536 H 174 Z', SHADE), 'gloves']),
+  'gloves.long': icon(
+    [shape('M 196 300 V 206 Q 212 182 228 206 V 170 Q 246 146 264 170 V 166 Q 282 142 300 170 V 206 Q 322 184 340 210 V 300 Z', LIGHT), 'skin'],
+    [shape('M 170 640 L 182 440 L 172 370 L 118 300 Q 112 266 146 274 L 196 310 V 266 H 340 V 370 L 328 440 L 340 640 Z') + shape('M 166 616 H 344 V 646 H 166 Z', SHADE), 'gloves'],
+    [shape('M 176 472 H 334 V 496 H 176 Z') + shape('M 172 556 H 338 V 580 H 172 Z'), 'straps'],
+  ),
   'gloves.full': icon([shape(FINGERS) + shape(PALM) + shape('M 172 500 H 334 L 330 536 H 174 Z', SHADE), 'gloves']),
   'arms.soldier': icon(
     [shape('M 168 350 H 344 V 380 H 168 Z') + shape('M 180 520 H 332 V 548 H 180 Z'), 'straps'],

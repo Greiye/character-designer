@@ -187,7 +187,7 @@ const TOPS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts']
 };
 
 /** Where trouser legs end inside the boots, or null without boots. */
-const tucked = (parts: CharacterData['parts']): number | null => (parts.shoes === 'shoes.boots' ? 21 : parts.shoes === 'shoes.leather' ? 32 : null);
+const tucked = (parts: CharacterData['parts']): number | null => (parts.shoes === 'shoes.boots' ? 21 : parts.shoes === 'shoes.leather' ? 32 : parts.shoes === 'shoes.laced' ? 37 : null);
 
 /** Trousers: hips, and legs with `grow` by height, ending at `cuff`. */
 function trousers(s: Sculpt, body: Body, o: { cuff: number; leg(y: number): number; tile: Paint['tile'] }): void {
@@ -281,6 +281,16 @@ const SHOES: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts'
     feet(s, b, { tint: 'shoes', tile: 'leather' }, { grow: 0.8, heel: true });
     s.both(() => wrap(s, b, 'leg', { from: 7, to: 38, grow: (y) => (y > 34 ? 2.2 : y > 16 ? 1.7 : 1.9), hem: 'to', rows: [7, 12, 18, 25, 32, 36, 38], paint: (y) => ({ tint: 'shoes', shade: y > 36 ? 0.72 : 1, tile: y > 36 ? 'stitch' : 'leather' }) }));
   },
+  // Laced up the front to under the knee.
+  'shoes.laced': (s, b) => {
+    feet(s, b, { tint: 'shoes', tile: 'leather' }, { grow: 0.8, heel: true });
+    s.both(() => {
+      wrap(s, b, 'leg', { from: 7, to: 44, grow: (y) => (y > 38 ? 2.3 : 1.7), hem: 'to', rows: [7, 12, 18, 25, 32, 38, 41.8, 44], paint: (y) => (y > 41.8 ? trim(1, 'stitch') : { tint: 'shoes', tile: 'leather' }) });
+      for (const y of [12.5, 25.5]) wrap(s, b, 'leg', { from: y, to: y + 2.2, grow: 2.2, hem: 'both', paint: { tint: 'straps', tile: 'belt' } });
+      strip(s, b.leg, [[[-0.055, 15.5], [0.055, 15.5]], [[-0.055, 25], [0.055, 25]]], 1.8, 0.3, { tint: 'shoes', shade: 1, tile: 'laces' });
+      strip(s, b.leg, [[[-0.055, 28.4], [0.055, 28.4]], [[-0.055, 35], [0.055, 35]], [[-0.055, 41], [0.055, 41]]], (y) => (y > 38 ? 2.4 : 1.8), 0.3, { tint: 'shoes', shade: 1, tile: 'laces' });
+    });
+  },
   'shoes.boots': (s, b, parts) => {
     // Steel in the armor's color, but plain leather with the cracked plates.
     const trim: Paint = parts.chest === 'chest.plates' ? { tint: 'shoes', shade: 0.8, tile: 'leather' } : { tint: 'armor', tile: 'metal' };
@@ -289,7 +299,7 @@ const SHOES: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts'
       wrap(s, b, 'leg', { from: 7, to: 27, grow: (y) => (y > 23 ? 2.4 : 1.7), hem: 'to', rows: [7, 12, 18, 23.4, 24, 27], paint: (y) => ({ tint: 'shoes', shade: y > 23.5 ? 0.75 : 1, tile: y > 23.5 ? 'stitch' : 'leather' }) });
       wrap(s, b, 'leg', { from: 12.5, to: 15.6, grow: 2.3, hem: 'both', paint: { tint: 'straps', tile: 'belt' } });
       strip(s, b.leg, [[[0.15, 12.3], [0.27, 12.3]], [[0.15, 15.8], [0.27, 15.8]]], 2.4, 0.6, trim);
-      strip(s, b.leg, [[[-0.05, 16.5], [0.05, 16.5]], [[-0.05, 23], [0.05, 23]]], 1.8, 0.3, { tint: 'shoes', shade: 0.85, tile: 'laces' });
+      strip(s, b.leg, [[[-0.05, 16.5], [0.05, 16.5]], [[-0.05, 23], [0.05, 23]]], 1.8, 0.3, { tint: 'shoes', shade: 1, tile: 'laces' });
     });
   },
 };
@@ -317,9 +327,14 @@ export function dress(s: Sculpt, body: Body, parts: CharacterData['parts']): voi
   greaves(s, body, parts);
   const glove: Paint = { tint: 'gloves', tile: 'leather' };
   hands(s, body, parts.gloves ? { paint: glove, tips: parts.gloves === 'gloves.full' } : null);
+  // Up the forearm, where no sleeve or armor covers it.
+  if (parts.gloves === 'gloves.long' && cuff < 24 && !parts.arms) s.both(() => {
+    wrap(s, body, 'arm', { from: 25, to: 53, grow: 0.9, hem: 'from', rows: [25, 27.4, 34, 42, 53], paint: (d) => ({ ...glove, shade: d < 27.4 ? 0.74 : 1, ...(d < 27.4 ? { tile: 'stitch' as const } : {}) }) });
+    for (const d of [34, 42.5]) wrap(s, body, 'arm', { from: d, to: d + 1.9, grow: 1.4, hem: 'both', paint: { tint: 'straps', tile: 'belt' } });
+  });
 }
 
-export const CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), ...Object.keys(SHOES), 'chest.apron', 'gloves.fingerless', 'gloves.full'];
+export const CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), ...Object.keys(SHOES), 'chest.apron', 'gloves.fingerless', 'gloves.full', 'gloves.long'];
 
 /** Scarf, pendant and choker, over whatever is worn on the chest. */
 const NECKWEAR: Record<string, (s: Sculpt, body: Body, lift: number) => void> = {

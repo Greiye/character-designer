@@ -21,7 +21,7 @@ export const CRACKED = {
 };
 export const CRACKED_TINTS = { armor: '#8c3135', outfitPrimary: '#4d4c4f', outfitSecondary: '#3a393c', pants: '#574d47', shoes: '#393433', straps: '#2f2c2d' };
 /** The PSX heroine's clothes and colors. */
-const WAYFARER = { top: 'top.laced', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' };
+const WAYFARER = { top: 'top.laced', bottom: 'bottom.fitted', shoes: 'shoes.laced', gloves: 'gloves.long', neck: 'acc.scarf' };
 const WAYFARER_TINTS = { outfitPrimary: '#2f6b5e', outfitSecondary: '#d8b25a', pants: '#4a3f52', shoes: '#6e4528', gloves: '#7d5535', straps: '#4d3122', accent: '#c8452f' };
 export const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
 export const VILLAGER = { top: 'top.vest', bottom: 'bottom.patched', shoes: 'shoes.leather', gloves: null, chest: 'chest.apron', hat: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
@@ -197,12 +197,14 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'shoes.basic', slot: 'shoes', label: 'Shoes' },
     { id: 'shoes.boots', slot: 'shoes', label: 'Combat boots' },
     { id: 'shoes.leather', slot: 'shoes', label: 'Leather boots' },
+    { id: 'shoes.laced', slot: 'shoes', label: 'Tall laced boots' },
     { id: 'shoes.sandals', slot: 'shoes', label: 'Sandals', ...BEACH },
     { id: 'shoes.flipflops', slot: 'shoes', label: 'Flip-flops', ...BEACH },
     { id: 'shoes.barefoot', slot: 'shoes', label: 'Barefoot', ...BEACH },
 
     { id: 'gloves.fingerless', slot: 'gloves', label: 'Fingerless' },
     { id: 'gloves.full', slot: 'gloves', label: 'Full' },
+    { id: 'gloves.long', slot: 'gloves', label: 'Long, fingerless' },
 
     { id: 'chest.soldier', slot: 'chest', label: 'Soldier plate', pieces: [
       { id: 'chest.vest', label: 'Vest', base: true },

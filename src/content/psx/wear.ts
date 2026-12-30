@@ -89,7 +89,7 @@ const BOTTOMS: Record<string, Bottom> = {
   'bottom.briefs': { cuff: 93, leg: [[93, 0], [80, 0]], boots: 38 },
   'bottom.sarong': { cuff: 93, leg: [[93, 0], [80, 0]], skirt: 'wrap', boots: 38 },
 };
-export const PSX_CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), 'shoes.basic', 'shoes.boots', 'shoes.leather', 'shoes.loafers', 'shoes.sandals', 'shoes.flipflops', 'shoes.barefoot', 'gloves.fingerless', 'gloves.full', 'acc.scarf'];
+export const PSX_CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), 'shoes.basic', 'shoes.boots', 'shoes.leather', 'shoes.laced', 'shoes.loafers', 'shoes.sandals', 'shoes.flipflops', 'shoes.barefoot', 'gloves.fingerless', 'gloves.full', 'gloves.long', 'acc.scarf'];
 
 /** A character's clothes, with the edges both the shapes and the paint go by. */
 export interface Outfit {
@@ -121,7 +121,8 @@ export function outfitOf(parts: CharacterData['parts']): Outfit {
   }
   const bottom = pick(BOTTOMS, parts.bottom);
   /** Up to where a shoe closes around the leg. */
-  const closed = parts.shoes === 'shoes.boots' || parts.shoes === 'shoes.leather' ? (bottom?.boots ?? 38) : parts.shoes === 'shoes.basic' ? 11 : 0;
+  const tall = bottom?.boots ?? 38;
+  const closed = parts.shoes === 'shoes.boots' ? Math.min(24, tall) : parts.shoes === 'shoes.laced' || parts.shoes === 'shoes.leather' ? tall : parts.shoes === 'shoes.basic' ? 11 : 0;
   return {
     figure: figureOf(parts.body),
     hair: parts.hair ?? null,
@@ -130,8 +131,8 @@ export function outfitOf(parts: CharacterData['parts']): Outfit {
     top,
     bottom,
     shoes: parts.shoes ? { id: parts.shoes, top: closed } : null,
-    // Long gloves with short sleeves.
-    gloves: parts.gloves ? { id: parts.gloves, from: (top?.cuff ?? 0) < 24 ? 24 : 46 } : null,
+    // Long ones go under a long sleeve.
+    gloves: parts.gloves ? { id: parts.gloves, from: parts.gloves === 'gloves.long' && (top?.cuff ?? 0) < 24 ? 24 : 46 } : null,
     collar: parts.neck === 'acc.scarf' ? 'scarf' : (top?.collar ?? null),
     skirt: top?.coat ? 'coat' : (bottom?.skirt ?? (top?.tails ? 'tails' : top?.plates ? 'tasset' : null)),
     bow: !!top?.bow && parts.neck !== 'acc.scarf',

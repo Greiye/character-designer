@@ -78,8 +78,10 @@ const WEAR: Record<string, Garments> = {
   'shoes.basic': { parts: ['shoes', 'sole'] },
   'shoes.boots': { parts: ['boots', 'bootSole', 'bootToe', 'lace0', 'lace1', 'lace2', 'lace3', 'lace4', 'lace5', 'bootStrap'] },
   'shoes.leather': { parts: ['boots', 'bootSole', 'leatherShaft', 'leatherTop'] },
+  'shoes.laced': { parts: ['boots', 'bootSole', 'lacedShaft', 'lacedShaftTop', 'lacedTongue', 'lacedStrap', 'shaftLace0', 'shaftLace1', 'shaftLace2', 'shaftLace3', 'shaftLace4'] },
   'gloves.fingerless': { parts: ['gloveHalf', 'gloveCuff'] },
   'gloves.full': { parts: ['gloveFull', 'gloveCuff'] },
+  'gloves.long': { parts: ['gloveHalf', 'gloveCuff', 'gloveLong', 'gloveLongTop', 'gloveLongStrap'] },
   'chest.soldier': { parts: ['vest', 'breast', 'backplate'] },
   'chest.apron': { parts: ['apronBib', 'apronLap', 'apronPatch', 'apronPatchLow', 'apronStrap', 'apronCord', 'apronBow', 'apronTie'] },
   'chest.plates': { parts: ['plateSide', 'plateStrap', 'plateBack', 'plateFront', 'plateClasp', 'collarGuard'] },
@@ -98,6 +100,8 @@ export const WORN_PARTS: readonly string[] = Object.keys(WEAR);
 /** Whether the clothes leave more of the body bare than its painted underwear allows for. */
 export const showsSkin = (parts: CharacterData['parts']): boolean =>
   /^top\.(none|bikini|swimsuit|tank|openShirt|tied|camisole|halter|laced)$/.test(parts.top ?? '') || /^bottom\.(trunks|briefs|denim|sarong)$/.test(parts.bottom ?? '');
+
+const SHORT_SLEEVES = /^(top\.(none|bikini|swimsuit|tank|openShirt|shirt|tee|tied|camisole|halter|laced))?$/;
 
 /** Slots the figure dresses itself in, bottom layer first. */
 export const WORN_SLOTS = ['top', 'bottom', 'shoes', 'gloves', 'chest', 'shoulders', 'arms', 'belt', 'legs', 'back'] as const;
@@ -213,7 +217,8 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   const has = (name: string) => garments.includes(name);
   const [boots, chest, belt, shoulders, legs, pack] = [has('boots'), has('vest') || has('plateSide'), has('webBelt'), has('caps') || has('tier0'), has('knee'), has('pack')];
   const arms = !!worn('arms');
-  const tall = has('leatherShaft');
+  const laced = has('lacedShaft');
+  const tall = laced || has('leatherShaft');
 
   const seen: Outfit['seen'] = {};
   const inset: Outfit['inset'] = {};
@@ -226,11 +231,13 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     seen.cargo = ({ y }) => y > 0.19; // bloused over the boots, the ends inside them
     lined.push('cargo'); // the boots cover the rest of the leg
   }
-  if (boots && fitted) seen.pants = ({ y }) => y > (tall ? 0.35 : 0.212); // tucked into the boots
+  if (boots && fitted) seen.pants = ({ y }) => y > (laced ? 0.405 : tall ? 0.35 : 0.212); // tucked into the boots
   else if (boots && has('pants')) for (const name of ['boots', 'bootStrap', ...WEAR['shoes.boots']!.parts.filter((n) => n.startsWith('lace'))]) seen[name] = ({ y }) => y < 0.11;
 
   // Only short trousers and skirts leave the shaft of a tall boot to be seen.
-  if (tall && (has('cargo') && !shorts || has('suitPants') || (has('pants') && !fitted && !skirt))) for (const name of ['leatherShaft', 'leatherTop']) hidden.add(name);
+  if (tall && (has('cargo') && !shorts || has('suitPants') || (has('pants') && !fitted && !skirt))) for (const name of [...WEAR['shoes.leather']!.parts, ...WEAR['shoes.laced']!.parts]) if (name !== 'boots' && name !== 'bootSole') hidden.add(name);
+  // Long gloves go under a long sleeve, and under armor.
+  if (parts.gloves === 'gloves.long' && (worn('arms') || !SHORT_SLEEVES.test(parts.top ?? ''))) for (const name of ['gloveLong', 'gloveLongTop', 'gloveLongStrap']) hidden.add(name);
 
   // A level line on the bodies is higher at the sides here.
   const [low, rise] = isFemale(parts) ? [0.03, 0.42] : [0.01, 0.5];
