@@ -25,10 +25,9 @@ interface Kept {
 const DATABASE = 'character-designer-models';
 const vrmName = (data: ArrayBuffer) => readVrm(data).title;
 
-/** The avatars that ship with a page (id to address), and those someone added, kept in this browser only. */
-export function vrmFiles(shipped: Record<string, string> = {}, { database = DATABASE, nameOf = vrmName } = {}): ModelShelf {
-  /** For browsers that block storage: they last until the page closes. */
-  const memory = new Map<string, Kept>();
+/** Things kept in this browser under their id. Browsers that block storage keep them until the page closes. */
+export function browserStore<T extends { id: string }>(database: string) {
+  const memory = new Map<string, T>();
   let opening: Promise<IDBDatabase | null> | null = null;
   const open = () =>
     (opening ??= new Promise((resolve) => {
@@ -41,10 +40,10 @@ export function vrmFiles(shipped: Record<string, string> = {}, { database = DATA
         resolve(null);
       }
     }));
-  const run = async <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> => {
+  const run = async <R>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<R>): Promise<R | undefined> => {
     const db = await open();
     if (!db) return undefined;
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<R>((resolve, reject) => {
       const transaction = db.transaction('models', mode);
       const request = work(transaction.objectStore('models'));
       // A full disk only shows when the transaction ends.
@@ -53,6 +52,29 @@ export function vrmFiles(shipped: Record<string, string> = {}, { database = DATA
     });
   };
   return {
+    get: async (id: string): Promise<T | undefined> => memory.get(id) ?? (await run<T | undefined>('readonly', (s) => s.get(id))),
+    /** False when it only lasts until the page closes. */
+    async put(item: T): Promise<boolean> {
+      const stored = (await run('readwrite', (s) => s.put(item)).catch(() => undefined)) !== undefined;
+      if (stored) memory.delete(item.id);
+      else memory.set(item.id, item);
+      return stored;
+    },
+    async all(): Promise<T[]> {
+      const stored = (await run<T[]>('readonly', (s) => s.getAll()).catch(() => undefined)) ?? [];
+      return [...stored.filter(({ id }) => !memory.has(id)), ...memory.values()];
+    },
+    async remove(id: string): Promise<void> {
+      memory.delete(id);
+      await run('readwrite', (s) => s.delete(id)).catch(() => undefined);
+    },
+  };
+}
+
+/** The avatars that ship with a page (id to address), and those someone added, kept in this browser only. */
+export function vrmFiles(shipped: Record<string, string> = {}, { database = DATABASE, nameOf = vrmName } = {}): ModelShelf {
+  const kept = browserStore<Kept>(database);
+  return {
     async get(id) {
       const url = Object.hasOwn(shipped, id) ? shipped[id] : undefined;
       if (url) {
@@ -60,24 +82,18 @@ export function vrmFiles(shipped: Record<string, string> = {}, { database = DATA
         if (!response.ok) throw new Error(`Couldn't download ${url} (${response.status})`);
         return response.arrayBuffer();
       }
-      return (memory.get(id) ?? (await run<Kept | undefined>('readonly', (s) => s.get(id))))?.data ?? null;
+      return (await kept.get(id))?.data ?? null;
     },
     async add(data, called = '') {
       const name = (nameOf(data) || called).slice(0, 60);
       const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
       const id = `file-${Array.from(hash.subarray(0, 12), (b) => b.toString(16).padStart(2, '0')).join('')}`;
-      const kept = { id, name, data };
-      const stored = await run('readwrite', (s) => s.put(kept)).catch(() => undefined);
-      if (stored === undefined) memory.set(id, kept);
+      await kept.put({ id, name, data });
       return { id, name };
     },
     async list() {
-      const stored = (await run<Kept[]>('readonly', (s) => s.getAll()).catch(() => undefined)) ?? [];
-      return [...stored, ...memory.values()].map(({ id, name }) => ({ id, name }));
+      return (await kept.all()).map(({ id, name }) => ({ id, name }));
     },
-    async remove(id) {
-      memory.delete(id);
-      await run('readwrite', (s) => s.delete(id)).catch(() => undefined);
-    },
+    remove: (id) => kept.remove(id),
   };
 }
