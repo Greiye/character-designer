@@ -112,7 +112,7 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
       if (!tucked && !pointed) return;
       ctx.save();
       // Hair slips behind the ear as the head turns.
-      if (!pointed) ctx.globalAlpha = Math.min(1, Math.max(0, (Math.abs(view.sin) - 0.3) / 0.25));
+      if (!pointed) ctx.globalAlpha = Math.min(1, Math.max(0, Math.min(Math.abs(view.sin) - 0.36, view.cos + 0.72) / 0.06));
       drawEars(ctx, c, view, true);
       drawEarrings(ctx, c, hair, view, true);
       ctx.restore();

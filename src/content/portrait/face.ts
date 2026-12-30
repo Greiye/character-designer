@@ -4,8 +4,8 @@ import type { Viseme } from '../../core/animator';
 import type { CharacterData } from '../../core/types';
 import { raceOf, racePieces } from '../placeholder/races';
 import type { BodyLook } from './body';
-import { CX, INK, clothRamp, hairRamp, ellipse, fill, inside, lerp, luma, mix, pen, poly, rgba, skinRamp, spline, stroke, vertical, edges, type Ctx, type Pt, type Shape } from './kit';
-import { hexToRgb, multiply, rgbToHex } from '../../core/color';
+import { CX, INK, brighter, clothRamp, hairRamp, ellipse, fill, inside, lerp, luma, mix, pen, poly, rgba, skinRamp, spline, stroke, vertical, edges, type Ctx, type Pt, type Shape } from './kit';
+import { multiply } from '../../core/color';
 import { ownLips, paintFace, paintIris, paintLash, paintNose, paintSparkles } from './paint';
 import { Seen, around, curve, onto, project, remember, type Surface, type Vec3, type View } from './space';
 
@@ -548,7 +548,7 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
         const stone = { x: ix, y: iy, r, ry, color, shakeX: sparkX, shakeY: sparkY };
         const dark = mix(multiply(color, '#5b5a72'), INK, 0.25);
         const iris = ellipse(ix, iy, r, ry);
-        const glow = lighter(color);
+        const glow = mix(brighter(color, 1 + Math.max(0, 0.5 - luma(color))), '#ffffff', 0.1 + 0.42 * luma(color));
         if (painted) {
           paintIris(ctx, stone);
           stroke(ctx, iris, mix(dark, INK, 0.3), 2.6);
@@ -586,13 +586,6 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
     // Loose lashes at both corners.
     if (m < 0.5 && open > 0.3) for (const lash of ([[[54, -22], [72, -27 + flick * 8], [86, -30 + flick * 16]], [[-46, -4], [-56, -3], [-68, -7]], [[-54, 8], [-62, 10], [-71, 8]]] as Pt[][]).slice(0, wedge > 0.3 ? 1 : 3)) pen(ctx, lash.map(ride), 4.4, ink, 'end');
   }
-}
-
-/** Brighter without going grey, so brown eyes stay brown. */
-function lighter(color: string): string {
-  const { r, g, b } = hexToRgb(color);
-  const up = Math.min(1 + Math.max(0, 0.5 - luma(color)), 250 / Math.max(r, g, b, 1));
-  return mix(rgbToHex({ r: r * up, g: g * up, b: b * up }), '#ffffff', 0.1 + 0.42 * luma(color));
 }
 
 /** Height of a lid line at `x`, flat past its ends. */

@@ -82,11 +82,26 @@ export function stroke(ctx: Ctx, shape: Shape, style: string, width = 2): void {
   ctx.stroke();
 }
 
+/** Brighter without going grey. */
+export function brighter(c: HexColor, by: number): HexColor {
+  const { r, g, b } = hexToRgb(c);
+  const up = Math.max(1, Math.min(by, 250 / Math.max(r, g, b, 1)));
+  return rgbToHex({ r: r * up, g: g * up, b: b * up });
+}
+
 /** Hair shadows keep the hair's own warmth. */
 export const hairRamp = (c: HexColor): Ramp =>
   ramp('h', c, () => {
     const r = clothRamp(c);
-    return { ...r, light: mix(r.base, '#fffdf5', 0.34), shade: multiply(r.base, '#e3cfb6'), deep: multiply(r.base, '#bfa595'), line: mix(multiply(r.base, '#6b4f4a'), INK, 0.42) };
+    // Fair hair keeps a warm, lighter shadow; on dark hair it has to be stronger to show.
+    const fair = Math.min(1, Math.max(0, (luma(r.base) - 0.35) / 0.4));
+    return {
+      ...r,
+      light: mix(brighter(r.base, 1.4), '#fffdf5', 0.16 + 0.34 * fair),
+      shade: multiply(r.base, mix('#aa9aae', '#dcbb98', fair)),
+      deep: multiply(r.base, mix('#85748c', '#b8906f', fair)),
+      line: mix(multiply(r.base, '#4a3436'), '#140d14', 0.5),
+    };
   });
 
 /** Runs `draw` with everything outside `shape` masked off. */
@@ -154,10 +169,10 @@ export function edges(line: Pt[], width: (t: number) => number): { left: Pt[]; r
   return { left, right };
 }
 
-/** A pen stroke: thin ends, thick middle. */
-export function pen(ctx: Ctx, points: Pt[], width: number, color: string, taper: 'both' | 'end' = 'both'): void {
+/** A pen stroke: thin ends, thick middle. `end` thins out toward its end only, `root` mostly toward its start. */
+export function pen(ctx: Ctx, points: Pt[], width: number, color: string, taper: 'both' | 'end' | 'root' = 'both'): void {
   const line = spline(points, 12);
-  const w = (t: number) => width * (taper === 'both' ? Math.sin(Math.PI * (0.06 + 0.88 * t)) : 1 - t * 0.9);
+  const w = (t: number) => width * (taper === 'both' ? Math.sin(Math.PI * (0.06 + 0.88 * t)) : taper === 'end' ? 1 - t * 0.9 : Math.min(1, 0.05 + 2.2 * t, 0.15 + 5 * (1 - t)));
   const { left, right } = edges(line, w);
   fill(ctx, poly([...left, ...right.reverse()]), color);
 }
