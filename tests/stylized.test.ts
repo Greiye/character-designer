@@ -191,7 +191,7 @@ describe('clothes', () => {
   });
 
   it('wears any top with any bottom and shoes, never bare', () => {
-    const chest = ['tee', 'jacket', 'robeTop', 'under', 'field', 'shirt', 'sweater', 'hoodie', 'tank', 'swimBand', 'swimBandTrim', 'bikini', 'suit', 'suitTop', 'camisole', 'halter', 'suitJacket', 'tuxJacket', 'coat', 'knit'];
+    const chest = ['tee', 'padded', 'vestShirt', 'jacket', 'robeTop', 'under', 'field', 'shirt', 'sweater', 'hoodie', 'tank', 'swimBand', 'swimBandTrim', 'bikini', 'suit', 'suitTop', 'camisole', 'halter', 'suitJacket', 'tuxJacket', 'coat', 'knit'];
     const hips = ['pants', 'cargo', 'briefs', 'suit', 'trunks', 'denim', 'suitPants', 'pencil', 'gown'];
     for (const body of ['body.average', 'body.female']) {
       for (const { id: top } of registry.partsFor('top').filter((p) => p.standIn === undefined)) {
@@ -279,9 +279,9 @@ describe('clothes', () => {
   });
 
   it('keeps the plate suit of old files, and swaps its pieces for other armor', () => {
-    const suit = dress({ ...base, top: 'top.padded' }).garments;
+    const suit = dress({ ...base, top: 'top.plates' }).garments;
     expect(suit).toEqual(expect.arrayContaining(['under', 'chest', 'gorget', 'paul0', 'bracer', 'tasset', 'greave']));
-    const chest = dress({ ...base, top: 'top.padded', chest: 'chest.soldier' }).garments;
+    const chest = dress({ ...base, top: 'top.plates', chest: 'chest.soldier' }).garments;
     expect(chest).toContain('breast');
     expect(chest).toContain('paul0');
     expect(chest).not.toContain('gorget');
@@ -493,7 +493,7 @@ describe('soft weight', () => {
     const give = (parts: Record<string, string>) => dress(parts).give;
     expect(give({ top: 'top.tee' })).toEqual({ chest: 1, hips: 1 });
     expect(give({ top: 'top.field', chest: 'chest.soldier' }).chest).toBe(0);
-    expect(give({ top: 'top.padded' })).toEqual({ chest: 0, hips: 0 });
+    expect(give({ top: 'top.plates' })).toEqual({ chest: 0, hips: 0 });
     expect(give({ top: 'top.tee', back: 'back.pack' }).chest).toBe(0.5);
   });
 });

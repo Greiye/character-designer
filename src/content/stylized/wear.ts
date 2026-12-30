@@ -35,9 +35,11 @@ const PLATE_SUIT = ['under', 'chest', 'gorget', 'paul0', 'paul1', 'paul2', 'brac
 const WEAR: Record<string, Garments> = {
   'top.tee': { parts: ['tee', 'teeRib'] },
   'top.jacket': { parts: ['teeS', 'jacket', 'jacketTrim', 'jacketCuff', 'jacketHem'] },
-  'top.robe': { parts: ['robeTop', 'robeTrim', 'robeCuff', 'belt'] },
-  'top.padded': { parts: PLATE_SUIT },
+  'top.robe': { parts: ['robeTop', 'robeTrim', 'robeCuff', 'belt', 'robeWaist', 'robeHem'] },
+  'top.padded': { parts: ['padded', 'paddedCuff', 'paddedCollar', 'paddedPad', 'paddedSeam'] },
+  'top.plates': { parts: PLATE_SUIT },
   'top.field': { parts: ['field', 'fieldCollar', 'fieldTrim', 'fieldCuff', 'fieldPocket', 'fieldFlap'] },
+  'top.vest': { parts: ['vestShirt', 'vestShirtCollar', 'vestShirtCuff', 'waistcoat', 'waistcoatSeam', 'waistcoatButton'] },
   'top.shirt': { parts: ['shirt', 'shirtTrim', 'shirtCollar'] },
   'top.sweater': { parts: ['sweater', 'sweaterNeck', 'sweaterRoll', 'sweaterThroat'] },
   'top.hoodie': { parts: ['hoodie', 'hoodieHem', 'hoodieCuff', 'hoodiePouch', 'hood', 'hoodCord'] },
@@ -198,6 +200,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     layers.splice(layers.indexOf('suitTop'), 1, 'suit');
     layers.splice(layers.indexOf('briefs'), 1);
   }
+  if ((skirt || wrapped) && layers.includes('robeHem')) layers.splice(layers.indexOf('robeHem'), 1);
   if (skirt) layers.push('belt'); // holds the skirt up, whatever is tucked into it
   const garments = [...new Set(layers)].filter((name) => !hidden.has(name));
   const has = (name: string) => garments.includes(name);
@@ -224,12 +227,12 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   // A camisole hangs loose over a plain skirt.
   const loose = wrapped && !dressSkirt && parts.top === 'top.camisole';
   if (loose) for (const name of ['skirt', 'skirtWaist', 'sarong', 'sarongHem']) inset[name] = ({ y }) => 0.012 * ramp(y, 0.84, 0.9);
-  if ((skirt || wrapped) && !loose) for (const name of ['shirt', 'shirtTrim', 'sweater', 'hoodie', 'hoodieHem', 'hoodiePouch', 'tank', 'openShirt', 'openShirtTrim', ...WEAR['top.tee']!.parts, ...WEAR['top.jacket']!.parts, ...WEAR['top.field']!.parts, 'under', 'camisole', 'halter']) {
+  if ((skirt || wrapped) && !loose) for (const name of ['shirt', 'shirtTrim', 'sweater', 'hoodie', 'hoodieHem', 'hoodiePouch', 'tank', 'openShirt', 'openShirtTrim', ...WEAR['top.tee']!.parts, ...WEAR['top.jacket']!.parts, ...WEAR['top.field']!.parts, ...WEAR['top.padded']!.parts, ...WEAR['top.vest']!.parts, 'under', 'camisole', 'halter']) {
     const own = seen[name];
     seen[name] = (s) => (s.along >= 0 || s.y > (skirt ? HIPS + 0.045 : waistline(s))) && (own?.(s) ?? true); // tucked in
     const cutTogether = dressSkirt && (name === 'camisole' || name === 'halter');
     if (cutTogether) lined.push(name);
-    else if (wrapped) inset[name] = (s) => (s.along >= 0 ? 0 : (name === 'sweater' ? 0.02 : 0.012) * (dressSkirt ? ramp(s.y - waistline(s), 0.12, 0.08) : ramp(s.y - waistline(s), 0.1, 0.04)));
+    else if (wrapped) inset[name] = (s) => (s.along >= 0 ? 0 : (/^(waistcoat|padded)/.test(name) ? 0.034 : name === 'vestShirt' ? 0.036 : name === 'sweater' ? 0.02 : 0.012) * (dressSkirt ? ramp(s.y - waistline(s), 0.12, 0.08) : ramp(s.y - waistline(s), 0.1, 0.04)));
   }
 
   if (has('fullSkirt')) inset.briefs = () => 0.0025; // hangs close at the hips
@@ -250,16 +253,16 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   if (boots) cap.cargo = ({ y }) => (y < 0.25 ? 0.004 + 0.02 * ramp(y, 0.222, 0.25) : Infinity);
 
   // Armor is cut for the soldier's uniform; over thinner clothes it sits closer.
-  const bare = parts.top === 'top.tee' || parts.top === 'top.padded';
+  const bare = parts.top === 'top.tee' || parts.top === 'top.plates';
   if (bare) for (const name of WEAR['arms.soldier']!.parts) inset[name] = () => 0.012;
   // Trousers stay under the hem of what hangs over them.
-  if (!skirt && ['top.tee', 'top.jacket', 'top.field', 'top.camisole', 'top.halter'].includes(parts.top ?? '')) inset.cargo = inset.pants = ({ y }) => 0.005 * ramp(y, 0.83, 0.86);
+  if (!skirt && ['top.tee', 'top.jacket', 'top.field', 'top.padded', 'top.vest', 'top.robe', 'top.camisole', 'top.halter'].includes(parts.top ?? '')) inset.cargo = inset.pants = ({ y }) => 0.005 * ramp(y, 0.83, 0.86);
   if (fitted) {
     const hem = inset.pants;
     inset.pants = (s) => (hem?.(s) ?? 0) + 0.006 * ramp(s.y, 0.8, 0.45) * ramp(s.y, 0.12, 0.25);
   }
   // Shorts too, with a waistband of their own.
-  if (!skirt && !wrapped && ['top.tee', 'top.jacket', 'top.field', 'top.shirt', 'top.hoodie', 'top.sweater', 'top.tank', 'top.openShirt', 'top.camisole', 'top.halter'].includes(parts.top ?? '')) {
+  if (!skirt && !wrapped && ['top.tee', 'top.jacket', 'top.field', 'top.padded', 'top.vest', 'top.robe', 'top.shirt', 'top.hoodie', 'top.sweater', 'top.tank', 'top.openShirt', 'top.camisole', 'top.halter'].includes(parts.top ?? '')) {
     inset.suitPants = ({ y }) => 0.008 * ramp(y, 0.83, 0.86);
     for (const name of ['trunksWaist', 'denimWaist', 'trunksCord']) inset[name] = () => 0.006;
     inset.trunks = inset.denim = ({ y }) => 0.005 * ramp(y, 0.83, 0.86);

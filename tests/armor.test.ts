@@ -96,7 +96,7 @@ describe('saves from before clothes had their own slots', () => {
     expect(character.parts).toMatchObject({ top: 'top.robe', bottom: 'bottom.robe', shoes: 'shoes.basic', gloves: null, chest: null, hair: 'hair.bob' });
     expect(character.parts).not.toHaveProperty('outfit');
     for (const id of ['tee', 'jacket', 'armor']) expect(old({ outfit: `outfit.${id}` }).warnings, id).toEqual([]);
-    expect(old({ outfit: 'outfit.armor' }).character.parts.top).toBe('top.padded');
+    expect(old({ outfit: 'outfit.armor' }).character.parts.top).toBe('top.plates');
   });
 
   it('let slots named in the file win', () => {

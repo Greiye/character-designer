@@ -29,6 +29,7 @@ import { PSX_FACE_LAYOUT, PSX_MAN_LAYOUT, animeLayout, paintBody, paintHair, pai
 import { BODY_SIZE, HAIR_SIZE } from './regions';
 import { PSX_HAIR } from './hair';
 import { PSX_CLOTHES, outfitOf } from './wear';
+import { PSX_WORN, WORN_SLOTS, grainTexture, wornColors, wornGeometry, wornSculpt } from './worn';
 
 export { psxModel } from './model';
 export { PSX_HAIR } from './hair';
@@ -147,6 +148,19 @@ function build(ctx: BuildContext, id: string): THREE.Object3D {
     at.set(name, position);
     return bone;
   });
+  // Solid things on top, already placed on this body.
+  const worn = wornSculpt(ctx.character, reshape);
+  for (const { name, parent, at: rest, spring } of worn.joints) {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    bone.userData.spring = { ...spring };
+    const position = new THREE.Vector3(...rest).multiplyScalar(0.01);
+    bone.position.subVectors(position, at.get(parent)!);
+    byName.get(parent)!.add(bone);
+    byName.set(name, bone);
+    at.set(name, position);
+    springs.push(bone);
+  }
   // A slightly large head, as models of this size usually have.
   byName.get('head')!.scale.setScalar(HEAD_SCALE);
   const bones = [...own.bones, ...springs];
@@ -189,7 +203,24 @@ function build(ctx: BuildContext, id: string): THREE.Object3D {
     skin.update(character);
   };
   body.userData.paintDetails(ctx.character);
-  for (const mesh of [body, locks]) {
+  const meshes = [body, locks];
+  if (worn.corners) {
+    const material = new THREE.MeshLambertMaterial({ map: grainTexture(), vertexColors: true, side: THREE.DoubleSide });
+    material.addEventListener('dispose', () => mesh.geometry.dispose());
+    const mesh = new THREE.SkinnedMesh(wornGeometry(worn, names), material);
+    mesh.name = 'psxWorn';
+    let colored = '';
+    const paint = (character: CharacterData) => {
+      const hexes = wornColors(worn, character.tints);
+      if (colored === (colored = hexes.join())) return;
+      worn.colorCorners(mesh.geometry, hexes);
+    };
+    paint(ctx.character);
+    mesh.userData.paintWorn = paint;
+    body.add(mesh);
+    meshes.push(mesh);
+  }
+  for (const mesh of meshes) {
     mesh.frustumCulled = false; // bones move it past its bind-pose bounds
     mesh.bind(skeleton, new THREE.Matrix4());
   }
@@ -201,10 +232,10 @@ const bare = new WeakMap<HTMLCanvasElement, { canvas: HTMLCanvasElement; key: st
 
 const parts: Record<string, ThreeBinding> = {};
 for (const { id, slot } of placeholderRegistry.parts) {
-  if (slot === 'body') parts[id] = { kind: 'procedural', variantsBy: [...SHAPE_SLOTS], variantKey: bodyKey, build: (ctx) => build(ctx, id) };
+  if (slot === 'body') parts[id] = { kind: 'procedural', variantsBy: [...SHAPE_SLOTS, ...WORN_SLOTS], variantKey: (character) => [bodyKey(character), ...(character.piecesOff ?? [])].join(), build: (ctx) => build(ctx, id) };
   else if (slot === 'eyes' || slot === 'brows' || slot === 'mouth') parts[id] = { kind: 'face' };
   // Part of the body's own mesh and texture.
-  else if (['race', 'heritage', 'beard'].includes(slot) || id === 'acc.scarf' || id === 'chest.apron' || PSX_CLOTHES.includes(id) || PSX_HAIR.includes(id)) parts[id] = { kind: 'texture' };
+  else if (['race', 'heritage', 'beard'].includes(slot) || id === 'acc.scarf' || id === 'chest.apron' || PSX_CLOTHES.includes(id) || PSX_HAIR.includes(id) || PSX_WORN.includes(id)) parts[id] = { kind: 'texture' };
 }
 
 const anchors: Record<string, { position: THREE.Vector3Tuple; bone: string }> = {
@@ -280,6 +311,7 @@ export const psxPack: ThreePack = {
   update: (root, character) => {
     root.traverse((o) => {
       (o.userData.hairPaint as HairPaint | undefined)?.update(character);
+      (o.userData.paintWorn as ((character: CharacterData) => void) | undefined)?.(character);
       (o.userData.paintDetails as ((character: CharacterData) => void) | undefined)?.(character);
     });
   },

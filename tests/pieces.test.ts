@@ -175,7 +175,7 @@ describe('leaving a piece off', () => {
   });
 
   it('keeps the old plate suit where nothing covers it', () => {
-    const c = setPiece(registry, setPart(registry, bare, 'top', 'top.padded'), 'shoulders.left', true);
+    const c = setPiece(registry, setPart(registry, bare, 'top', 'top.plates'), 'shoulders.left', true);
     expect(shapes(c, 'paul0').length).toBeGreaterThan(0);
     expect(shapes(c, 'paul0').every((m) => m.x < 0)).toBe(true);
   });

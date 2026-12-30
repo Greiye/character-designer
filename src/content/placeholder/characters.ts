@@ -63,7 +63,7 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
     id: 'kazka',
     name: 'Kazka',
     description: 'Horned villager',
-    view: 'psx', // the only look that draws the vest, apron and half-up hair
+    view: 'psx', // the only look that draws the apron, patches and half-up hair
     character: {
       parts: {
         ...VILLAGER, race: 'race.fiendkin', heritage: null, body: 'body.average',
