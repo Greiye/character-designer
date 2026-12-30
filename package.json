@@ -30,6 +30,10 @@
       "types": "./dist/types/renderers/portrait/index.d.ts",
       "import": "./dist/lib/renderer-portrait.js"
     },
+    "./export": {
+      "types": "./dist/types/export/index.d.ts",
+      "import": "./dist/lib/export.js"
+    },
     "./ui": {
       "types": "./dist/types/ui/index.d.ts",
       "import": "./dist/lib/ui.js"
@@ -66,7 +70,8 @@
     "./stage/*": "./dist/stage/*"
   },
   "files": [
-    "dist"
+    "dist",
+    "THIRD_PARTY_LICENSES.md"
   ],
   "scripts": {
     "dev": "vite",

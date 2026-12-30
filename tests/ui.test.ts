@@ -63,6 +63,30 @@ describe('Designer', () => {
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('hair.crop');
   });
 
+  it('groups pages under tabs, with a rail that shows one part at a time', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    new Designer(document.getElementById('app')!, {
+      registry: new PartRegistry(placeholderRegistry),
+      storageKey: null,
+      renderers: [{ id: 'a', label: 'A', create: () => new FakeRenderer() }],
+      tabs: [
+        { id: 'tab.hair', label: 'Hairstyle', pages: ['hair'] },
+        { id: 'tab.body', label: 'Body', pages: ['race', 'body'] },
+      ],
+    });
+    const tabs = [...document.querySelectorAll('.cd-tab')].map((t) => t.textContent);
+    expect(tabs.slice(0, 2)).toEqual(['Hairstyle', 'Body']);
+    expect(tabs).toContain('Clothes'); // a page no tab names keeps its own
+    const parts = () => [...document.querySelectorAll<HTMLElement>('.cd-tile')].filter((t) => !t.closest('.is-away')).map((t) => t.dataset.part);
+    const rail = () => [...document.querySelectorAll<HTMLElement>('.cd-rail-btn')];
+    expect(rail().length).toBeGreaterThan(1);
+    expect(parts()).toContain('hair.long');
+    expect(parts()).not.toContain('beard.full');
+    rail().find((b) => b.dataset.rail === 'beard')!.click();
+    expect(parts()).toContain('beard.full');
+    expect(parts()).not.toContain('hair.long');
+  });
+
   it('equips a part when its tile is clicked and re-renders', async () => {
     const { designer, views } = setup();
     await tick();
@@ -76,7 +100,7 @@ describe('Designer', () => {
 
   it('offers each race its own skin tones', () => {
     const { designer, registry } = setup();
-    const skins = () => [...document.querySelectorAll<HTMLElement>('.cd-swatch[data-channel="skin"]')].map((s) => s.dataset.color);
+    const skins = () => [...document.querySelectorAll<HTMLElement>('.cd-section:not(.is-away) .cd-swatch[data-channel="skin"]')].map((s) => s.dataset.color);
     expect(skins()).toEqual(registry.channel('skin')!.palette);
     document.querySelector<HTMLElement>('[data-part="race.orc"]')!.click();
     const orc = registry.part('race.orc')!.palettes!.skin!;
@@ -292,6 +316,35 @@ describe('Designer', () => {
     expect(second.store.get().parts.hair).toBe('hair.bob');
     second.destroy();
   });
+  it('offers a game export in the views that have one, and remembers what was picked', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const run = vi.fn(async () => ({ name: 'a.zip', data: new Uint8Array(1), summary: '' }));
+    const designer = new Designer(document.getElementById('app')!, {
+      registry: new PartRegistry(placeholderRegistry),
+      storageKey: null,
+      renderers: [
+        { id: 'a', label: 'A', create: () => new FakeRenderer(), gameExport: async () => ({ about: 'Files', textureSizes: [512, 256], run }) },
+        { id: 'b', label: 'B', create: () => new FakeRenderer() },
+      ],
+    });
+    await tick();
+    const button = document.querySelector<HTMLButtonElement>('.cd-export-button')!;
+    const select = () => document.querySelector<HTMLSelectElement>('.cd-dialog select')!;
+    button.click();
+    await tick();
+    select().value = '256';
+    select().dispatchEvent(new Event('change'));
+    [...document.querySelectorAll<HTMLButtonElement>('.cd-dialog button')].find((b) => b.textContent === 'Close')!.click();
+    button.click();
+    await tick();
+    expect(select().value).toBe('256');
+    document.querySelector<HTMLButtonElement>('.cd-dialog .cd-btn-primary')!.click();
+    expect(run).toHaveBeenCalledWith(designer.store.get(), expect.objectContaining({ textureSize: 256, view: designer.viewOptions }), expect.any(Function));
+    await designer.useRenderer('b');
+    expect(button.hidden).toBe(true);
+    designer.destroy();
+  });
+
   describe('without downloads (sandboxed frame)', () => {
     function setupFramed() {
       document.body.innerHTML = '<div id="app"></div>';

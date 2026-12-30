@@ -93,3 +93,5 @@ export const placeholderPackThree: ThreePack = {
 };
 
 export { layerClips } from '../humanoid/actions';
+export { addAnimation } from '../humanoid/animations';
+export { mixamoClip, readMixamo, type MixamoClip } from '../humanoid/mixamo';

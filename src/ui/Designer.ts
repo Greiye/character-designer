@@ -5,13 +5,14 @@ import { wearsSet } from '../core/character';
 import { wearsPiece } from '../core/pieces';
 import type { PartRegistry } from '../core/registry';
 import { createCharacter } from '../core/character';
+import type { GameExport, GameExportChoice } from '../core/gameExport';
 import type { ModelData } from '../core/model';
 import type { OptionIcons } from '../core/icons';
 import type { CharacterRenderer } from '../core/renderer';
 import { importCharacter, serializeCharacter } from '../core/schema';
 import { canSetStat, defaultStats, remainingPoints, type StatsDef } from '../core/stats';
 import { CharacterStore } from '../core/store';
-import type { ShapeSliderDef } from '../core/shape';
+import type { ShapePresetDef, ShapeSliderDef } from '../core/shape';
 import type { CharacterData, PartGroupDef, PartId, PartSetDef, SlotDef, SlotId, TintChannelId } from '../core/types';
 import { DEFAULT_VIEW_OPTIONS, hideableSlots, mergeViewOptions, type ViewOptions } from '../core/options';
 import { shapeLock, slotLock, tintLock, type LockId } from '../core/locks';
@@ -21,7 +22,8 @@ import type { PresetDef } from '../core/presets';
 import { CharactersPanel } from './CharactersPanel';
 import { CharacterLibrary } from './library';
 import { button, el } from './dom';
-import { icon } from './icons';
+import { GameExportPanel } from './GameExportPanel';
+import { icon, partIcon } from './icons';
 import { OutfitRow, OutfitsSection, outfitPicture } from './OutfitsPanel';
 import { matches, readPrefs, savePrefs, type SidebarPrefs } from './prefs';
 import { SkinPanel, type SkinOptions } from './SkinPanel';
@@ -46,6 +48,8 @@ export interface RendererOption {
   replaces?: string;
   /** A line over the options while this view is open, e.g. which of them it can't show. */
   note?: string;
+  /** Adds an "Export for games" button to this view. Called when it is pressed, with the open renderer. */
+  gameExport?(renderer: CharacterRenderer): GameExport | Promise<GameExport>;
 }
 
 /** Imported 3D models (VRM avatars), kept outside the character file. */
@@ -83,6 +87,14 @@ export interface ScanOptions {
   remove(id: string): Promise<void>;
 }
 
+/** A tab across the top, made of categories and of the maker's own pages, in this order. */
+export interface EditorTabDef {
+  id: string;
+  label: string;
+  /** Category ids, or `outfits`, `shape`, `skin`, `poses`, `stats`, `personality`. What isn't there is left out. */
+  pages: string[];
+}
+
 export interface DesignerOptions {
   registry: PartRegistry;
   /** Views the user can switch between. The first one opens by default. */
@@ -104,6 +116,8 @@ export interface DesignerOptions {
   face?: FaceOptions;
   /** Face sliders. Adds a Face shape tab. Ignored for the store when `store` is given. */
   shape?: ShapeSliderDef[];
+  /** Ready-made settings for the sliders of a group. */
+  shapePresets?: ShapePresetDef[];
   /** Poses to rest in. Adds a Poses tab. Ignored for the store when `store` is given. */
   poses?: PoseDef[];
   /** Tattoos, scars, freckles, moles and makeup. Adds a Skin tab. Ignored for the store when `store` is given. */
@@ -118,6 +132,8 @@ export interface DesignerOptions {
   storageKey?: string | null;
   /** Preview settings to start with. People's own choices are saved next to the autosave and win over these. */
   viewOptions?: Partial<ViewOptions>;
+  /** Groups the editor's pages under fewer tabs. Without it, and for pages it doesn't name, each page is a tab. */
+  tabs?: EditorTabDef[];
   /** Called after every change, e.g. to sync with another tool. */
   onChange?(character: CharacterData): void;
   /**
@@ -126,6 +142,13 @@ export interface DesignerOptions {
    * the PNG in an in-page dialog, and import also takes pasted JSON.
    */
   download?: boolean;
+}
+
+/** A button on the rail: a part of the open tab. */
+interface RailPart {
+  id: string;
+  label: string;
+  page: string;
 }
 
 const DEFAULT_STORAGE_KEY = 'character-designer:current';
@@ -193,10 +216,21 @@ export class Designer {
   private paintCommitted: string | undefined;
   private renderer: CharacterRenderer | null = null;
   private rendererId: string | null = null;
+  private readonly gameButton: HTMLButtonElement;
+  /** What was last picked in the export window, per view. */
+  private readonly gameChoices = new Map<string, Omit<GameExportChoice, 'view'>>();
   /** Icons in the open view's style; null when it has none, undefined while it opens. */
   private icons: OptionIcons | null | undefined = null;
   private iconRun = new AbortController();
   private activeCategory: string;
+  private readonly pages: EditorTabDef[] = [];
+  /** Tiles to pick from, and the sliders and colors that go with them. */
+  private readonly presets = el('div', { class: 'cd-presets' });
+  private readonly params = el('div', { class: 'cd-params', role: 'region', 'aria-label': 'Parameters' });
+  /** The parts of the open tab, one shown at a time. */
+  private readonly rail = el('div', { class: 'cd-rail', role: 'group', 'aria-label': 'Parts' });
+  /** The part last open on each tab. */
+  private readonly railAt = new Map<string, string>();
   private unsubscribe: () => void;
   private frame = 0;
   private thumbTimer: ReturnType<typeof setTimeout> | undefined;
@@ -278,11 +312,15 @@ export class Designer {
     window.addEventListener('resize', this.fadeTabs);
     this.tabs.addEventListener('keydown', (event) => this.moveTab(event));
     this.body = el('div', { class: 'cd-tab-body', role: 'tabpanel', id: 'cd-tab-body' });
+    this.rail.addEventListener('keydown', (event) => moveFocus(this.rail, event));
     this.status = el('div', { class: 'cd-status', role: 'status', 'aria-live': 'polite' });
     this.fileInput = el('input', { type: 'file', accept: `application/json,.json${options.models ? ',.vrm' : ''}`, hidden: '' });
     this.fileInput.addEventListener('change', () => void this.importFile());
 
     const downloads = options.download !== false;
+    this.gameButton = button('Export for games', () => void this.showGameExport(), 'cd-btn cd-export-button');
+    this.gameButton.setAttribute('aria-haspopup', 'dialog');
+    this.gameButton.hidden = true;
     this.undoButton = button('Undo', () => this.undo());
     this.undoButton.disabled = true;
     const actions = el('div', { class: 'cd-actions cd-main-actions' }, [
@@ -296,6 +334,8 @@ export class Designer {
       downloads
         ? button('Save PNG', () => void this.exportPng())
         : button('View PNG', () => void this.viewPng()),
+      ...(options.models ? [button('Import .vrm', () => this.fileInput.click(), 'cd-btn cd-import-vrm')] : []),
+      this.gameButton,
       this.fileInput,
       this.scanInput,
     ]);
@@ -316,16 +356,23 @@ export class Designer {
       this.onlyFavorites = !this.onlyFavorites;
       this.find();
     }, 'cd-chip cd-favorites');
-    this.favoritesButton.append(icon('star'), 'Favorites');
+    this.favoritesButton.append(icon('star'), el('span', {}, ['Favorites']));
+    this.favoritesButton.title = 'Favorites';
+    this.favoritesButton.setAttribute('aria-label', 'Favorites');
     const finder = el('div', { class: 'cd-finder', role: 'search' }, [this.search, this.favoritesButton]);
     this.lockLine = el('div', { class: 'cd-lock-line' });
     const characters = button('Characters', () => this.showCharacters(), 'cd-btn cd-characters-button');
     characters.title = 'Load or save a character';
     characters.setAttribute('aria-haspopup', 'dialog');
     characters.hidden = !options.characters?.length && !this.storageKey();
-    const panel = el('div', { class: 'cd-panel', id: 'cd-panel' }, [
-      el('div', { class: 'cd-name-row' }, [this.nameInput, characters]), this.badge, this.summary, this.outfitRow.element, finder, this.tabs, this.viewNote, this.body, this.lockLine, actions, this.status,
+    const top = el('div', { class: 'cd-top' }, [
+      el('div', { class: 'cd-name-row' }, [this.nameInput, characters]), this.tabs, actions,
     ]);
+    this.body.append(
+      el('div', { class: 'cd-left' }, [this.badge, finder, this.viewNote, this.presets, this.outfitRow.element, this.lockLine]),
+      el('div', { class: 'cd-right' }, [el('h2', { class: 'cd-params-title' }, ['Parameters']), this.params, this.summary, this.status]),
+    );
+    const panel = el('div', { class: 'cd-panel', id: 'cd-panel' }, [top, this.rail, this.body]);
     this.root.append(stageWrap, panel);
     container.appendChild(this.root);
 
@@ -337,54 +384,14 @@ export class Designer {
     }
     if (listed.length < 2) this.viewSwitch.hidden = true;
 
-    const addTab = (label: string, id: string) => {
+    this.pages.push(...this.groupPages(this.allPages()));
+    for (const { id, label } of this.pages) {
       const tab = button(label, () => this.showCategory(id), 'cd-tab');
       tab.setAttribute('role', 'tab');
       tab.dataset.category = id;
       this.tabs.appendChild(tab);
-    };
-    let outfitsTab = false;
-    for (const category of this.registry.categories) {
-      if (!this.registry.slotsIn(category.id).length) continue;
-      if (category.wardrobe && !outfitsTab) {
-        addTab('Outfits', OUTFITS_TAB);
-        outfitsTab = true;
-      }
-      const tab = button(category.label, () => this.showCategory(category.id), 'cd-tab');
-      tab.setAttribute('role', 'tab');
-      tab.dataset.category = category.id;
-      this.tabs.appendChild(tab);
     }
-    if (options.shape?.some((d) => !d.category) || options.scans) {
-      const tab = button('Face shape', () => this.showCategory(SHAPE_TAB), 'cd-tab');
-      tab.setAttribute('role', 'tab');
-      tab.dataset.category = SHAPE_TAB;
-      const face = this.tabs.querySelector(`[data-category="${options.face?.category ?? 'face'}"]`);
-      if (face) face.after(tab);
-      else this.tabs.appendChild(tab);
-    }
-    if (this.options.poses?.length) addTab('Poses', POSES_TAB);
-    if (options.skin && this.store.skin) {
-      const tab = button('Skin', () => this.showCategory(SKIN_TAB), 'cd-tab');
-      tab.setAttribute('role', 'tab');
-      tab.dataset.category = SKIN_TAB;
-      const before = this.tabs.querySelector(`[data-category="${SHAPE_TAB}"]`) ?? this.tabs.querySelector(`[data-category="${options.face?.category ?? 'face'}"]`);
-      if (before) before.after(tab);
-      else this.tabs.appendChild(tab);
-    }
-    if (this.stats) {
-      const tab = button('Stats', () => this.showCategory(STATS_TAB), 'cd-tab');
-      tab.setAttribute('role', 'tab');
-      tab.dataset.category = STATS_TAB;
-      this.tabs.appendChild(tab);
-    }
-    if (this.personality?.tables.length) {
-      const tab = button('Personality', () => this.showCategory(PERSONALITY_TAB), 'cd-tab');
-      tab.setAttribute('role', 'tab');
-      tab.dataset.category = PERSONALITY_TAB;
-      this.tabs.appendChild(tab);
-    }
-    this.activeCategory = this.registry.categories.find((c) => this.registry.slotsIn(c.id).length)?.id ?? '';
+    this.activeCategory = this.pages[0]?.id ?? '';
 
     this.setSidebar(!this.prefs.collapsed);
     this.syncLocks();
@@ -394,6 +401,39 @@ export class Designer {
     this.syncBackground();
     this.syncViews();
     void this.useRenderer(this.viewFor(this.store.get()) ?? this.generalView.id);
+  }
+
+  /** Every page there is something for, in the order of the plain tabs. */
+  private allPages(): { id: string; label: string }[] {
+    const { options } = this;
+    const pages: { id: string; label: string }[] = [];
+    const face = options.face?.category ?? 'face';
+    let outfits = false;
+    for (const category of this.registry.categories) {
+      if (!this.registry.slotsIn(category.id).length) continue;
+      if (category.wardrobe && !outfits) {
+        pages.push({ id: OUTFITS_TAB, label: 'Outfits' });
+        outfits = true;
+      }
+      pages.push({ id: category.id, label: category.label });
+    }
+    const afterFace = [
+      ...(options.shape?.some((d) => !d.category) || options.scans ? [{ id: SHAPE_TAB, label: 'Face shape' }] : []),
+      ...(options.skin && this.store.skin ? [{ id: SKIN_TAB, label: 'Skin' }] : []),
+    ];
+    const at = pages.findIndex((p) => p.id === face);
+    pages.splice(at < 0 ? pages.length : at + 1, 0, ...afterFace);
+    if (options.poses?.length) pages.push({ id: POSES_TAB, label: 'Poses' });
+    if (this.stats) pages.push({ id: STATS_TAB, label: 'Stats' });
+    if (this.personality?.tables.length) pages.push({ id: PERSONALITY_TAB, label: 'Personality' });
+    return pages;
+  }
+
+  private groupPages(all: { id: string; label: string }[]): EditorTabDef[] {
+    const own: Record<string, string> = { outfits: OUTFITS_TAB, shape: SHAPE_TAB, skin: SKIN_TAB, poses: POSES_TAB, stats: STATS_TAB, personality: PERSONALITY_TAB };
+    const left = new Map(all.map((p) => [p.id, p]));
+    const groups = (this.options.tabs ?? []).map((tab) => ({ ...tab, pages: tab.pages.map((p) => own[p] ?? p).filter((p) => left.delete(p)) }));
+    return [...groups.filter((g) => g.pages.length), ...[...left.values()].map((p) => ({ ...p, pages: [p.id] }))];
   }
 
   /** The first view that shows every character. */
@@ -602,13 +642,16 @@ export class Designer {
     this.options.onChange?.(this.store.get());
   }
 
+  /** Opens a tab, by its id or by that of a page on it. */
   private showCategory(id: string): void {
-    this.activeCategory = id;
+    const open = this.pages.find((t) => t.id === id) ?? this.pages.find((t) => t.pages.includes(id));
+    if (!open) return;
+    this.activeCategory = open.id;
     this.search.value = '';
     this.onlyFavorites = false;
     this.markFinder();
     for (const tab of this.tabs.querySelectorAll<HTMLElement>('.cd-tab')) {
-      const active = tab.dataset.category === id;
+      const active = tab.dataset.category === open.id;
       tab.classList.toggle('is-active', active);
       tab.setAttribute('aria-selected', String(active));
       tab.setAttribute('aria-controls', 'cd-tab-body');
@@ -618,60 +661,92 @@ export class Designer {
     }
     this.fadeTabs();
     this.clearBody();
-    if (id === OUTFITS_TAB) {
-      this.outfits = new OutfitsSection(this.store, { onList: () => this.queueThumbnails(), say: (text, isError) => this.setStatus(text, isError) });
-      this.body.appendChild(this.outfits.element);
-      this.syncSelection();
-      return;
-    }
-    if (id === POSES_TAB) {
-      this.body.append(...this.poseSections(this.options.poses ?? []));
-      this.syncSelection();
-      this.markPoses();
-      this.drawThumbnails();
-      return;
-    }
-    if (id === SKIN_TAB && this.options.skin) {
-      this.skinPanel = new SkinPanel(this.store, this.options.skin, this.stage, () => this.renderer, this.lockButton(['skin'], 'the skin details'));
-      this.body.appendChild(this.skinPanel.element);
-      return;
-    }
-    if (id === SHAPE_TAB) {
-      this.showShape();
-      return;
-    }
-    if (id === STATS_TAB && this.stats) {
-      this.body.appendChild(this.statsSection(this.stats));
-      this.syncSelection();
-      return;
-    }
-    if (id === PERSONALITY_TAB && this.personality) {
-      this.body.appendChild(this.personalitySection(this.personality));
-      this.syncSelection();
-      return;
-    }
-    const face = this.options.face;
-    const faceTab = !!face && id === (face.category ?? 'face');
-    if (faceTab) this.body.appendChild(this.expressionSection(face));
-    const category = this.registry.categories.find((c) => c.id === id);
-    const locks = this.categoryLocks(id);
-    if (category && locks.length > 2) this.body.prepend(this.lockAll(category.label, faceTab ? [...locks, 'expression'] : locks));
-    const sets = this.registry.sets.filter((s) => s.category === id);
-    if (sets.length) this.body.appendChild(this.setSection(sets));
-    const slots = this.registry.slotsIn(id);
-    if (slots.some((s) => this.registry.partsFor(s.id).some((p) => p.pieces))) this.body.appendChild(this.piecesSection(slots));
-    for (const slot of slots) this.body.appendChild(this.slotSection(slot));
-    this.addSliders((this.options.shape ?? []).filter((d) => d.category === id), id);
-    const channels = [...new Set(slots.flatMap((s) => s.tintChannels ?? []))];
-    if (channels.length) this.body.appendChild(this.tintSection(channels));
-    if (faceTab) this.body.appendChild(this.paintSection());
+    for (const page of open.pages) this.addPage(page);
     this.syncSelection();
     this.markSliders();
+    this.markPoses();
+    const parts = [...this.rail.querySelectorAll<HTMLElement>('.cd-rail-btn')];
+    this.rail.hidden = parts.length < 2;
+    const wanted = open.id === id ? this.railAt.get(open.id) : parts.find((b) => b.dataset.page === id)?.dataset.rail;
+    const part = parts.find((b) => b.dataset.rail === wanted) ?? parts[0];
+    if (part) this.showPart(part.dataset.rail!);
+    else this.drawThumbnails();
+  }
+
+  /** Shows one part of the open tab: its tiles on one side, its sliders and colors on the other. */
+  private showPart(id: string): void {
+    this.railAt.set(this.activeCategory, id);
+    for (const b of this.rail.querySelectorAll<HTMLElement>('.cd-rail-btn')) {
+      const on = b.dataset.rail === id;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+      if (on) this.rail.scrollLeft = b.offsetLeft - this.rail.offsetLeft - (this.rail.clientWidth - b.offsetWidth) / 2;
+    }
+    for (const section of this.body.querySelectorAll<HTMLElement>('[data-part-of]')) section.classList.toggle('is-away', section.dataset.partOf !== id);
+    this.presets.scrollTop = this.params.scrollTop = 0;
+    this.markEmpty();
     this.drawThumbnails();
   }
 
+  private markEmpty(): void {
+    const shows = (side: HTMLElement) => [...side.children].some((c) => !c.classList.contains('is-away'));
+    this.presets.classList.toggle('is-empty', !shows(this.presets));
+    this.params.classList.toggle('is-empty', !shows(this.params));
+  }
+
+  /** Puts sections on the open tab, sliders and colors under Parameters. With a part, they show when it is picked on the rail. */
+  private put(part: RailPart | null, ...sections: HTMLElement[]): void {
+    if (part && !this.rail.querySelector(`[data-rail="${part.id}"]`)) {
+      const b = button('', () => this.showPart(part.id), 'cd-rail-btn');
+      b.append(partIcon(part.id), el('span', {}, [part.label]));
+      b.dataset.rail = part.id;
+      b.dataset.page = part.page;
+      b.title = part.label;
+      this.rail.appendChild(b);
+    }
+    for (const section of sections) {
+      if (part) section.dataset.partOf = part.id;
+      (section.matches('.cd-shape, .cd-tints, .cd-shape-head') ? this.params : this.presets).appendChild(section);
+    }
+  }
+
+  private addPage(page: string): void {
+    if (page === OUTFITS_TAB) {
+      this.outfits = new OutfitsSection(this.store, { onList: () => this.queueThumbnails(), say: (text, isError) => this.setStatus(text, isError) });
+      return this.put({ id: 'outfits', label: 'Outfits', page }, this.outfits.element);
+    }
+    if (page === POSES_TAB) return this.put({ id: 'poses', label: 'Poses', page }, ...this.poseSections(this.options.poses ?? []));
+    if (page === SKIN_TAB) {
+      this.skinPanel = new SkinPanel(this.store, this.options.skin!, this.stage, () => this.renderer, this.lockButton(['skin'], 'the skin details'));
+      return this.put({ id: 'skin', label: 'Skin', page }, this.skinPanel.element);
+    }
+    if (page === SHAPE_TAB) return this.addShape();
+    if (page === STATS_TAB) return this.put({ id: 'stats', label: 'Stats', page }, this.statsSection(this.stats!));
+    if (page === PERSONALITY_TAB) return this.put({ id: 'personality', label: 'Personality', page }, this.personalitySection(this.personality!));
+
+    const face = this.options.face;
+    const faceTab = !!face && page === (face.category ?? 'face');
+    const category = this.registry.categories.find((c) => c.id === page);
+    const slots = this.registry.slotsIn(page);
+    const sets = this.registry.sets.filter((s) => s.category === page);
+    if (sets.length) this.put({ id: `sets.${page}`, label: 'Sets', page }, this.setSection(sets));
+    if (faceTab) this.put({ id: 'expression', label: 'Expression', page }, this.expressionSection(face));
+    for (const slot of slots) {
+      const part = { id: slot.id, label: slot.label, page };
+      this.put(part, this.slotSection(slot));
+      if (slot.tintChannels?.length) this.put(part, this.tintSection(slot.tintChannels));
+    }
+    if (slots.some((s) => this.registry.partsFor(s.id).some((p) => p.pieces))) this.put({ id: `pieces.${page}`, label: 'Pieces', page }, this.piecesSection(slots));
+    this.addSliders((this.options.shape ?? []).filter((d) => d.category === page), page, page);
+    if (faceTab) this.put({ id: 'paint', label: 'Paint', page }, this.paintSection());
+    const locks = this.categoryLocks(page);
+    if (category && locks.length > 2) this.put(null, this.lockAll(category.label, faceTab ? [...locks, 'expression'] : locks));
+  }
+
   private clearBody(): void {
-    this.body.replaceChildren();
+    this.presets.replaceChildren();
+    this.params.replaceChildren();
+    this.rail.replaceChildren();
     this.outfits = null;
     this.skinPanel?.destroy();
     this.skinPanel = null;
@@ -696,23 +771,24 @@ export class Designer {
       tab.setAttribute('aria-selected', 'false');
     }
     this.clearBody();
+    this.rail.hidden = true;
     const { favorites } = this.prefs;
     const liked = (id: string) => !this.onlyFavorites || favorites.has(id);
     for (const category of this.registry.categories) {
       const sets = this.onlyFavorites ? [] : this.registry.sets.filter((s) => s.category === category.id && matches(query, s.label, 'set'));
-      if (sets.length) this.body.appendChild(this.setSection(sets));
+      if (sets.length) this.put(null, this.setSection(sets));
       for (const slot of this.registry.slotsIn(category.id)) {
         const found = this.registry.partsFor(slot.id).filter((p) => liked(p.id) && matches(query, p.label, slot.groups?.find((g) => g.id === p.group)?.label ?? '', slot.label, category.label, ...(p.tags ?? [])));
-        if (found.length) this.body.appendChild(this.slotSection(slot, found.map((p) => p.id)));
+        if (found.length) this.put(null, this.slotSection(slot, found.map((p) => p.id)));
       }
     }
     const poses = (this.options.poses ?? []).filter((p) => liked(`pose:${p.id}`) && matches(query, p.label, p.group, 'pose'));
-    this.body.append(...this.poseSections(poses, false));
+    this.put(null, ...this.poseSections(poses, false));
     if (query && !this.onlyFavorites) {
       const channels = this.registry.tintChannels.filter((c) => this.registry.slots.some((s) => s.tintChannels?.includes(c.id)) && matches(query, c.label, 'color'));
-      if (channels.length) this.body.appendChild(this.tintSection(channels.map((c) => c.id)));
+      if (channels.length) this.put(null, this.tintSection(channels.map((c) => c.id)));
       const sliders = (this.options.shape ?? []).filter((d) => matches(query, d.label, d.group));
-      if (sliders.length) this.body.appendChild(el('section', { class: 'cd-section cd-shape' }, [el('h3', {}, ['Sliders']), ...sliders.map((d) => this.sliderRow(d))]));
+      if (sliders.length) this.put(null, el('section', { class: 'cd-section cd-shape' }, [el('h3', {}, ['Sliders']), ...sliders.map((d) => this.sliderRow(d))]));
     }
     const skin = this.onlyFavorites || !this.store.skin ? [] : [
       ...this.store.skin.designs.map((d) => ({ label: d.label, found: matches(query, d.label, d.kind, 'skin') })),
@@ -720,14 +796,15 @@ export class Designer {
     ].filter((s) => s.found);
     if (skin.length && this.options.skin) {
       const chips = skin.map(({ label }) => button(label, () => this.showCategory(SKIN_TAB), 'cd-chip'));
-      this.body.appendChild(el('section', { class: 'cd-section' }, [el('h3', {}, ['On the Skin tab']), el('div', { class: 'cd-chips' }, chips)]));
+      this.put(null, el('section', { class: 'cd-section' }, [el('h3', {}, ['On the Skin tab']), el('div', { class: 'cd-chips' }, chips)]));
     }
-    if (!this.body.childElementCount) {
-      this.body.appendChild(el('p', { class: 'cd-dialog-hint cd-nothing' }, [
+    if (!this.presets.childElementCount && !this.params.childElementCount) {
+      this.put(null, el('p', { class: 'cd-dialog-hint cd-nothing' }, [
         query ? `Nothing${this.onlyFavorites ? ' in your favorites' : ''} matches “${query}”.` : 'No favorites yet. Tap the star on an option to keep it here.',
       ]));
     }
-    this.body.scrollTop = 0;
+    this.presets.scrollTop = this.params.scrollTop = 0;
+    this.markEmpty();
     this.syncSelection();
     this.markSliders();
     this.markPoses();
@@ -1005,52 +1082,66 @@ export class Designer {
     this.renderer?.focus?.(on ? 'head' : 'body');
   }
 
-  private showShape(): void {
+  private addShape(): void {
+    const defs = (this.options.shape ?? []).filter((d) => !d.category);
+    this.addSliders(defs, SHAPE_TAB);
     if (this.options.scans) {
-      const section = el('section', { class: 'cd-section cd-scans' });
-      this.body.appendChild(section);
+      this.put({ id: 'scan', label: 'Face scan', page: SHAPE_TAB }, el('section', { class: 'cd-section cd-scans' }));
       void this.refreshScans();
     }
-    const defs = (this.options.shape ?? []).filter((d) => !d.category);
-    if (defs.length) {
-      this.body.appendChild(
-        el('div', { class: 'cd-roll-head cd-shape-head' }, [
-          el('h3', {}, ['Sliders']),
-          this.lockButton(['shape'], 'the face shape'),
-          button('Reset face', () => this.store.resetShape(), 'cd-btn cd-btn-small'),
-        ]),
-      );
-    }
-    this.addSliders(defs);
-    this.syncSelection();
-    this.markSliders();
+    if (!defs.length) return;
+    this.put(null, el('div', { class: 'cd-roll-head cd-shape-head' }, [
+      el('h3', {}, ['Whole face']),
+      this.lockButton(['shape'], 'the face shape'),
+      button('Reset face', () => this.store.resetShape(), 'cd-btn cd-btn-small'),
+    ]));
   }
 
   /** `category`: the tab they are on, which gives them a lock and a reset of their own. */
-  private addSliders(defs: ShapeSliderDef[], category?: string): void {
-    for (const group of [...new Set(defs.map((d) => d.group))]) {
-      const title = el('h3', {}, [group]);
+  private addSliders(defs: ShapeSliderDef[], page: string, category?: string): void {
+    // Sliders of a part go with its tiles, where those are on the same tab.
+    const home = (def: ShapeSliderDef) => (def.slot && this.rail.querySelector(`[data-rail="${def.slot}"]`) ? def.slot : `shape.${def.group}`);
+    for (const id of [...new Set(defs.map(home))]) {
+      const own = defs.filter((d) => home(d) === id);
+      const { group } = own[0]!;
       const name = group.toLowerCase();
+      const title = el('h3', {}, [group]);
       const head = category
         ? el('div', { class: 'cd-roll-head' }, [title, this.lockButton([shapeLock(category)], `the ${name}`), button(`Reset ${name}`, () => this.store.resetShape(category), 'cd-btn cd-btn-small')])
         : title;
-      const section = el('section', { class: 'cd-section cd-shape' }, [head]);
-      for (const def of defs.filter((d) => d.group === group)) section.appendChild(this.sliderRow(def));
-      this.body.appendChild(section);
+      this.put({ id, label: group, page }, el('section', { class: 'cd-section cd-shape' }, [head, ...own.map((d) => this.sliderRow(d))]));
+      const values = category ? [] : (this.options.shapePresets ?? []).filter((p) => p.group === group);
+      if (values.length && id === `shape.${group}`) this.put({ id, label: group, page }, this.shapePresetSection(group, own, values));
     }
   }
 
+  /** Ready-made slider settings for one part of the face. */
+  private shapePresetSection(group: string, defs: ShapeSliderDef[], presets: ShapePresetDef[]): HTMLElement {
+    const row = el('div', { class: 'cd-chips' });
+    for (const preset of [{ group, label: 'Plain', values: {} as Record<string, number> }, ...presets]) {
+      row.appendChild(button(preset.label, () => {
+        for (const { id } of defs) this.store.setShape(id, preset.values[id] ?? 0);
+      }, 'cd-chip'));
+    }
+    return el('section', { class: 'cd-section' }, [el('h3', {}, [group]), row]);
+  }
+
   private sliderRow(def: ShapeSliderDef): HTMLElement {
-    const input = el('input', {
-      type: 'range', class: 'cd-shape-slider', min: String(def.min ?? -1), max: '1', step: '0.01', value: '0', 'aria-label': def.label,
-    });
+    const min = String(def.min ?? -1);
+    const input = el('input', { type: 'range', class: 'cd-shape-slider', min, max: '1', step: '0.01', 'aria-label': def.label });
     input.dataset.shape = def.id;
     input.addEventListener('input', () => {
       const value = Number(input.value);
       this.store.setShape(def.id, Math.abs(value) < 0.03 ? 0 : value); // easy to land on the middle
     });
     input.addEventListener('dblclick', () => this.store.setShape(def.id, 0));
-    const row = el('label', { class: 'cd-shape-row' }, [el('span', {}, [def.label]), input]);
+    const number = el('input', { type: 'number', class: 'cd-shape-value', min, max: '1', step: '0.01', 'aria-label': `${def.label}, number` });
+    number.dataset.shape = def.id;
+    number.addEventListener('change', () => {
+      this.store.setShape(def.id, Number(number.value) || 0);
+      number.value = (this.store.get().shape?.[def.id] ?? 0).toFixed(2); // a number past the end is brought back
+    });
+    const row = el('div', { class: 'cd-shape-row' }, [el('span', {}, [def.label]), number, input]);
     if (def.looks) row.dataset.looks = def.looks.join(' ');
     return row;
   }
@@ -1071,6 +1162,9 @@ export class Designer {
     for (const input of this.body.querySelectorAll<HTMLInputElement>('.cd-shape-slider')) {
       const value = shape[input.dataset.shape!] ?? 0;
       if (Math.abs(Number(input.value) - value) > 0.031 || (value === 0 && document.activeElement !== input)) input.value = String(value);
+    }
+    for (const input of this.body.querySelectorAll<HTMLInputElement>('.cd-shape-value')) {
+      if (document.activeElement !== input) input.value = (shape[input.dataset.shape!] ?? 0).toFixed(2);
     }
     const on = this.store.get().likeness;
     for (const chip of this.body.querySelectorAll<HTMLElement>('.cd-chip[data-scan]')) {
@@ -1501,7 +1595,7 @@ export class Designer {
     const { thumbnails } = this.options;
     for (const canvas of this.body.querySelectorAll<HTMLCanvasElement>('canvas.cd-thumb')) {
       const tile = canvas.parentElement as HTMLElement;
-      if (tile.hidden) continue; // the other body type's, drawn once it shows
+      if (tile.hidden || canvas.closest('.is-away')) continue; // drawn once they show
       const { slot, part } = tile.dataset as { slot: string; part: string };
       const draw = async () => {
         if (await icons?.draw(canvas, character, slot, part, signal)) return;
@@ -1513,6 +1607,7 @@ export class Designer {
       );
     }
     for (const canvas of this.body.querySelectorAll<HTMLCanvasElement>('canvas.cd-look')) {
+      if (canvas.closest('.is-away')) continue;
       const { outfit, pose } = canvas.dataset;
       const { pose: _own, ...standing } = character;
       const shown = outfit !== undefined ? outfitPicture(this.store, outfit) : pose ? { ...standing, pose } : standing;
@@ -1549,7 +1644,9 @@ export class Designer {
   }
 
   private markView(): void {
-    const { note, replaces } = this.options.renderers.find((r) => r.id === this.rendererId) ?? {};
+    const { note, replaces, gameExport } = this.options.renderers.find((r) => r.id === this.rendererId) ?? {};
+    // Sandboxed frames can't save files.
+    this.gameButton.hidden = !gameExport || this.options.download === false;
     this.viewNote.textContent = note ?? '';
     this.viewNote.hidden = !note;
     for (const b of this.viewSwitch.querySelectorAll<HTMLElement>('.cd-view-btn')) {
@@ -1567,6 +1664,29 @@ export class Designer {
     );
     this.badge.hidden = true;
     this.setStatus('Exported JSON.');
+  }
+
+  /** The window that writes the character, in the open view's look, as files for a game. */
+  private async showGameExport(): Promise<void> {
+    const { renderer, rendererId: id } = this;
+    const option = this.options.renderers.find((r) => r.id === id);
+    if (!renderer || !option?.gameExport) return;
+    this.gameButton.disabled = true;
+    try {
+      const source = await option.gameExport(renderer);
+      if (this.destroyed || this.renderer !== renderer) return;
+      const panel = new GameExportPanel(source, {
+        chosen: this.gameChoices.get(option.id),
+        onChoose: (choice) => this.gameChoices.set(option.id, choice),
+        run: (choice, progress) => source.run(this.store.get(), { ...choice, view: this.panel.options }, progress),
+        save: (file) => download(new Blob([file.data], { type: file.name.endsWith('.zip') ? 'application/zip' : 'application/octet-stream' }), file.name),
+      });
+      this.openDialog(`Export for games: ${option.label}`, panel.elements);
+    } catch (error) {
+      this.setStatus(`Couldn't open the export: ${message(error)}`, true);
+    } finally {
+      this.gameButton.disabled = false;
+    }
   }
 
   private async exportPng(): Promise<void> {

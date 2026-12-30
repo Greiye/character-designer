@@ -1,4 +1,5 @@
 /** Head, eyes, brows and mouth. All of it is numbers, so any two faces blend into each other. */
+import { carryEyes } from '../placeholder/eyes';
 import type { Viseme } from '../../core/animator';
 import type { CharacterData } from '../../core/types';
 import { raceOf, racePieces } from '../placeholder/races';
@@ -417,7 +418,7 @@ export function fitFarEye(c: CharacterData, flat: Seen, edge: Seen): FarEye | nu
   if (!turned) return null;
   const side = view.sin > 0 ? 1 : -1;
   const look = EYES[c.parts.eyes ?? ''] ?? EYES['eyes.round']!;
-  const w = EYE_W * look.w * (1 + 0.18 * slider(c, 'eyeSize'));
+  const w = EYE_W * look.w * carryEyes(c.shape).wide * (1 + 0.18 * slider(c, 'eyeSize'));
   const shift = 20 * Math.min(1, Math.max(0, (Math.abs(view.sin) - 0.15) / 0.65));
   const inner = EYE_X + 7 * slider(c, 'eyeSpacing') - w * INNER - shift;
   const whole = w * (1 + INNER) + 3;
@@ -473,6 +474,8 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
   const color = c.tints.eyes!;
   const size = 1 + 0.18 * slider(c, 'eyeSize');
   const m = Math.min(1, body.masc);
+  const fit = carryEyes(c.shape);
+  const eyeY = EYE_Y - 7 * fit.lift;
   const { face } = state;
   const { painted, iris: jump = 0, lash: flick = 0, sparkX = 0, sparkY = 0 } = state;
   const { eyeshadow, eyeliner } = c.skin?.makeup ?? {};
@@ -486,7 +489,7 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
     return [px, front(py, px, [-19 + 6 * m, 38 - 9 * m, -31 + 8 * m, -13 + 6 * m, -40 + 10 * m][n]!)];
   });
   const [lidLine, lowLine, lashLine, underLine, foldLine] = [LID, LOWER, LASH, UNDER, FOLD].map(blend) as [Pt[], Pt[], Pt[], Pt[], Pt[]];
-  const tilt = look.tilt + 9 * slider(c, 'eyeTilt');
+  const tilt = look.tilt + 9 * (slider(c, 'eyeTilt') + fit.tilt);
   for (const s of [-1, 1] as const) {
     const far = state.far?.side === s ? state.far : null;
     if (far && !far.shown) continue;
@@ -494,10 +497,10 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
     // A narrow eye is a little lower too, or it reads as a slit.
     const low = 0.8 + 0.2 * Math.min(1, k * 1.4);
     const open = Math.max(0, (s < 0 ? face.openL : face.openR) * (1 - state.blink) * (1 + 0.25 * slider(c, 'eyeOpen')));
-    const wide = SCALE * look.w * size * (1 + 0.15 * wedge);
+    const wide = SCALE * look.w * fit.wide * size * (1 + 0.15 * wedge);
     const cx = CX + s * (EYE_X + 7 * slider(c, 'eyeSpacing') - 60 * INNER * wide * (1 - k) - (far?.shift ?? 0));
     const down = look.down * (1 - 0.35 * face.squint);
-    const at = (x: number, y: number): Pt => [cx + s * x * wide * k, EYE_Y + (y - (tilt * x) / 60) * SCALE * size * low];
+    const at = (x: number, y: number): Pt => [cx + s * x * wide * k, eyeY + (y * fit.high - (tilt * x) / 60) * SCALE * size * low];
     // Where the lid is at rest, and where it goes: down to the lower lid, or up into a happy arc.
     const rest = (x: number) => {
       const y = lidAtRest(lidLine, x);
@@ -533,15 +536,15 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
       pen(ctx, fold, 2.8 * Math.min(1, open), skin.line);
     }
     if (open > 0.06) {
-      fill(ctx, eye, painted ? vertical(ctx, EYE_Y - 14, EYE_Y + 24, [[0, '#d8cade'], [0.55, '#fdfbff'], [1, '#fdfbff']]) : '#ffffff');
+      fill(ctx, eye, painted ? vertical(ctx, eyeY - 14, eyeY + 24, [[0, '#d8cade'], [0.55, '#fdfbff'], [1, '#fdfbff']]) : '#ffffff');
       inside(ctx, eye, () => {
         // A blink squashes the iris for a moment, and it springs back.
-        const full = (34 - 3 * m) * SCALE * size * face.iris * (1 + 0.1 * jump);
+        const full = (34 - 3 * m) * SCALE * size * face.iris * fit.iris * (1 + 0.1 * jump);
         // The iris keeps more of its width than the white does.
         const r = full * (0.45 + 0.55 * k);
         const ry = (full * low * 1.1 * (1 - 0.16 * jump)) / (1 + 0.1 * jump);
         const ix = cx + (state.lookX * 7 - s * (0.5 + 13 * wedge)) * k;
-        const iy = EYE_Y + (1 - 2 * m) + state.lookY * 4 + jump * 1.5;
+        const iy = eyeY + (1 - 2 * m) + state.lookY * 4 + jump * 1.5;
         const stone = { x: ix, y: iy, r, ry, color, shakeX: sparkX, shakeY: sparkY };
         const dark = mix(multiply(color, '#5b5a72'), INK, 0.25);
         const iris = ellipse(ix, iy, r, ry);

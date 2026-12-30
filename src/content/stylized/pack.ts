@@ -4,6 +4,7 @@
  * skeleton with the low-poly rig's bone names, so its clips, attach points
  * and `FaceAnimator` work unchanged.
  */
+import { carryEyes } from '../placeholder/eyes';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { CharacterData } from '../../core';
@@ -352,7 +353,7 @@ class Figure {
       const material = swayingHair(new THREE.MeshStandardMaterial({
         map: this.texture(`hair${n}`, true), normalMap: n < 3 ? this.texture(`hair${n as 1 | 2}.normal`) : null, side: THREE.DoubleSide, roughness: 0.6, metalness: 0,
       }), this.hairSway, this.hairPinch);
-      material.userData = { tintChannel: 'hair', shade: 1.7, shared: true };
+      material.userData = { tintChannel: 'hair', shade: 1.7, shared: true, plain: true };
       return material;
     });
     this.bones.head!.add(this.hairSpring);
@@ -971,6 +972,8 @@ class Figure {
     if (data) addMorph(p, data.shape, 1);
     const shape: Record<string, number> = { ...(character.shape ?? {}) };
     if (!data) for (const part of Object.values(character.parts)) for (const [id, v] of Object.entries(PART_SHAPE[part ?? ''] ?? {})) shape[id] = (shape[id] ?? 0) + v;
+    const eyes = carryEyes(character.shape);
+    for (const [id, v] of [['eyeSize', 1.6 * (eyes.wide - 1) + 0.6 * (eyes.high - 1)], ['eyeOpen', 2.2 * (eyes.high - 1)], ['eyeTilt', eyes.tilt]] as const) if (v) shape[id] = (shape[id] ?? 0) + v;
     for (const [id, value] of Object.entries(shape)) addMorph(p, human.morph(`${id}${value < 0 ? '-' : '+'}`), Math.abs(value));
     const units = faceUnits(character.parts, state);
     this.lids[0] = units['eye-left-closure'] ?? 0;
