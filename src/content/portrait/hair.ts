@@ -32,6 +32,8 @@ interface Lock {
   spike?: boolean;
   /** Starts as a point, growing out of the hair above. */
   fine?: boolean;
+  /** Has lost its color. */
+  gray?: boolean;
   /** Blunt end, for straight-cut hair. */
   cut?: boolean;
 }
@@ -162,6 +164,24 @@ const STYLES: Record<string, HairStyle> = {
       { on: [[18, 112, 3], [7, 166, 6], [-6, 228, 8], [-16, 286, 7], [-27, 328, 10]], w: 42, free: 0.3 },
       { on: [[18, 114, 3], [12, 170, 5], [4, 226, 7], [-4, 276, 6], [-9, 318, 7]], w: 32, free: 0.3 },
       { on: [[17, 130, 5], [13, 200, 8], [3, 262, 9], [2, 330, 8]], w: 8, free: 0.36 },
+    ],
+  },
+  // Combed back into a knot, loose strands at the temples and the rest behind the ears to the shoulders.
+  'hair.halfup': {
+    hem: [[0, 176], [20, 186], [42, 222], [58, 276], [70, 340], [90, 390], [110, 450], [140, 490], [180, 496]],
+    tips: [120, 46],
+    volume: 0.98,
+    tuck: true,
+    locks: [
+      { at: [[0, 196, -120], [2, 160, -156], [2, 120, -164], [0, 84, -140]], w: 82, free: 0.05 },
+      { at: [[0, 140, -140], [26, 86, -166], [54, 60, -184]], w: 26, free: 0.2 },
+      { at: [[0, 140, -140], [-22, 82, -170], [-46, 68, -196]], w: 26, free: 0.2 },
+      ...both(
+        { on: [[84, 330, 2], [80, 440, 6], [76, 510, 6], [70, 580, 5]], w: 50, free: 0.7 },
+        { on: [[4, 107, 2], [22, 168, 7], [40, 246, 10], [50, 320, 10], [54, 392, 7]], w: 22, free: 0.4 },
+      ),
+      { on: [[-4, 107, 2], [-28, 160, 9], [-48, 250, 13], [-57, 350, 12], [-60, 450, 8]], w: 36, free: 0.45 },
+      { on: [[4, 107, 2], [28, 160, 9], [48, 250, 13], [57, 350, 12], [60, 450, 8]], w: 36, free: 0.45, gray: true },
     ],
   },
   'hair.crop': {
@@ -677,7 +697,12 @@ function nearHair(ctx: Ctx, c: CharacterData, m: HairMotion, view: View, ears: (
   ears(!!p.style.tuck);
   if (grain) return;
   locks.sort((a, b) => Number(!!a.lock.on) - Number(!!b.lock.on) || (a.lock.at && b.lock.at ? a.near - b.near : 0));
-  drawLocks(ctx, locks, r, paint, 'near');
+  drawLocks(ctx, locks.filter((d) => !d.lock.gray), r, paint, 'near');
+  const gray = locks.filter((d) => d.lock.gray);
+  if (gray.length) {
+    const faded = hairRamp(mix(r.base, '#e9e6f2', 0.6));
+    drawLocks(ctx, gray, faded, faded.base, 'near');
+  }
   if (!covered) drawPart(ctx, p, r);
   drawStrays(ctx, p, r);
 }

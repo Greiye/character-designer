@@ -243,6 +243,23 @@ const HAIR: Record<string, Part2DAsset> = {
       ),
     ],
   },
+  'hair.halfup': {
+    layers: [
+      layer(
+        hairFill('M 226 92 C 206 62 226 34 256 36 C 288 34 306 62 286 92 Z') + hairFill('M 150 236 C 140 112 372 112 362 236 C 368 300 376 360 380 408 L 352 392 L 340 420 L 312 398 H 200 L 172 420 L 160 392 L 132 408 C 136 360 144 300 150 236 Z'),
+        Z.HAIR_BACK,
+        'hair',
+      ),
+      layer(
+        hairFill(`${CAP_TOP} L 350 246 C 344 196 306 160 256 158 C 206 160 168 196 162 252 Z`) +
+          strands('M 256 104 V 154', 'M 226 108 Q 206 134 196 172', 'M 286 108 Q 306 134 316 172', 'M 196 124 Q 176 156 170 204', 'M 316 124 Q 336 156 342 204') +
+          hairFill('M 238 116 C 190 140 164 210 160 300 L 150 372 L 176 318 C 178 236 200 172 248 134 Z') +
+          `<path d="M 274 116 C 322 140 348 210 352 300 L 362 372 L 336 318 C 334 236 312 172 264 134 Z" fill="#ffffff" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>`,
+        Z.HAIR_FRONT,
+        'hair',
+      ),
+    ],
+  },
   'hair.layered': {
     layers: [
       layer(hairFill('M 150 240 C 138 110 374 110 362 240 L 372 292 L 350 316 L 338 344 L 300 330 H 212 L 174 344 L 162 316 L 140 292 Z'), Z.HAIR_BACK, 'hair'),

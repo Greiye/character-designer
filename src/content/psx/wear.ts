@@ -181,7 +181,8 @@ export function dressTorso({ torso }: Figure, { top }: Outfit): TorsoTable {
 export function dressArm({ arm }: Figure, { top, gloves }: Outfit): ArmTable {
   const layers: Layer[] = [];
   if (top) layers.push({ from: -50, to: top.cuff, grow: top.sleeve });
-  if (gloves) layers.push({ from: gloves.from, to: 80, grow: [[24, 0], [31, 0.4], [50, 0.25]] });
+  // On a bare arm a short glove is only painted.
+  if (gloves && (gloves.from < 46 || (top?.cuff ?? 0) >= 24)) layers.push({ from: gloves.from, to: 80, grow: [[24, 0], [31, 0.4], [50, 0.25]] });
   return dressed(arm.map(([d]) => d), layers).map(([d, g]) => {
     const [, h, z] = between(arm, d);
     return [d, h! + g, z! + g];

@@ -49,7 +49,7 @@ export function merged(pieces: readonly Piece[], options: { skinned: boolean; co
         const p = three(piece.position);
         const n = three(piece.normal);
         const at = options.uvs ? [piece.uv![v * 2]!, piece.uv![v * 2 + 1]!] : [];
-        const c = tones ? [tones.getX(v), tones.getY(v), tones.getZ(v)] : options.colors ? [1, 1, 1] : [];
+        const c = tones ? [tones.getX(v), tones.getY(v), tones.getZ(v)].map((x) => Math.min(1, x)) : options.colors ? [1, 1, 1] : [];
         const j = options.skinned ? [0, 1, 2, 3].map((i) => piece.joints[v * 4 + i]!) : [];
         const w = options.skinned ? [0, 1, 2, 3].map((i) => piece.weights[v * 4 + i]!) : [];
         const d = states.map((s) => (s ? three(s).map((x, i) => (Math.abs(x - p[i]!) > 1e-6 ? x - p[i]! : 0)) : [0, 0, 0]));
