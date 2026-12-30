@@ -31,6 +31,8 @@ export interface GameExport {
   about: string;
   /** Animations to choose from. None where the look has none. */
   clips?: Record<string, { label: string; group: string }>;
+  /** There is nothing to write without at least one. */
+  needsClips?: boolean;
   /** The ones that are on to start with, as one choice. */
   gameSet?: readonly string[];
   /** Texture sizes to choose from; the first is the default. */

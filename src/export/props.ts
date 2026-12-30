@@ -4,7 +4,7 @@ import type { AnimationInfo, PropDef } from '../renderers/three/types';
 import type { Baker } from './bake';
 import { meshesOf, triangles, writeGlb } from './glb';
 import type { ClipMaker } from './motion';
-import { piecesOf, meshesUnder } from './pieces';
+import { faceted, meshesUnder, piecesOf } from './pieces';
 import type { ExportRig } from './skeleton';
 import { SurfaceMaker } from './surfaces';
 
@@ -50,7 +50,8 @@ export async function propGlb(
     const own = nodes.find((n) => n.from === (parts.includes(mesh) ? mesh : above(mesh)))!;
     owner.set(mesh, own);
     const space = own.from === object ? toProp : own.from.matrixWorld.clone().invert();
-    for (const piece of piecesOf(mesh, null, space)) maker.add(piece);
+    // The steps of toon light make these plain shapes look faceted, which ordinary light only does when they are.
+    for (const piece of piecesOf(mesh, null, space)) maker.add((piece.material as THREE.MeshToonMaterial).isMeshToonMaterial ? faceted(piece) : piece);
   }
   const surfaces = maker.finish();
   const all: THREE.Mesh[] = [];

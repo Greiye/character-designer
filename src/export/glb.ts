@@ -119,7 +119,7 @@ export const triangles = (meshes: readonly THREE.Mesh[]): number => meshes.reduc
 
 /** What `GLTFExporter` hands its plugins, as far as it is used here. */
 interface Writer {
-  json: { asset: { copyright?: string; generator?: string }; nodes: { skin?: number }[] };
+  json: { asset: { copyright?: string; generator?: string }; nodes: { skin?: number }[]; skins?: { skeleton?: number }[] };
   nodeMap: Map<THREE.Object3D, number>;
   processSkin(mesh: THREE.Object3D): number | null;
 }
@@ -139,6 +139,8 @@ export async function writeGlb(root: THREE.Object3D, animations: THREE.Animation
           const { skeleton } = mesh as THREE.SkinnedMesh;
           if (!skins.has(skeleton)) skins.set(skeleton, write(mesh));
           const skin = skins.get(skeleton)!;
+          // Optional, and wrong when bones have no common root.
+          delete writer.json.skins?.[skin]?.skeleton;
           writer.json.nodes[writer.nodeMap.get(mesh)!]!.skin = skin;
           return skin;
         };

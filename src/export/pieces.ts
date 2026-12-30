@@ -113,8 +113,12 @@ function carriers(mesh: THREE.Mesh, count: number, rig: ExportRig | null): Pick<
     for (let k = 0; k < 4; k++) {
       const w = total ? weight.getComponent(i, k) / total : k ? 0 : 1;
       if (!w) continue;
-      joints[i * 4 + k] = to[index.getComponent(i, k)]!;
-      weights[i * 4 + k] = w;
+      // Bones that became one in the file share a place.
+      const bone = to[index.getComponent(i, k)]!;
+      let at = 0;
+      while (weights[i * 4 + at] && joints[i * 4 + at] !== bone) at++;
+      joints[i * 4 + at] = bone;
+      weights[i * 4 + at]! += w;
     }
   }
   return { joints, weights };
@@ -179,7 +183,7 @@ export function remade(piece: Piece, from: ArrayLike<number>, index: ArrayLike<n
 export const exploded = (piece: Piece): Piece => remade(piece, piece.index, piece.index.map((_, i) => i));
 
 /** Exploded, with every triangle's own direction: how faceted looks are lit. */
-function faceted(piece: Piece): Piece {
+export function faceted(piece: Piece): Piece {
   const out: Piece = { ...exploded(piece), source: piece.index };
   const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   for (let i = 0; i < out.position.length; i += 9) {

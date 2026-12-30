@@ -9,9 +9,10 @@ import { Baker } from './bake';
 import { copyright, creditsText, partCredits } from './credits';
 import { meshesOf, triangles, writeGlb } from './glb';
 import { ClipMaker } from './motion';
+import { breathe, FACE_STATES, fileName, megabytes } from './names';
 import { meshesUnder, piecesOf, placed, type Piece } from './pieces';
 import { propGlb } from './props';
-import { slimmer, welded } from './slim';
+import { slimmer, tucked, welded } from './slim';
 import { ExportRig } from './skeleton';
 import { PaintedFace, SurfaceMaker, redrawnFace } from './surfaces';
 
@@ -27,21 +28,19 @@ export interface CharacterExportOptions {
 }
 
 /** Meters a surface may move. */
-const SLACK: Record<GameExportDetail, number> = { full: 0, balanced: 0.0012, light: 0.0035 };
+const SLACK: Record<GameExportDetail, number> = { full: 0, balanced: 0.001, light: 0.0035 };
 
-/** Talking and blinking, over whatever expression is on. */
-const FACE_STATES: Record<string, { mouth?: string; blink?: number }> = {
-  blink: { blink: 1 },
-  mouthClosed: { mouth: 'closed' },
-  mouthA: { mouth: 'a' },
-  mouthE: { mouth: 'e' },
-  mouthO: { mouth: 'o' },
-};
-
-export const fileName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'character';
-
-/** Lets the page draw the progress. */
-const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
+/** Normals of what faces forward, turned up. */
+function lifted(normal: Float32Array): Float32Array {
+  const n = new THREE.Vector3();
+  const out = normal.slice();
+  for (let i = 0; i < out.length; i += 3) {
+    n.fromArray(out, i);
+    n.y += 0.35 * Math.max(0, n.z);
+    n.normalize().toArray(out, i);
+  }
+  return out;
+}
 
 export interface CharacterFiles {
   files: Record<string, Uint8Array>;
@@ -94,6 +93,8 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
       if (!face) continue;
       for (const piece of pieces.splice(0)) {
         const { front, rest } = PaintedFace.part(piece, face);
+        // Drawn faces keep their own shadows. Under ordinary light their straight-down cheeks would be darker than the neck, so they look up a little.
+        if (typeof face === 'function') for (const p of [front, rest]) if (p) p.normal = lifted(p.normal);
         if (front) painted.push(new PaintedFace(front, maker, baker, choice.textureSize));
         if (rest) pieces.push(rest);
       }
@@ -132,7 +133,12 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
     }
     const slack = SLACK[choice.detail ?? 'full'];
     const slim = slack ? await slimmer() : null;
-    for (const { pieces } of bending) for (const piece of pieces) maker.add(slim ? slim(welded(piece), slack) : piece);
+    if (!slim) for (const { pieces } of bending) pieces.forEach((piece) => maker.add(piece));
+    else {
+      const all = bending.flatMap(({ mesh, pieces }) => pieces.map((piece) => ({ piece: welded(piece), more: (mesh.userData.exportSlack as number | undefined) ?? 1 })));
+      // Many small round things, like curls, may lose more.
+      tucked(all.map(({ piece }) => piece), slack * 1.5).forEach((piece, i) => maker.add(slim(piece, slack * all[i]!.more)));
+    }
     for (const face of painted) face.finish(middle, choice.textureSize);
     await breathe();
     const { roots, skeleton } = rig.build();
@@ -224,13 +230,11 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
   }
 }
 
-const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-
 /** The export window's entry for a 3D view. */
 export function gameExport3D(registry: PartRegistry, pack: ThreePack, options: CharacterExportOptions = {}): GameExport {
   const clips = Object.fromEntries(Object.entries(pack.animationInfo ?? {}).map(([name, { label, group }]) => [name, { label, group }]));
   return {
-    about: 'A GLB file with the body, clothes, textures, skeleton, animations and expressions in one, for three.js, Godot, Unity, Unreal and Blender. Hair and loose accessories have bones of their own.',
+    about: 'A GLB file with the body, clothes, textures, skeleton, animations and expressions in one, for three.js, Godot, Unreal, Blender and Unity (with its glTFast package).',
     clips,
     gameSet: GAME_SET.filter((name) => clips[name]),
     textureSizes: [2048, 1024, 512],

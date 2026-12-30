@@ -1,0 +1,147 @@
+/** The "Export for games" window: what goes into the file, and the button that writes it. */
+import type { GameExport, GameExportChoice, GameExportDetail, GameExportFile } from '../core/gameExport';
+import { button, el } from './dom';
+
+const DETAILS: Record<GameExportDetail, string> = {
+  full: 'Full, every triangle',
+  balanced: 'Balanced, looks the same',
+  light: 'Light, for crowds and phones',
+};
+
+export interface GameExportPanelOptions {
+  /** What was picked last time in this view. */
+  chosen?: Omit<GameExportChoice, 'view'>;
+  onChoose(choice: Omit<GameExportChoice, 'view'>): void;
+  run(choice: Omit<GameExportChoice, 'view'>, progress: (done: number) => void): Promise<GameExportFile>;
+  save(file: GameExportFile): void;
+}
+
+export class GameExportPanel {
+  readonly elements: HTMLElement[];
+  private readonly clips: Set<string>;
+  private readonly boxes = new Map<string, HTMLInputElement>();
+  private readonly groups: { name: string; clips: string[]; box: HTMLInputElement; count: HTMLElement }[] = [];
+  private readonly count = el('span', { class: 'cd-export-count' });
+  private readonly status = el('p', { class: 'cd-dialog-hint cd-export-status', role: 'status' });
+  private readonly bar = el('progress', { max: '1', value: '0', 'aria-label': 'Export progress', hidden: '' });
+  private readonly go: HTMLButtonElement;
+  private readonly choice: Omit<GameExportChoice, 'view'>;
+  private busy = false;
+
+  constructor(
+    private readonly source: GameExport,
+    private readonly options: GameExportPanelOptions,
+  ) {
+    const { chosen } = options;
+    const known = source.clips ?? {};
+    this.clips = new Set((chosen?.clips ?? source.gameSet ?? Object.keys(known)).filter((name) => known[name]));
+    const { textureSizes = [], details = [] } = source;
+    this.choice = {
+      clips: [],
+      textureSize: textureSizes.find((s) => s === chosen?.textureSize) ?? textureSizes[0] ?? 1024,
+      ...(details.length ? { detail: details.find((d) => d === chosen?.detail) ?? details[0] } : {}),
+      props: chosen?.props ?? true,
+    };
+    this.go = button('Export', () => void this.export(), 'cd-btn cd-btn-primary');
+    this.elements = [el('p', { class: 'cd-dialog-hint' }, [source.about])];
+    if (source.clips) this.elements.push(this.animations(source.clips));
+    const settings: HTMLElement[] = [];
+    if (details.length) settings.push(this.select('Triangles', details.map((d) => [d, DETAILS[d]]), this.choice.detail!, (value) => (this.choice.detail = value as GameExportDetail)));
+    if (textureSizes.length > 1) settings.push(this.select(source.clips ? 'Textures up to' : 'Height', textureSizes.map((s) => [String(s), `${s} px`]), String(this.choice.textureSize), (value) => (this.choice.textureSize = Number(value))));
+    if (settings.length) this.elements.push(el('div', { class: 'cd-export-settings' }, settings));
+    if (source.props) {
+      const box = el('input', { type: 'checkbox' });
+      box.checked = this.choice.props;
+      box.addEventListener('change', () => this.changed(() => (this.choice.props = box.checked)));
+      this.elements.push(el('label', { class: 'cd-export-check' }, [box, 'Weapons, seats and mounts the animations use, as files of their own']));
+    }
+    this.elements.push(el('div', { class: 'cd-actions' }, [this.go]), this.bar, this.status);
+    this.sync();
+  }
+
+  private animations(clips: Record<string, { label: string; group: string }>): HTMLElement {
+    const all = Object.keys(clips);
+    const set = (names: readonly string[]) => this.changed(() => {
+      this.clips.clear();
+      for (const name of names) this.clips.add(name);
+    });
+    const { gameSet } = this.source;
+    const head = el('div', { class: 'cd-export-head' }, [
+      el('strong', {}, ['Animations']), this.count,
+      ...(gameSet ? [button('Game set', () => set(gameSet), 'cd-btn cd-btn-small')] : []),
+      button('All', () => set(all), 'cd-btn cd-btn-small'),
+      button('None', () => set([]), 'cd-btn cd-btn-small'),
+    ]);
+    if (gameSet) head.querySelector('button')!.title = gameSet.map((name) => clips[name]!.label).join(', ');
+    const list = el('div', { class: 'cd-export-clips', role: 'group', 'aria-label': 'Animations' });
+    for (const group of new Set(Object.values(clips).map((c) => c.group))) {
+      const names = all.filter((name) => clips[name]!.group === group);
+      const box = el('input', { type: 'checkbox', 'aria-label': `All of ${group}` });
+      box.addEventListener('change', () => this.changed(() => names.forEach((name) => (box.checked ? this.clips.add(name) : this.clips.delete(name)))));
+      const count = el('span', { class: 'cd-export-count' });
+      this.groups.push({ name: group, clips: names, box, count });
+      const items = names.map((name) => {
+        const one = el('input', { type: 'checkbox', 'data-clip': name });
+        one.addEventListener('change', () => this.changed(() => (one.checked ? this.clips.add(name) : this.clips.delete(name))));
+        this.boxes.set(name, one);
+        return el('label', { class: 'cd-export-check' }, [one, clips[name]!.label]);
+      });
+      list.append(el('div', { class: 'cd-export-group' }, [box, el('details', {}, [el('summary', {}, [group, ' ', count]), el('div', { class: 'cd-export-items' }, items)])]));
+    }
+    return el('div', { class: 'cd-export-animations' }, [head, list]);
+  }
+
+  private select(label: string, choices: [string, string][], value: string, onChange: (value: string) => void): HTMLElement {
+    const select = el('select', { class: 'cd-roll-select' });
+    select.append(...choices.map(([id, text]) => new Option(text, id)));
+    select.value = value;
+    select.addEventListener('change', () => this.changed(() => onChange(select.value)));
+    return el('label', {}, [label, select]);
+  }
+
+  private changed(change: () => void): void {
+    change();
+    this.sync();
+    this.options.onChoose(this.current());
+  }
+
+  private current(): Omit<GameExportChoice, 'view'> {
+    // In the order of the list, however they were ticked.
+    return { ...this.choice, clips: Object.keys(this.source.clips ?? {}).filter((name) => this.clips.has(name)) };
+  }
+
+  private sync(): void {
+    for (const [name, box] of this.boxes) box.checked = this.clips.has(name);
+    for (const { clips, box, count } of this.groups) {
+      const on = clips.filter((name) => this.clips.has(name)).length;
+      box.checked = on === clips.length;
+      box.indeterminate = on > 0 && on < clips.length;
+      count.textContent = `${on} of ${clips.length}`;
+    }
+    this.count.textContent = `${this.clips.size} of ${this.boxes.size}`;
+    // A model without clips is fine; a sprite sheet without any is nothing.
+    this.go.disabled = this.busy || (!!this.source.needsClips && !this.clips.size);
+  }
+
+  private async export(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.bar.hidden = false;
+    this.bar.value = 0;
+    this.status.textContent = 'Working…';
+    this.status.classList.remove('is-error');
+    this.sync();
+    try {
+      const file = await this.options.run(this.current(), (done) => (this.bar.value = done));
+      this.options.save(file);
+      this.status.textContent = `Saved ${file.name}: ${file.summary}`;
+    } catch (error) {
+      this.status.classList.add('is-error');
+      this.status.textContent = `Export failed: ${error instanceof Error ? error.message : String(error)}`;
+    } finally {
+      this.busy = false;
+      this.bar.hidden = true;
+      this.sync();
+    }
+  }
+}
