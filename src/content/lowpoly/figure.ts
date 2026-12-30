@@ -4,15 +4,15 @@ import type { CharacterData } from '../../core';
 import type { TextureStyle } from '../../core/options';
 import { Pinch, bindPoint, mainBone, type Grip } from '../../renderers/three/grab';
 import type { BuildContext, ThreeBinding } from '../../renderers/three/types';
-import { FACE_ROOM, features } from './features';
-import { HUMANOID_FACE_LAYOUT, HUMANOID_FACE_SPACE } from '../humanoid';
+import { FACE_ROOM, features, lowPolyLayout } from './features';
+import { HUMANOID_FACE_SPACE } from '../humanoid';
 import { HUMANOID_ARMOR, buildArmor } from '../humanoid/armor';
 import { FEMALE_SOFT_BONES, reshapeFemaleCm } from '../humanoid/female';
 import { Warp } from '../humanoid/physique';
 import { HUMANOID_BONES, buildHumanoidSkeleton, humanoidJoints, humanoidWeights, type SoftBone } from '../humanoid/rig';
 import { SoftBodies } from '../../renderers/three/softbody';
 import { HATS } from '../placeholder/accessories';
-import { BUILDS, buildOf, physiqueOf } from '../placeholder/bodies';
+import { BUILDS, buildOf, isFemale, physiqueOf } from '../placeholder/bodies';
 import { ANCHORS, DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { HELMETS } from '../placeholder/helmet';
 import { resolveFace } from '../placeholder/face';
@@ -33,6 +33,8 @@ const SHAPES: Record<string, { width: number; depth: number }> = {
   'body.average': { width: 1, depth: 1 },
   'body.broad': { width: 1.16, depth: 1.12 },
 };
+/** The head sits this much lower than the shared rig's joint, meters. */
+const NECK_DROP = 0.013;
 export const BODIES: readonly string[] = Object.keys(BUILDS);
 const SHOULDER_CM = 18;
 
@@ -136,10 +138,10 @@ export function skinTriangles(): Float32Array {
   const s = new Sculpt();
   const body = new Body((x, y, z) => [x, y, z]);
   const paint = { tint: 'skin' };
-  wrap(s, body, 'torso', { from: 86.5, to: 150.5, grow: 0, paint, caps: true });
+  wrap(s, body, 'torso', { from: 86.5, to: 150.5, grow: 0, paint, caps: true, sides: 14 });
   s.both(() => {
-    wrap(s, body, 'arm', { from: -6, to: 54, grow: 0, paint });
-    wrap(s, body, 'leg', { from: 7, to: 95, grow: 0, paint });
+    wrap(s, body, 'arm', { from: -6, to: 54, grow: 0, paint, sides: 8 });
+    wrap(s, body, 'leg', { from: 7, to: 95, grow: 0, paint, sides: 10 });
   });
   return (bare = Float32Array.from(s.position));
 }
@@ -153,12 +155,12 @@ export function proportions(value = 0): { head: number; hands: number; feet: num
 /** Where the look's eyes and mouth are, for makeup. The mouth's shapes lie over painted lips. */
 function faceFit(character: CharacterData): FaceFit {
   const { cmPerUnit: cm } = HUMANOID_FACE_SPACE;
-  const { layout, eyeStyle, mouthWidth } = resolveFace(character, { layout: HUMANOID_FACE_LAYOUT });
+  const { layout, eyeStyle, mouthWidth } = resolveFace(character, { layout: lowPolyLayout(isFemale(character.parts)) });
   return {
     cm: [cm, cm],
     eye: { x: layout.eyeX, y: layout.eyeY, w: (eyeStyle.rx * 0.115) / cm, h: (eyeStyle.ry * 0.086) / cm },
     mouth: { y: layout.mouthY, w: (1.75 * mouthWidth) / cm },
-    lips: true,
+    lips: false, // geometry, colored by `features`
   };
 }
 
@@ -188,6 +190,7 @@ export class Figure {
   private held: string[] = [];
 
   private readonly reshape: Reshape;
+  private readonly neckLength: number;
   private readonly soft: SoftBone[];
 
   /** `shape`: the character's sliders. Other proportions need a new figure. */
@@ -202,6 +205,7 @@ export class Figure {
     const { root, skeleton } = buildHumanoidSkeleton(reshape, soft);
     this.bones = skeleton.bones;
     root.updateWorldMatrix(true, true);
+    this.neckLength = this.bones.find((b) => b.name === 'head')!.position.y;
     skeleton.calculateInverses();
     this.softBodies = this.soft.length ? new SoftBodies(this.soft.map((b) => b.body), skeleton) : null;
     this.body = new Body(reshape, soft);
@@ -254,7 +258,7 @@ export class Figure {
       this.sculpt(character);
     }
     const expression = state.expression ?? character.face?.expression ?? null;
-    const faceKey = JSON.stringify([key, eyes, brows, mouth, shape, expression, state.mouth, state.blink]);
+    const faceKey = JSON.stringify([key, eyes, brows, mouth, shape, expression, state.mouth, state.blink, character.tints.skin, character.tints.eyes, character.tints.hair, character.skin?.makeup?.lipstick]);
     if (faceKey !== this.faceKey) {
       this.faceKey = faceKey;
       this.face = new Sculpt();
@@ -272,7 +276,9 @@ export class Figure {
     this.skin.update(character);
     const size = proportions(shape.proportions).head;
     const [wide, high] = raceOf(character).head;
-    this.mesh.skeleton.bones.find((b) => b.name === 'head')?.scale.set(size * wide, size * high, size * wide);
+    const skull = this.bones.find((b) => b.name === 'head')!;
+    skull.scale.set(size * wide, size * high, size * wide);
+    skull.position.y = this.neckLength - NECK_DROP;
     this.holdUnderArmor(!!character.parts.chest);
     return rebuilt;
   }
@@ -280,7 +286,7 @@ export class Figure {
   private sculpt(character: CharacterData): void {
     const { parts, shape = {} } = character;
     const size = proportions(shape.proportions);
-    const body = (this.body = new Body(this.reshape, this.soft, size, { width: 0.09 * (shape.faceWidth ?? 0), jaw: 0.17 * (shape.jaw ?? 0) }));
+    const body = (this.body = new Body(this.reshape, this.soft, size, { width: 0.09 * (shape.faceWidth ?? 0), jaw: 0.17 * (shape.jaw ?? 0) }, isFemale(parts)));
     const s = (this.solid = new Sculpt());
     head(s, body, raceOf(character).ears);
     dress(s, body, parts);
@@ -299,6 +305,8 @@ export class Figure {
       gear(s, body, id);
       accessory(s, id, character);
     }
+
+    s.occlude();
 
     this.rig();
     // The solid parts, then room for any expression's face.
@@ -426,13 +434,13 @@ export class Figure {
   /** The sheet over the face that carries face paint, seen straight from the front like the paint editor. */
   private canvas(): void {
     const { cmPerUnit, centerY } = HUMANOID_FACE_SPACE;
-    const [columns, rows] = [10, 9];
+    const [columns, rows] = [18, 22];
     const position: number[] = [];
     const uv: number[] = [];
     const index: number[] = [];
     for (let r = 0; r <= rows; r++) {
       for (let c = 0; c <= columns; c++) {
-        const [x, y] = [lerp(-7.4, 7.4, c / columns), lerp(158, 179, r / rows)];
+        const [x, y] = [lerp(-6.2, 6.2, c / columns), lerp(157.4, 176, r / rows)];
         const p: Vec3 = this.body.onHead([x, y, this.body.faceZ(x, y) + 0.32]).p;
         position.push(p[0] / 100, p[1] / 100, p[2] / 100);
         uv.push(x / cmPerUnit / 256 + 0.5, (y - centerY) / cmPerUnit / 256 + 0.5);

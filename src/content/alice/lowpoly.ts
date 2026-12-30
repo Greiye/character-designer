@@ -38,7 +38,7 @@ export const sidetails: Barber = (s, b, hat) => {
     const sizes = [1.4, 2.6, 3.4, 3.4, 3.2, 2.6, 1.7, 0];
     s.tube(path.map((p, i) => ({ p, w: i < 2 ? ON_HEAD : [[i < 4 ? first : second, 1]], size: [sizes[i]!, sizes[i]! * 0.7] })), [0, 0, 1], [[-1, 0], [-0.5, 0.9], [0.5, 0.9], [1, 0], [0.5, -0.9], [-0.5, -0.9]], hair(0.97));
   });
-  strand(s, [[0.4, 181.4, 1], [-1, 188, 0.6], [-4, 191.4, 4], [-6.2, 189, 8.6], [-6, 183.4, 11.6]], [[0.7, 0.5], [0.9, 0.6], [1, 0.6], [0.8, 0.5], [0, 0]], [0.4, 0.8, 0.3], { bend: [1], spring: { stiffness: 22, gravity: 0.1, maxAngle: 0.4, collide: false } });
+  strand(s, [[0.4, 178.4, 1], [-1, 185.6, 0.6], [-4, 189, 4], [-6.2, 186.6, 8.6], [-6, 181, 11.6]], [[0.7, 0.5], [0.9, 0.6], [1, 0.6], [0.8, 0.5], [0, 0]], [0.4, 0.8, 0.3], { bend: [1], spring: { stiffness: 22, gravity: 0.1, maxAngle: 0.4, collide: false } });
 };
 
 /** An open-necked cardigan with ribbed edges over a white shirt, and a big bow. */

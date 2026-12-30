@@ -39,7 +39,7 @@ function fitted(s: Sculpt, b: Body, keep: Outline): void {
 
 /** The jacket, its lapels meeting at `close`. `lapel` paints them. */
 function jacket(s: Sculpt, b: Body, o: { hem: number; close: number; lapel: Paint; notch: boolean; pockets: Paint; buttons: Paint }): void {
-  const cloth = (y: number) => lerp(2.9, 1.9, ramp(y, o.hem, 122));
+  const cloth = (y: number) => lerp(o.notch ? 4.4 : 2.9, 1.9, ramp(y, o.hem, o.notch ? 106 : 122));
   const gap = (y: number) => lerp(0, 0.105, ramp(y, o.close, 148));
   // The shirt fills the opening, the buttons run down its middle.
   wrap(s, b, 'torso', { from: o.close - 6, to: 150.5, grow: 0.7, paint: trim(1, 'weave') });
@@ -69,7 +69,7 @@ export const FORMAL_TOPS: Record<string, Draw> = {
     fitted(s, b, halter);
   },
   'top.suit': (s, b) => {
-    jacket(s, b, { hem: 84, close: 114, lapel: main(0.9, 'stitch'), notch: true, pockets: main(0.8, 'stitch'), buttons: main(0.6) });
+    jacket(s, b, { hem: 90, close: 114, lapel: main(0.9, 'stitch'), notch: true, pockets: main(0.8, 'stitch'), buttons: main(0.6) });
     const lie = (y: number) => 1.5 + 0.4 * ramp(y, 150, 146);
     strip(s, b.torso, [[[-0.004, 113.5], [0.004, 113.5]], [[-0.022, 121], [0.022, 121]], [[-0.02, 128], [0.02, 128]], [[-0.016, 135], [0.016, 135]], [[-0.013, 143], [0.013, 143]]], lie, 0.7, accent(1, 'stitch'));
     strip(s, b.torso, [[[-0.014, 142.6], [0.014, 142.6]], [[-0.026, 147.4], [0.026, 147.4]]], () => 1.6, 1.2, accent(0.9, 'stitch'));
@@ -85,8 +85,8 @@ export const FORMAL_TOPS: Record<string, Draw> = {
 /** Plain shorts, seen only when the skirt swings up. */
 function below(s: Sculpt, b: Body, parts: CharacterData['parts']): void {
   const paint = parts.top === 'top.swimsuit' ? main(1, 'knit') : pants(0.6, 'knit');
-  wrap(s, b, 'torso', { from: 86.5, to: 98, grow: 0.6, paint, caps: true });
-  s.both(() => wrap(s, b, 'leg', { from: 74, to: 95, grow: 0.6, paint }));
+  wrap(s, b, 'torso', { from: 86.5, to: 98, grow: 0.15, paint, caps: true });
+  s.both(() => wrap(s, b, 'leg', { from: 74, to: 95, grow: 0.15, paint }));
 }
 
 export const FORMAL_SKIRTS: Record<string, Draw> = {

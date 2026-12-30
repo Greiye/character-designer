@@ -1,18 +1,20 @@
 /** What low-poly hairstyles are made of: a cap over the skull and thick pointed locks, some on spring bones. */
 import type { SpringParams } from '../../renderers/three/springs';
 import { HEAD_CENTER, HEAD_SIDES, ON_HEAD, type Body } from './body';
+import { onSkull } from './skull';
 import { lerp, unit, type Corner, type Paint, type Sculpt, type Vec3, type Weights } from './sculpt';
 
 /** A stop of a lock: around the head (turns), height, how far off the skin, half-width and thickness. */
 type Stop = readonly [around: number, y: number, off: number, width: number, thick: number];
 
-export const hair = (shade = 1): Paint => ({ tint: 'hair', shade, tile: 'hair' });
+export const hair = (shade = 1): Paint => ({ tint: 'hair', shade, tile: 'hair', occlusion: 0.5 });
 const CHUNK = [[-1, 0], [-0.55, 1], [0.55, 1], [1, 0], [0.5, -0.5], [-0.5, -0.5]] as const;
 
 /** On the skull, or hanging straight down below the jaw. */
 const place = (body: Body, around: number, y: number, off: number): Vec3 => {
-  const p = body.head(around, Math.max(162, y), off).p;
-  return [p[0], y, p[2]];
+  const high = onSkull(y);
+  const p = body.head(around, Math.max(162, high), off).p;
+  return [p[0], high + (y > 171 ? off * 0.5 : 0), p[2]];
 };
 
 interface LockOptions {
@@ -63,10 +65,10 @@ export function cap(s: Sculpt, body: Body, o: { front?: number; side?: number; b
   const rows = [0, 0.3, 0.62, 0.86, 1].map((k) =>
     Array.from({ length: HEAD_SIDES }, (_, i) => {
       const a = i / HEAD_SIDES;
-      return body.head(a, lerp(edge(a), 180.6, k), grow * (0.75 + 0.5 * k));
+      return body.head(a, onSkull(lerp(edge(a), 180.6, k)), grow * (0.75 + 0.5 * k));
     }),
   );
-  const under = Array.from({ length: HEAD_SIDES }, (_, i) => body.head(i / HEAD_SIDES, edge(i / HEAD_SIDES) + 0.6, -0.3));
+  const under = Array.from({ length: HEAD_SIDES }, (_, i) => body.head(i / HEAD_SIDES, onSkull(edge(i / HEAD_SIDES) + 0.6), -0.3));
   s.loft([under, ...rows], (r) => hair((o.shade ?? 0.94) * (r ? 1 : 0.6)), { end: true });
 }
 
