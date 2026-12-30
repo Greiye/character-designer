@@ -437,7 +437,7 @@ export class Figure {
   /** The sheet over the face that carries face paint, seen straight from the front like the paint editor. */
   private canvas(): void {
     const { cmPerUnit, centerY } = HUMANOID_FACE_SPACE;
-    const [columns, rows] = [18, 22];
+    const [columns, rows] = [12, 16];
     const position: number[] = [];
     const uv: number[] = [];
     const index: number[] = [];

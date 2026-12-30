@@ -35,7 +35,7 @@ class Face {
 
   /** `ease` puts the columns closer together at the ends, for round shapes. */
   band(x0: number, x1: number, low: Curve, high: Curve, off: number, paint: Paint, o: { columns?: number; rows?: number; ease?: boolean; shade?: (down: number, along: number) => number; out?: number } = {}): void {
-    const { columns = 8, rows = 3, ease = true } = o;
+    const { columns = 6, rows = 1, ease = true } = o;
     const grid: Corner[][] = [];
     for (let i = 0; i <= columns; i++) {
       const u = i / columns;
@@ -99,37 +99,37 @@ function eye(face: Face, kind: EyeKind, cx: number, cy: number, side: number, st
     const tip = corner + (look.female ? 0.66 : 0.12);
     const low: Curve = (x) => { const v = t(x); return v <= 1 ? edge(x) - 0.03 : lerp(corner - 0.03, tip, (v - 1) / wing); };
     const high: Curve = (x) => { const v = t(x); return v <= 1 ? edge(x) + weight * lerp(0.2, 0.7, clamp((v + 1) / 2) ** 0.8) : lerp(corner + weight * 0.7, tip, ((v - 1) / wing) ** 0.8); };
-    face.band(...ends(-1.03, 1), low, high, 0.2, dark, { columns: 12, ease: false });
-    face.band(...ends(1, 1 + wing), low, high, 0.2, dark, { columns: 3, rows: 1, ease: false });
+    face.band(...ends(-1.03, 1), low, high, 0.2, dark, { columns: 8, ease: false });
+    face.band(...ends(1, 1 + wing), low, high, 0.2, dark, { columns: 2, ease: false });
   };
 
   if (shut) {
     const bow = kind === 'closedDown' ? -0.5 : 0.55;
     const edge: Curve = (x) => { const v = clamp(t(x), -1, 1); return base(v) - 0.12 + bow * arch(v, 0.8); };
     lashes(edge, thick * 0.8);
-    if (kind === 'closedDown') face.band(...ends(-0.8, 0.95), (x) => edge(x) + 1.35, (x) => edge(x) + 1.41, 0.12, { color: line }, { columns: 7 });
+    if (kind === 'closedDown') face.band(...ends(-0.8, 0.95), (x) => edge(x) + 1.35, (x) => edge(x) + 1.41, 0.12, { color: line }, { columns: 5 });
     return;
   }
 
-  face.band(...ends(-1, 1), bottom, top, 0.08, { color: '#f3eeea', ...ROUND }, { columns: 12, rows: 3, shade: (d) => (d < 0.2 ? 0.8 : d < 0.5 ? 0.95 : 1) });
+  face.band(...ends(-1, 1), bottom, top, 0.08, { color: '#f3eeea', ...ROUND }, { columns: 8, rows: 2, shade: (d) => (d < 0.2 ? 0.8 : d < 0.5 ? 0.95 : 1) });
   const [ix, iy] = [cx - side * 0.04, cy + 0.08];
   const disc = (x: number, y: number, r: number, off: number, paint: Paint, o: { columns?: number; ceiling?: number; shade?: (down: number, along: number) => number; rows?: number; tall?: number } = {}) => {
     const reach = (v: number) => Math.sqrt(Math.max(0, 1 - ((v - x) / r) ** 2)) * r * (o.tall ?? 1);
-    face.band(x - r, x + r, (v) => Math.max(bottom(v), y - reach(v)), (v) => Math.min(top(v), y + reach(v), o.ceiling ?? Infinity), off, { ...paint, ...ROUND }, { columns: o.columns ?? 10, shade: o.shade, rows: o.rows });
+    face.band(x - r, x + r, (v) => Math.max(bottom(v), y - reach(v)), (v) => Math.min(top(v), y + reach(v), o.ceiling ?? Infinity), off, { ...paint, ...ROUND }, { columns: o.columns ?? 8, shade: o.shade, rows: o.rows });
   };
   const r = 0.98 * size;
-  disc(ix, iy, r, 0.11, { color: mix(look.iris, '#140a0c', 0.78) });
-  disc(ix, iy, r * 0.84, 0.125, { color: look.iris }, { rows: 3, shade: (d) => lerp(0.7, 1.15, d) });
-  disc(ix, iy - r * 0.06, r * 0.7, 0.145, { color: mix(look.iris, '#f0a060', 0.3) }, { ceiling: iy - r * 0.3 });
-  disc(ix, iy + r * 0.04, r * 0.56, 0.16, { color: '#150c10' });
-  disc(ix - 0.2 * size, iy + r * 0.42, r * 0.22, 0.225, { color: '#ffffff' }, { columns: 6, tall: 1.15 });
-  disc(ix + 0.34 * size, iy - r * 0.5, r * 0.09, 0.18, { color: '#fff4e6' }, { columns: 4 });
+  disc(ix, iy, r, 0.1, { color: mix(look.iris, '#140a0c', 0.78) }, { rows: 2 });
+  disc(ix, iy, r * 0.84, 0.135, { color: look.iris }, { rows: 2, shade: (d) => lerp(0.7, 1.15, d) });
+  disc(ix, iy - r * 0.06, r * 0.7, 0.165, { color: mix(look.iris, '#f0a060', 0.3) }, { ceiling: iy - r * 0.3 });
+  disc(ix, iy + r * 0.04, r * 0.56, 0.19, { color: '#150c10' });
+  disc(ix - 0.2 * size, iy + r * 0.42, r * 0.22, 0.24, { color: '#ffffff' }, { columns: 5, tall: 1.15 });
+  disc(ix + 0.34 * size, iy - r * 0.5, r * 0.09, 0.22, { color: '#fff4e6' }, { columns: 3 });
 
-  face.band(...ends(-0.55, 1.02), (x) => bottom(x) - 0.08, (x) => bottom(x) + 0.01, 0.15, { color: line, ...ROUND }, { columns: 9 });
+  face.band(...ends(-0.55, 1.02), (x) => bottom(x) - 0.08, (x) => bottom(x) + 0.01, 0.15, { color: line, ...ROUND }, { columns: 6 });
   lashes(top, thick);
   // The fold of the lid.
   const fold = look.female ? 0.72 : 0.5;
-  face.band(...ends(-0.72, 0.98), (x) => top(x) + fold - 0.035, (x) => top(x) + fold + 0.035, 0.1, { color: mix(look.skin, '#7a2a1e', 0.5) }, { columns: 8 });
+  face.band(...ends(-0.72, 0.98), (x) => top(x) + fold - 0.035, (x) => top(x) + fold + 0.035, 0.1, { color: mix(look.skin, '#7a2a1e', 0.5) });
 }
 
 function brow(face: Face, pose: BrowPose, cx: number, cy: number, side: number, style: BrowStyle, look: Look): void {
@@ -142,7 +142,7 @@ function brow(face: Face, pose: BrowPose, cx: number, cy: number, side: number, 
   const middle = (v: number) => y - v * angle * 1.2 + bend * (1 - (v - 0.35) ** 2) + 0.1 * v;
   const size = (v: number) => thick * (v < 0.1 ? 1 : lerp(1, 0.26, ((v - 0.1) / 0.9) ** 1.6)) * (v < -0.94 ? 0.86 : 1);
   const [a, b] = [cx - 1.78, cx + 1.78];
-  face.band(a, b, (x) => middle(t(x)) - size(t(x)), (x) => middle(t(x)) + size(t(x)), 0.1, { color: mix(look.hair, '#3a100e', 0.32), ...ROUND }, { columns: 9, rows: 2, ease: false, out: 0.14 });
+  face.band(a, b, (x) => middle(t(x)) - size(t(x)), (x) => middle(t(x)) + size(t(x)), 0.1, { color: mix(look.hair, '#3a100e', 0.32), ...ROUND }, { columns: 6, rows: 2, ease: false, out: 0.14 });
 }
 
 interface MouthPose { curl: number; lean?: number; width?: number; up?: number; down?: number; teeth?: 'top' | 'all' }
@@ -170,23 +170,23 @@ function mouth(face: Face, kind: MouthKind, cy: number, width: number, look: Loo
   const full = look.female ? 1 : 0.72;
   const open = up + down > 0;
   if (open) {
-    face.band(-w, w, below, above, 0.09, { color: '#4a1720', ...ROUND }, { columns: 12 });
+    face.band(-w, w, below, above, 0.12, { color: '#4a1720', ...ROUND }, { columns: 8, rows: 3 });
     if (pose.teeth) {
       const drop = pose.teeth === 'all' ? 1 : 0.36;
-      face.band(-w * 0.9, w * 0.9, (x) => lerp(above(x), below(x), drop * 0.94), above, 0.12, { color: '#f4efe8', ...ROUND }, { columns: 10, shade: (d) => (d ? 1 : 0.86) });
-      if (pose.teeth === 'all') face.band(-w * 0.9, w * 0.9, (x) => lerp(above(x), below(x), 0.52) - 0.025, (x) => lerp(above(x), below(x), 0.52) + 0.025, 0.14, { color: '#b9a39c' }, { columns: 8 });
+      face.band(-w * 0.9, w * 0.9, (x) => lerp(above(x), below(x), drop * 0.94), above, 0.19, { color: '#f4efe8', ...ROUND }, { columns: 8, rows: pose.teeth === 'all' ? 3 : 1, shade: (d) => (d ? 1 : 0.86) });
+      if (pose.teeth === 'all') face.band(-w * 0.9, w * 0.9, (x) => lerp(above(x), below(x), 0.52) - 0.025, (x) => lerp(above(x), below(x), 0.52) + 0.025, 0.24, { color: '#b9a39c' });
     }
-    if (down > 0.6) face.band(-w * 0.55, w * 0.55, below, (x) => below(x) + down * 0.42 * arch(x / (w * 0.55), 0.7), 0.13, { color: '#b9566a', ...ROUND }, { columns: 8 });
+    if (down > 0.6) face.band(-w * 0.55, w * 0.55, below, (x) => below(x) + down * 0.42 * arch(x / (w * 0.55), 0.7), 0.17, { color: '#b9566a', ...ROUND });
   }
   const paint: Paint = { color: lips, ...ROUND };
   // Upper lip with its bow, and the fuller lower one.
-  face.band(-w * 0.97, w * 0.97, above, (x) => above(x) + 0.44 * full * arch(t(x), 0.75) * (1 - 0.24 * Math.exp(-((x / 0.32) ** 2))), 0.1, paint, { columns: 14, rows: 2, out: 0.1, shade: () => 0.9 });
-  face.band(-w * 0.86, w * 0.86, (x) => below(x) - 0.92 * full * arch(x / (w * 0.86), 0.62), below, 0.1, paint, { columns: 12, rows: 2, out: 0.16, shade: (d) => (d > 0.9 ? 0.92 : 1.04) });
-  if (!open) face.band(-w * 1.04, w * 1.04, (x) => above(x) - 0.085 * arch(x / (w * 1.04), 0.4), (x) => above(x) + 0.05, 0.22, { color: mix(lips, '#2a0c12', 0.72), ...ROUND }, { columns: 12 });
+  face.band(-w * 0.97, w * 0.97, above, (x) => above(x) + 0.44 * full * arch(t(x), 0.75) * (1 - 0.24 * Math.exp(-((x / 0.32) ** 2))), 0.1, paint, { columns: 10, rows: 2, out: 0.1, shade: () => 0.9 });
+  face.band(-w * 0.86, w * 0.86, (x) => below(x) - 0.92 * full * arch(x / (w * 0.86), 0.62), below, 0.1, paint, { columns: 8, rows: 2, out: 0.16, shade: (d) => (d > 0.9 ? 0.92 : 1.04) });
+  if (!open) face.band(-w * 1.04, w * 1.04, (x) => above(x) - 0.085 * arch(x / (w * 1.04), 0.4), (x) => above(x) + 0.05, 0.22, { color: mix(lips, '#2a0c12', 0.72), ...ROUND }, { columns: 8 });
 }
 
 /** Most corners a face can take, for the room it gets in the mesh. */
-export const FACE_ROOM = 5400;
+export const FACE_ROOM = 2400;
 
 export function features(s: Sculpt, body: Body, character: CharacterData, state: { expression?: string | null; mouth?: string | null; blink?: number }): void {
   const female = isFemale(character.parts);
@@ -199,7 +199,7 @@ export function features(s: Sculpt, body: Body, character: CharacterData, state:
     eye(face, f.eyes[i]!, x, y, side, f.eyeStyle, look);
     brow(face, f.brows[i]!, x - side * 0.02, faceUnitToCm(0, f.layout.browY)[1], side, f.browStyle, look);
     // Nostrils.
-    face.band(side * 0.72 - 0.42, side * 0.72 + 0.42, (v) => 162.3 + 0.12 * Math.abs(v), (v) => 162.42 + 0.2 * Math.abs(v), 0.06, { color: mix(skin, '#5a1f1a', 0.72) }, { columns: 5 });
+    face.band(side * 0.72 - 0.42, side * 0.72 + 0.42, (v) => 162.3 + 0.12 * Math.abs(v), (v) => 162.42 + 0.2 * Math.abs(v), 0.06, { color: mix(skin, '#5a1f1a', 0.72) }, { columns: 4 });
   }
   if (raceOf(character).ears === undefined) earHollow(s, body, mix(skin, '#c2402c', 0.42));
   mouth(face, f.mouth, faceUnitToCm(0, f.layout.mouthY)[1], f.mouthWidth, look, lipColor(mix(skin, '#8e2a30', female ? 0.62 : 0.34), character));

@@ -33,7 +33,7 @@ describe('Alice', () => {
     for (const id of ['top.cardigan', 'bottom.pleated', 'shoes.loafers']) expect(PSX_CLOTHES).toContain(id);
     expect(PSX_HAIR).toContain('hair.sidetails');
     expect(psx()).toBeLessThanOrEqual(1357);
-    expect(lowpoly()).toBeLessThan(11000);
+    expect(lowpoly()).toBeLessThan(8000);
   });
 
   it('swaps each of her parts for the usual one, on both kinds of body', () => {

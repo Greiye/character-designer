@@ -54,7 +54,7 @@ describe('armor', () => {
       for (const set of ['soldier', 'cracked']) {
         const worn = Object.values(applySet(registry, createCharacter(registry), set).parts).filter((id) => HUMANOID_ARMOR.includes(id ?? '')) as string[];
         expect(worn.length, set).toBeGreaterThan(3);
-        expect(worn.reduce((n, id) => n + forge(id, body).corners / 3, 0), `${set} on ${body}`).toBeLessThan(4600);
+        expect(worn.reduce((n, id) => n + forge(id, body).corners / 3, 0), `${set} on ${body}`).toBeLessThan(3600);
       }
     }
   });
