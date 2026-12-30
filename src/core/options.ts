@@ -5,8 +5,8 @@ import type { CharacterData, SlotDef, SlotId } from './types';
 export const TEXTURE_STYLES = ['flat', 'gradient', 'patterned', 'painted'] as const;
 export type TextureStyle = (typeof TEXTURE_STYLES)[number];
 
-/** How portraits are shaded: soft and glowing, or in flat tones. */
-export const PORTRAIT_FINISHES = ['painted', 'cel'] as const;
+/** How portraits are shaded: in flat tones with hard shadows, or soft and glossy. */
+export const PORTRAIT_FINISHES = ['cel', 'painted'] as const;
 export type PortraitFinish = (typeof PORTRAIT_FINISHES)[number];
 
 /** How the 3D looks are drawn: `none` is each look's own light. */
@@ -84,7 +84,7 @@ export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
   bodyPhysics: true, bodySoftness: 1,
   wind: false, windStrength: 0.5, windDirection: 45,
   hidden: [],
-  fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat', portraitFinish: 'painted',
+  fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat', portraitFinish: 'cel',
   filter: 'none', outline: 1,
   brightness: 1, lightAngle: 0,
   rotate: false, rotateSpeed: 1, zoom: 1,

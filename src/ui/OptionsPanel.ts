@@ -59,7 +59,7 @@ const GROUPS: { label: string; rows: Row[] }[] = [
     { type: 'choice', key: 'textureStyle', label: 'Texture style', choices: [['flat', 'Flat'], ['gradient', 'Gradient'], ['patterned', 'Patterned'], ['painted', 'Hand-painted']] },
   ] },
   { label: 'Shading', rows: [
-    { type: 'choice', key: 'portraitFinish', label: 'Shading', choices: [['painted', 'Painted'], ['cel', 'Cel']] },
+    { type: 'choice', key: 'portraitFinish', label: 'Shading', choices: [['cel', 'Cel'], ['painted', 'Painted']] },
   ] },
   { label: 'Detail', rows: [
     { type: 'toggle', key: 'fabricDetail', label: 'Fabric weave and seams' },

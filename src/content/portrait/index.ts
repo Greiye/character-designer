@@ -10,7 +10,7 @@ import { HEM, bodyLook, drawBody, drawNape } from './body';
 import { drawArmor, drawBackItem, drawTop } from './clothes';
 import { drawEarrings, drawGlasses, drawHat, drawNeckwear } from './extras';
 import { castHair, drawHairBack, drawHairFront, drawHairTies } from './hair';
-import { drawBeard, drawBlush, drawBrows, drawEars, drawEyes, drawHead, drawMouth, drawNose, drawRacePieces, facePose, mixPose, seeFace, seeHead, type FacePose } from './face';
+import { drawBeard, drawBlush, drawBrows, drawEars, drawEyes, drawHead, drawMouth, drawNose, drawRacePieces, headOutline, facePose, mixPose, seeFace, seeHead, type FacePose } from './face';
 import { drawFaceDetails, drawNapeSkin } from './skin';
 import { CX, PORTRAIT_SIZE, inside, poly, type Ctx } from './kit';
 import { onto, viewAt } from './space';
@@ -27,7 +27,7 @@ const PIVOT = 540;
 export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFrame<FacePose>): void {
   const c = withRaceShape(character);
   const body = bodyLook(c);
-  const painted = f.finish !== 'cel';
+  const painted = f.finish === 'painted';
   const hair = { x: f.hair, tip: f.hairTip, fringe: f.fringe, bob: f.bob, wave: f.wave, clock: f.clock, spin: f.spin ?? 0, painted };
   ctx.save();
   ctx.lineJoin = 'round';
@@ -80,18 +80,18 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
     drawEars(ctx, c, view, false);
     drawEarrings(ctx, c, hair, view, false);
     const seen = seeHead(c, body, view);
-    drawHead(ctx, seen, c, (color) => castHair(ctx, c, hair, view, color), painted ? body : undefined);
+    drawHead(ctx, seen, c, body, (color) => castHair(ctx, c, hair, view, color), painted);
     drawFaceDetails(ctx, c, body, view);
     drawBeard(ctx, c, body, view);
     const face = onto(ctx, seen, 'front');
     const flat = onto(ctx, seeFace(c, body, view), 'front');
-    drawBlush(face, c, f.face.blush * (1 - 0.7 * Math.min(1, body.masc)));
-    drawNose(face, c, body, painted);
+    drawBlush(face, c, f.face.blush * (painted ? 1 : 0.6) * (1 - 0.7 * Math.min(1, body.masc)));
+    drawNose(ctx, seen, c, body, painted);
     drawMouth(face, c, body, f.face, painted);
     drawRacePieces(ctx, c, view, false, true);
     // The far eye ends at the edge of the face.
-    const edge = seeHead(c, body, view, Math.round(9 * Math.max(0, view.cos) ** 8));
-    if (view.cos > -0.2) inside(ctx, poly(edge.outline(118, 520)), () => {
+    const edge = seeHead(c, body, view, Math.round(11 * Math.max(0, view.cos) ** 8) - 2);
+    if (view.cos > -0.2) inside(ctx, poly(headOutline(edge)), () => {
       drawEyes(flat, c, body, { face: f.face, blink: f.blink, lookX: f.lookX, lookY: f.lookY, painted, iris: f.iris, lash: f.lash, sparkX: f.sparkX, sparkY: f.sparkY });
       drawBrows(flat, c, body, f.face);
     });

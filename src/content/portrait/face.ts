@@ -5,11 +5,12 @@ import { raceOf, racePieces } from '../placeholder/races';
 import type { BodyLook } from './body';
 import { CX, INK, clothRamp, hairRamp, ellipse, fill, inside, lerp, luma, mix, pen, poly, rgba, skinRamp, spline, stroke, vertical, edges, type Ctx, type Pt, type Shape } from './kit';
 import { multiply } from '../../core/color';
-import { cheekShade, ownLips, paintFace, paintIris, paintLash, paintNose, paintSparkles } from './paint';
-import { Seen, curve, onto, project, remember, type Surface, type Vec3, type View } from './space';
+import { ownLips, paintFace, paintIris, paintLash, paintNose, paintSparkles } from './paint';
+import { Seen, around, curve, onto, project, remember, type Surface, type Vec3, type View } from './space';
 
 export const EYE_Y = 350;
 const EYE_X = 69;
+export const NOSE_Y = 404;
 const MOUTH_Y = 450;
 
 /** Everything about a face that moves. */
@@ -106,13 +107,19 @@ const BROWS: Record<string, { inner: number; outer: number; arch: number; width:
 
 const slider = (c: CharacterData, id: string) => c.shape?.[id] ?? 0;
 
+/** `chin` is its lowest height, `cheek` its relief without brow, nose, lips and sockets. */
+export interface HeadSurface extends Surface {
+  chin: number;
+  cheek(x: number, y: number): number;
+}
+
 /** The head in the round, `grow` units off the skin, e.g. for beards. The drawn outline from ahead, and a profile from the side. */
-export const headSurface = (c: CharacterData, body: BodyLook, grow = 0): Surface & { chin: number } => {
+export const headSurface = (c: CharacterData, body: BodyLook, grow = 0): HeadSurface => {
   const s = (id: string) => slider(c, id);
   return surfaceOf(body.masc, grow, s('faceWidth'), s('jaw'), s('chinLength'), s('chinWidth'), s('noseDepth'), s('noseLength'));
 };
 
-const surfaceOf = remember((m, grow, faceWidth, jawWidth, chinLength, chinWidth, noseDepth, noseLength): Surface & { chin: number } => {
+const surfaceOf = remember((m, grow, faceWidth, jawWidth, chinLength, chinWidth, noseDepth, noseLength): HeadSurface => {
   // Half the face's width at every height, from its outline as seen from ahead.
   const w = 113 + 7 * faceWidth + 5 * m + grow;
   const jaw = 82 + 17 * m + 11 * jawWidth + grow;
@@ -126,24 +133,34 @@ const surfaceOf = remember((m, grow, faceWidth, jawWidth, chinLength, chinWidth,
   // The top is round: a straight step from nothing would look pointed.
   points.splice(1, 0, [w * 0.2, 119.5]);
   const half = curve(points.map(([x, y]) => [y, x] as const).filter(([y], i, all) => !i || y > all[i - 1]![0] + 0.2));
-  const nose = (17 + 5 * m) * (1 + 0.3 * noseDepth);
-  const noseY = 407 + 6 * noseLength;
+  const nose = (21 + 7 * m) * (1 + 0.3 * noseDepth);
+  const noseY = NOSE_Y + 6 * noseLength;
+  // The cheeks' depth. Brow, nose, lips and chin stand on it.
   const front = curve([
-    [118, 4], [124, 34], [140, 66], [170, 94], [210, 111], [260, 118], [300, 117 + 3 * m], [334, 107], [352, 105], [385, 108], [425, 109], [446, 109], [456, 106], [470, 101 + 4 * m], [488, 103 + 6 * m], [chin - 2, 96 + 6 * m], [chin + 3, 84 + 6 * m],
+    [118, 4], [124, 34], [140, 66], [170, 90], [210, 105], [260, 110], [300, 108 + 2 * m], [334, 107], [352, 104], [385, 106], [425, 103], [446, 99], [470, 93], [488, 91 + 2 * m], [chin - 2, 86 + 3 * m], [chin + 3, 74 + 3 * m],
   ]);
+  // The jaw runs up from the chin to its corner under the ear, about the middle of the head.
   const back = curve([
-    [118, -4], [124, -44], [140, -78], [170, -106], [220, -128], [290, -134], [340, -126], [385, -100], [418, -62], [440, -26], [458, 6], [478, 38], [chin - 6, 66], [chin + 3, 80],
+    [118, -4], [124, -44], [140, -78], [170, -106], [220, -128], [290, -138], [340, -134], [380, -112], [410, -70], [440, -42], [454, -34], [464, -8], [480, 34], [chin - 6, 62], [chin + 3, 74],
   ]);
-  const mid = curve([[390, 0], [430, 14], [455, 34], [478, 62], [chin, 88]]);
-  // Bridge, tip and the step back to the lip, then the lips and the dip under them.
-  const ridge = curve([[322, 0], [345, 3], [noseY - 8, nose * 0.86], [noseY, nose], [noseY + 6, nose * 0.62], [noseY + 14, 1], [436, 2], [444, 5], [449, 2.5], [455, 4.5], [464, 0]]);
+  const mid = curve([[380, 0], [430, -6], [454, 6], [470, 34], [484, 58], [chin, 78]]);
+  // The profile down the middle: brow, a dip between the eyes, the nose, two lips and the chin.
+  const line = curve([
+    [300, 0], [328, 3 + 3 * m], [352, -4], [360, -2], [noseY - 14, nose * 0.62], [noseY - 3, nose], [noseY + 1, nose * 0.94], [noseY + 9, 5], [noseY + 14, 2], [433, 8], [438, 7], [444, -1], [450, 5.5], [456, 4], [468, -3], [482, 3 + 2 * m], [chin - 3, 6 + 3 * m], [chin + 3, 0],
+  ]);
+  const wide = curve([[300, 60], [335, 30], [358, 9], [noseY - 14, 8 + 2 * m], [noseY + 2, 12 + 3 * m], [noseY + 14, 14], [434, 21], [456, 19], [470, 24], [chin, 24 + 8 * m]]);
+  const hill = (d: number, by: number) => Math.exp(-((d / by) ** 2));
+  // Eye sockets, cheekbones over a slightly hollow cheek.
+  const socket = (side: number, y: number) => -10 * hill(side - 66, 30) * hill(y - 356, 20);
+  const cheek = (side: number, y: number) => 4 * hill(side - 70, 26) * hill(y - 396, 17) - (3 + 4 * m) * hill(side - 66, 24) * hill(y - 440, 20);
   return {
     half,
+    cheek: (x, y) => cheek(Math.abs(x), y),
     front: (y) => front(y) + grow,
     back: (y) => back(y) - grow,
     mid,
     chin,
-    bump: (x, y) => ridge(y) * Math.exp(-((x / (y > noseY + 14 ? 17 : 8 + 4 * m)) ** 2)),
+    bump: (x, y) => line(y) * hill(x, wide(y)) + socket(Math.abs(x), y) + cheek(Math.abs(x), y),
   };
 });
 
@@ -155,11 +172,14 @@ export const seeHead = (c: CharacterData, body: BodyLook, view: View, grow = 0):
  */
 export function seeFace(c: CharacterData, body: BodyLook, view: View): Seen {
   const head = headSurface(c, body);
-  return new Seen({ half: () => 146, front: head.front, back: () => -40 }, view);
+  return new Seen({ half: () => 126, front: (y) => head.front(y) - 12, back: () => -40 }, view);
 }
 
 /** Drawing units per centimeter on the head. */
 const CM = 15;
+
+/** How far behind the widest part of the head the ears sit. */
+export const EAR_Z = -20;
 
 /** Both ears, or only those nearer or further than the head. An ear is a flat shape beside the head. */
 export function drawEars(ctx: Ctx, c: CharacterData, view: View, near: boolean): void {
@@ -173,7 +193,7 @@ export function drawEars(ctx: Ctx, c: CharacterData, view: View, near: boolean):
     // Pointed ears stick out through the hair, so they count as near sooner.
     if (-s * view.sin > (ears ? -0.3 : 0.1) !== near) continue;
     const at = (o: number, y: number, z: number): Pt => {
-      const [x, py] = project(view, [s * (w + o), y, z] as Vec3);
+      const [x, py] = project(view, [s * (w + o), y, z + EAR_Z] as Vec3);
       return [x, py];
     };
     const rim: Pt[] = ears
@@ -217,30 +237,103 @@ export function drawRacePieces(ctx: Ctx, c: CharacterData, view: View, top: bool
   }
 }
 
-/** Skin of the head with its soft shading. `cast` draws the hair's shadow, clipped to the face. */
-export function drawHead(ctx: Ctx, seen: Seen, c: CharacterData, cast: (color: string) => void, painted?: BodyLook): void {
-  const skin = skinRamp(c.tints.skin!);
+/** Edge of the head, with heights close enough for nose and lips. */
+export function headOutline(seen: Seen): Pt[] {
   const { chin } = seen.surface as Surface & { chin: number };
-  const face = poly(seen.outline(118, chin + 3, 5));
+  const skull = seen.sides(118, 325, 6);
+  const [left, right] = [skull.left, skull.right];
+  for (let y = 329; y < chin + 3; y += 3) {
+    const row = seen.row(y);
+    left.push(seen.at(row.l, y));
+    right.push(seen.at(row.r, y));
+  }
+  const last = seen.row(chin + 3);
+  left.push(seen.at(last.l, chin + 3));
+  right.push(seen.at(last.r, chin + 3));
+  return [...left, ...right.reverse()];
+}
+
+/** Where the light comes from: the viewer's upper left. Down is positive. */
+const LIGHT: Vec3 = [-0.55, -0.42, 0.72];
+
+/**
+ * The part of the head that faces away from the light, with one hard edge. It
+ * is worked out from the shape, so it moves over the cheek and jaw as the head turns.
+ */
+function shadeHead(ctx: Ctx, seen: Seen, color: string): void {
+  const { view } = seen;
+  const head = seen.surface as HeadSurface;
+  const { chin } = head;
+  // Nose, lips and sockets have shadows of their own.
+  const calm: Surface = { ...head, bump: head.cheek };
+  // The light goes along part of the way, so the front of the face stays clear.
+  const [cos, sin] = [Math.cos(view.yaw * 0.4), Math.sin(view.yaw * 0.4)];
+  const [cols, rows] = [20, 40];
+  const [y0, y1] = [150, chin + 2];
+  const lit: number[][] = [];
+  const spots: Pt[][] = [];
+  for (let j = 0; j <= rows; j++) {
+    const y = lerp(y0, y1, j / rows);
+    const edge = seen.row(y);
+    lit.push([]);
+    spots.push([]);
+    for (let i = 0; i <= cols; i++) {
+      const b = lerp(edge.l, edge.r, i / cols);
+      const a = b - view.yaw;
+      const [p, q] = [around(calm, a - 0.06, y), around(calm, a + 0.06, y)];
+      const [up, down] = [around(calm, a, y - 5), around(calm, a, y + 5)];
+      const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]] as const;
+      const v = [down[0] - up[0], down[1] - up[1], down[2] - up[2]] as const;
+      const n = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]].map((k) => -k) as [number, number, number];
+      const size = Math.hypot(...n) || 1;
+      const nx = n[0] * cos + n[2] * sin;
+      const nz = n[2] * cos - n[0] * sin;
+      lit[j]!.push((nx * LIGHT[0] + n[1] * LIGHT[1] + nz * LIGHT[2]) / size - 0.16);
+      spots[j]!.push(seen.at(b, y));
+    }
+  }
+  // Each cell gives the piece of it that is in shadow; together they are one shape.
+  fill(ctx, (path) => {
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const corners = [[j, i], [j, i + 1], [j + 1, i + 1], [j + 1, i]] as const;
+      const values = corners.map(([r, k]) => lit[r]![k]!);
+      if (values.every((v) => v >= 0)) continue;
+      const piece: Pt[] = [];
+      corners.forEach(([r, k], n) => {
+        const [v, w] = [values[n]!, values[(n + 1) % 4]!];
+        const here = spots[r]![k]!;
+        if (v < 0) piece.push(here);
+        if (v < 0 === w < 0) return;
+        const [r2, k2] = corners[(n + 1) % 4]!;
+        const there = spots[r2]![k2]!;
+        const t = v / (v - w);
+        piece.push([lerp(here[0], there[0], t), lerp(here[1], there[1], t)]);
+      });
+      poly(piece)(path);
+    }
+  }, color);
+}
+
+/** Skin of the head with its shading. `cast` draws the hair's shadow, clipped to the face. */
+export function drawHead(ctx: Ctx, seen: Seen, c: CharacterData, body: BodyLook, cast: (color: string) => void, painted = false): void {
+  const skin = skinRamp(c.tints.skin!);
+  const face = poly(headOutline(seen));
   fill(ctx, face, skin.base);
   inside(ctx, face, () => {
     const front = onto(ctx, seen, 'front');
-    if (painted) paintFace(front, c, painted);
+    if (painted) paintFace(front, c, body);
+    shadeHead(ctx, seen, painted ? rgba(skin.shade, 0.55) : skin.shade);
+    // The hollow between brow and lid.
+    if (!painted) for (const s of [-1, 1]) fill(front, (p) => {
+      const x = (o: number) => CX + s * (o + 7 * slider(c, 'eyeSpacing'));
+      p.moveTo(x(27), 334);
+      p.bezierCurveTo(x(30), 314, x(52), 308, x(92), 316);
+      p.bezierCurveTo(x(70), 315, x(44), 322, x(27), 334);
+      p.closePath();
+    }, skin.shade);
     cast(skin.shade);
-    // Far side of the cheeks and the underside of the jaw.
-    const steps = painted ? [13, 9, 5, 1, -3, -7, -11] : [0];
-    for (const s of [-1, 1]) for (const o of steps) {
-      fill(front, (p) => {
-        p.moveTo(CX + s * 160, 300);
-        p.lineTo(CX + s * (104 - o), 330);
-        p.bezierCurveTo(CX + s * (102 - o), 400 - o, CX + s * (74 - o), 446 - o, CX + s * 22, 492 - o * 0.8);
-        p.lineTo(CX + s * 20, 520);
-        p.lineTo(CX + s * 160, 520);
-        p.closePath();
-      }, painted ? rgba(cheekShade(c), 0.135) : rgba(skin.shade, 0.7));
-    }
   });
-  stroke(ctx, face, skin.line, 2);
+  stroke(ctx, face, skin.line, 2.6);
 }
 
 export function drawBeard(ctx: Ctx, c: CharacterData, body: BodyLook, view: View): void {
@@ -354,7 +447,7 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
       fill(ctx, eye, painted ? vertical(ctx, EYE_Y - up, EYE_Y + down, [[0, '#d8cade'], [0.55, '#fdfbff'], [1, '#fdfbff']]) : '#fdfbff');
       inside(ctx, eye, () => {
         // A blink squashes the iris for a moment, and it springs back.
-        const r = (painted ? 20 : 18.5) * size * face.iris * (1 + 0.1 * jump);
+        const r = (painted ? 20 : 19 - 1.5 * Math.min(1, body.masc)) * size * face.iris * (1 + 0.1 * jump);
         const ry = (r * 1.32 * (1 - 0.16 * jump)) / (1 + 0.1 * jump);
         const ix = cx + state.lookX * 7 - s * 1.5;
         const iy = EYE_Y - 1 + state.lookY * 4 + (look.up < 20 ? 3 : 0) + jump * 1.5;
@@ -362,14 +455,16 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
         const dark = mix(multiply(color, '#5b5a72'), INK, 0.25);
         const iris = ellipse(ix, iy, r, ry);
         if (painted) paintIris(ctx, stone);
-        else fill(ctx, iris, vertical(ctx, iy - ry, iy + ry, [[0, dark], [0.36, multiply(color, '#a9a8bd')], [0.62, color], [1, mix(color, '#fffff2', 0.62)]]));
-        if (!painted) inside(ctx, iris, () => {
-          // A pale crescent below, a darker band across, then the pupil.
-          fill(ctx, ellipse(ix, iy + ry * 0.8, r * 0.78, ry * 0.42), rgba(mix(color, '#fffff0', 0.75), 0.7));
-          fill(ctx, ellipse(ix, iy + ry * 0.12, r * 0.74, ry * 0.3), rgba(multiply(color, '#8f93ab'), 0.55));
-          fill(ctx, ellipse(ix, iy - ry * 0.04, r * 0.34, ry * 0.36), mix(dark, INK, 0.45));
-        });
-        stroke(ctx, iris, dark, 1.8);
+        else {
+          // Flat tones: the lid's shadow on top, light gathering below, a dark ring.
+          fill(ctx, iris, color);
+          inside(ctx, iris, () => {
+            fill(ctx, ellipse(ix, iy + ry * 0.62, r * 0.72, ry * 0.44), mix(color, '#ffffff', 0.38));
+            fill(ctx, (p) => p.rect(ix - r * 1.2, iy - ry * 1.2, r * 2.4, ry * 1.12), multiply(color, '#8c86a6'));
+            fill(ctx, ellipse(ix, iy, r * 0.4, ry * 0.4), mix(dark, INK, 0.6));
+          });
+        }
+        stroke(ctx, iris, mix(dark, INK, 0.3), 2.6);
         // Shadow of the upper lid.
         ctx.beginPath();
         ctx.moveTo(inner[0], inner[1] - 60);
@@ -434,14 +529,45 @@ export function drawBrows(ctx: Ctx, c: CharacterData, body: BodyLook, face: Face
   }
 }
 
-export function drawNose(ctx: Ctx, c: CharacterData, body: BodyLook, painted = false): void {
+/** A place on the face, `x` from its middle, as seen. */
+function onFace(seen: Seen, x: number, y: number): Pt {
+  const { surface: s, view } = seen;
+  const mid = s.mid?.(y) ?? 0;
+  const round = Math.sqrt(Math.max(0, 1 - (x / Math.max(1, s.half(y))) ** 2));
+  const [px, py] = project(view, [x, y, mid + (s.front(y) - mid) * round + (s.bump?.(x, y) ?? 0)]);
+  return [px, py];
+}
+
+/**
+ * The nose stands off the face, so its ridge slides over the far cheek as the
+ * head turns and becomes the outline from the side. Its shadow falls away from the light.
+ */
+export function drawNose(ctx: Ctx, seen: Seen, c: CharacterData, body: BodyLook, painted = false): void {
+  const { view } = seen;
+  if (view.cos < 0.05) return;
   const skin = skinRamp(c.tints.skin!);
-  const y = 407 + 6 * slider(c, 'noseLength');
+  const y = NOSE_Y + 6 * slider(c, 'noseLength');
   const m = Math.min(1, body.masc);
-  if (painted) paintNose(ctx, c, body, y);
-  pen(ctx, [[CX + 1, y - 15 - 16 * m], [CX, y - 7], [CX + 1, y]], 2 + 0.8 * m, rgba(skin.line, 0.85));
-  fill(ctx, poly([[CX + 3, y - 8], [CX + 11 + 4 * m, y + 5], [CX, y + 7]]), rgba(skin.shade, 0.9));
-  if (m > 0.4) for (const s of [-1, 1]) pen(ctx, [[CX + s * 6, y + 7], [CX + s * 11, y + 6], [CX + s * 14, y + 1]], 2, rgba(skin.line, 0.55));
+  const at = (x: number, down: number) => onFace(seen, x, y + down);
+  if (painted) paintNose(onto(ctx, seen, 'front'), c, body, y);
+  const wing = 11 + 4 * m;
+  const turned = Math.min(1, Math.abs(view.sin) / 0.45);
+  const side = -Math.sign(view.sin) || 1;
+  // The side away from the light, where it can be seen, and the underside.
+  const top = -26 - 10 * m;
+  const shadow: Pt[] = view.sin < 0.2
+    ? [at(0.5, top), at(1, -8), at(0, 0), at(1, 8), at(wing * 0.8, 6), at(wing, 1), at(wing * 0.8, -6), at(6, top * 0.55)]
+    : [at(0, 0), at(-wing * 0.75, 3), at(-wing * 0.55, 7), at(1, 9)];
+  fill(ctx, poly(shadow), skin.shade);
+  // Face on, only a short line beside the ridge. Turned, the ridge itself.
+  const start = lerp(-15 - 4 * m, -34 - 8 * m, turned);
+  if (Math.abs(view.sin) < 0.88) {
+    pen(ctx, [at(0, start), at(0, start * 0.5), at(0, -2)], lerp(2.4, 2.9, turned) + 0.6 * m, skin.line);
+    if (turned > 0.3) pen(ctx, [at(0, -2.5), at(0, 3), at(side * 2, 8)], 2.6, skin.line);
+  }
+  // Nostril.
+  const near = view.sin > 0 ? -1 : 1;
+  pen(ctx, [at(near * wing * 0.85, 2), at(near * wing * 0.6, 6), at(near * 3, 7)], 2 + 0.5 * m, rgba(skin.line, 0.55 + 0.35 * m));
 }
 
 export function drawBlush(ctx: Ctx, c: CharacterData, amount: number): void {

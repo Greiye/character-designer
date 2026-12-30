@@ -39,7 +39,7 @@ export interface PortraitFrame<Pose = unknown> {
   /** Lights on the eyes, off their place, in the art's units. */
   sparkX?: number;
   sparkY?: number;
-  /** Soft shading (default) or flat cel tones. */
+  /** Flat cel tones (default) or soft glossy shading. */
   finish?: PortraitFinish;
   /** How far the tips lag behind a turn, in radians around the head. */
   spin?: number;

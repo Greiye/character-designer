@@ -141,10 +141,10 @@ describe('portrait art', () => {
     }
   });
 
-  it('is painted unless told to be cel shaded, and keeps numbers finite in both with any hair color', () => {
+  it('is cel shaded unless told to be painted, and keeps numbers finite in both with any hair color', () => {
     const c = wearing({ hair: 'hair.long' });
-    expect(draw(c)).toBe(draw(c, { finish: 'painted' }));
-    expect(draw(c)).not.toBe(draw(c, { finish: 'cel' }));
+    expect(draw(c)).toBe(draw(c, { finish: 'cel' }));
+    expect(draw(c)).not.toBe(draw(c, { finish: 'painted' }));
     for (const hair of ['#000000', '#ffffff', '#ff0000', '#f0d489']) for (const finish of ['painted', 'cel'] as const) {
       draw({ ...c, tints: { ...c.tints, hair, skin: hair, eyes: hair } }, { finish, yaw: 0.7 });
     }
@@ -163,6 +163,40 @@ describe('portrait art', () => {
     expect(talking.browIn).toBe(angry.browIn);
     expect(talking.mouthOpen).toBeGreaterThan(angry.mouthOpen);
     expect(mixPose(angry, talking, 0.5).mouthOpen).toBeCloseTo((angry.mouthOpen + talking.mouthOpen) / 2);
+  });
+});
+
+describe('head shape', () => {
+  const profile = (body: string) => {
+    const seen = new Seen(headSurface(wearing({ body }), bodyLook(wearing({ body }))), viewAt(Math.PI / 2));
+    return (y: number) => seen.at(seen.row(y).r, y)[0];
+  };
+
+  it.each(['body.average', 'body.female'])('has a nose, lips and chin in profile (%s)', (body) => {
+    const x = profile(body);
+    // The tip stands well clear of the bridge and the lip under it.
+    expect(x(402) - x(354)).toBeGreaterThan(18);
+    expect(x(402) - x(420)).toBeGreaterThan(14);
+    // Lips stand in front of the crease between them and the one over the chin.
+    for (const lip of [435, 451]) expect(x(lip)).toBeGreaterThan(x(444) + 1);
+    expect(x(451)).toBeGreaterThan(x(468) + 4);
+  });
+
+  it('gives men the longer nose, and follows the nose slider', () => {
+    const tip = (body: string, noseDepth = 0) => {
+      const c = { ...wearing({ body }), shape: { noseDepth } };
+      const head = headSurface(c, bodyLook(c));
+      return head.bump!(0, 402);
+    };
+    expect(tip('body.average')).toBeGreaterThan(tip('body.female') + 3);
+    expect(tip('body.average', 1)).toBeGreaterThan(tip('body.average') + 3);
+  });
+
+  it('keeps the cheeks round and the eyes set back', () => {
+    const c = wearing({ body: 'body.average' });
+    const { bump, cheek } = headSurface(c, bodyLook(c));
+    expect(bump!(66, 356)).toBeLessThan(-5);
+    expect(cheek(70, 396)).toBeGreaterThan(cheek(66, 440) + 5);
   });
 });
 

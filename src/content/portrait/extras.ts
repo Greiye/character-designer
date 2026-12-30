@@ -2,7 +2,7 @@
 import type { CharacterData } from '../../core/types';
 import { bodySurface, seeBody, type BodyLook } from './body';
 import type { HairMotion } from './hair';
-import { EYE_Y, headSurface } from './face';
+import { EAR_Z, EYE_Y, headSurface } from './face';
 import { CX, INK, clothRamp, hairRamp, ellipse, fill, inside, pen, poly, rgba, stroke, vertical, type Ctx, type Ramp, type Pt, type Shape } from './kit';
 import { Seen, curve, onto, project, viewAt, type Surface, type Vec3, type View } from './space';
 
@@ -103,7 +103,7 @@ export function drawEarrings(ctx: Ctx, c: CharacterData, m: HairMotion, view: Vi
   const w = 121 + 7 * (c.shape?.faceWidth ?? 0);
   for (const s of [-1, 1]) {
     if (-s * view.sin > 0.1 !== near) continue;
-    const [x, y] = project(view, [s * w, 398, -4]);
+    const [x, y] = project(view, [s * w, 398, -4 + EAR_Z]);
     if (id === 'earrings.hoops') {
       const d = m.x * 0.18;
       const k = 0.35 + 0.65 * Math.abs(view.sin);
@@ -149,7 +149,7 @@ export function drawGlasses(flat: Ctx, c: CharacterData, b: BodyLook, view: View
     // Arm back to the ear, on the side that shows.
     const side = -s * view.sin;
     if (side > -0.05) {
-      const arm = ([[s * 113, y - 12, 62], [s * 121, y - 12, 26], [s * 120, y - 8, -8], [s * 119, y + 6, -20]] as Vec3[]).map((at) => project(view, at).slice(0, 2) as unknown as Pt);
+      const arm = ([[s * 113, y - 12, 62], [s * 121, y - 12, 26], [s * 120, y - 8, -8 + EAR_Z], [s * 119, y + 6, -20 + EAR_Z]] as Vec3[]).map((at) => project(view, at).slice(0, 2) as unknown as Pt);
       pen(flat, arm, 5, INK);
     }
   }

@@ -48,7 +48,7 @@ export const skinRamp = (c: HexColor): Ramp =>
   ramp('s', c, () => ({
     light: mix(c, '#fffaf4', 0.5),
     base: mix(c, '#fff3ec', 0.2),
-    shade: multiply(c, '#f6d0c4'),
+    shade: multiply(mix(c, '#fff3ec', 0.2), '#e4b9b4'),
     deep: multiply(c, '#c98583'),
     line: mix(multiply(c, '#74474a'), INK, 0.3),
   }));

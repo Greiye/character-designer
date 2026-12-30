@@ -6,7 +6,7 @@
 import { hexToRgb, multiply, rgbToHex } from '../../core/color';
 import type { CharacterData, HexColor } from '../../core/types';
 import type { BodyLook } from './body';
-import { CX, INK, ellipse, fill, inside, lerp, luma, mix, pen, poly, rgba, skinRamp, vertical, type Ctx, type Pt } from './kit';
+import { CX, INK, ellipse, fill, inside, lerp, luma, mix, pen, poly, rgba, vertical, type Ctx, type Pt } from './kit';
 
 /** Pushes a color away from gray. */
 export function vivid(c: HexColor, by = 1.3): HexColor {
@@ -213,6 +213,3 @@ export function paintLock(ctx: Ctx, p: HairPaint, d: { line: Pt[]; left: Pt[]; r
 /** Eye color showing in the middle of the lashes. */
 export const paintLash = (ctx: Ctx, line: Pt[], width: number, color: HexColor): void =>
   pen(ctx, line, width, rgba(vivid(mix(color, INK, 0.45), 1.2), 0.75));
-
-/** Skin shadow under the jaw and at the far cheeks, from edge to nothing. */
-export const cheekShade = (c: CharacterData): HexColor => mix(skinRamp(c.tints.skin!).shade, warm(c.tints.skin!), 0.25);
