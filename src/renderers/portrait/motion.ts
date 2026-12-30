@@ -2,7 +2,7 @@
 import type { ViewOptions } from '../../core/options';
 import { TURN, type PortraitFrame } from './types';
 
-type Body = Omit<PortraitFrame, 'face' | 'blink'>;
+type Body = Omit<PortraitFrame, 'face' | 'blink' | 'finish'>;
 
 /** Longest step the springs take; a slower frame is cut into several. */
 const STEP = 1 / 60;
@@ -40,6 +40,17 @@ export class PortraitMotion {
   private readonly root: Spring = { x: 0, v: 0 };
   private readonly tip: Spring = { x: 0, v: 0 };
   private readonly spin: Spring = { x: 0, v: 0 };
+  private readonly fringe: Spring = { x: 0, v: 0 };
+  private readonly bob: Spring = { x: 0, v: 0 };
+  /** The iris chases the lids, the lashes chase the iris, and the lights chase the gaze. */
+  private readonly iris: Spring = { x: 0, v: 0 };
+  private readonly lash: Spring = { x: 0, v: 0 };
+  private readonly sparkX: Spring = { x: 0, v: 0 };
+  private readonly sparkY: Spring = { x: 0, v: 0 };
+  /** How far the lids are shut, 0 to 1. The renderer sets it. */
+  lids = 0;
+  /** Sideways turn of the shoulders, slower than the head. */
+  private shoulders = 0;
   /** Radians the figure is turned: 0 faces the viewer, more turns to the viewer's right. */
   private angle = 0;
   private velocity = 0;
@@ -112,6 +123,14 @@ export class PortraitMotion {
       // Hair hangs from where the head was: it trails the head's movement.
       pull(this.root, view.hairPhysics ? -lean * 320 * bounce + wind * 26 : 0, 60, 6.5, dt);
       pull(this.tip, view.hairPhysics ? this.root.x * 1.3 + wind * 46 : 0, 26, 4, dt);
+      pull(this.fringe, view.hairPhysics ? -lean * 300 * bounce + wind * 40 : 0, 130, 9, dt);
+      const { nod = 0, lookX, lookY, turn } = this.frame(view);
+      pull(this.bob, view.hairPhysics ? -nod * 2.2 * bounce : 0, 48, 5, dt);
+      pull(this.iris, this.lids, 420, 15, dt);
+      pull(this.lash, this.iris.x, 300, 13, dt);
+      pull(this.sparkX, lookX, 260, 13, dt);
+      pull(this.sparkY, lookY, 260, 13, dt);
+      this.shoulders += (turn * TURN * 0.3 - this.shoulders) * Math.min(1, dt * 3);
     }
   }
 
@@ -161,18 +180,29 @@ export class PortraitMotion {
     // Idle glances and turns give way to what the eyes are on.
     const own = k * (1 - 0.85 * g.on);
     const [lookX, lookY] = this.glance();
+    const nodOf = g.y * 4 * seen + k * 1.6 * Math.sin(t * 0.9) + this.talk * 2.6 * Math.sin(t * 7.3) + Math.abs(this.head.x) * 5;
+    const eyeX = lookX * own + clamp((this.aim() - g.head) * 1.7, 1) * seen;
+    const eyeY = lookY * own + g.y * seen;
     return {
       breath: k * (0.5 - 0.5 * Math.cos(t * 1.75)),
       tilt: this.lean(),
       turn: g.head / TURN + own * (0.55 * Math.sin(t * 0.47) + 0.3 * Math.sin(t * 0.83 + 1)) + this.head.x * 0.5,
       yaw: this.angle,
       pitch: 0.1 * g.y * seen,
-      nod: g.y * 4 * seen + k * 1.6 * Math.sin(t * 0.9) + this.talk * 2.6 * Math.sin(t * 7.3) + Math.abs(this.head.x) * 5,
-      lookX: lookX * own + clamp((this.aim() - g.head) * 1.7, 1) * seen,
-      lookY: lookY * own + g.y * seen,
+      nod: nodOf,
+      lookX: eyeX,
+      lookY: eyeY,
       hair: this.root.x,
       hairTip: this.tip.x,
       spin: this.spin.x * physics,
+      fringe: this.fringe.x,
+      bob: (this.bob.x + nodOf * 2.2 * view.hairBounce) * physics,
+      sway: k * (0.0045 * Math.sin(t * 0.61 + 0.8) + 0.002 * Math.sin(t * 1.13)) + this.lean() * 0.12,
+      follow: this.shoulders,
+      iris: clamp(this.iris.x - this.lids, 1),
+      lash: clamp(this.lash.x - this.iris.x, 1),
+      sparkX: clamp((this.sparkX.x - eyeX) * 5, 4),
+      sparkY: clamp((this.sparkY.x - eyeY) * 4 + (this.lash.x - this.lids) * 4, 4),
       wave: physics * view.hairBounce * (k * 5 + (view.wind ? view.windStrength * 15 : 0)),
       clock: t + (view.wind ? this.windTime * 1.6 * view.windStrength : 0),
     };

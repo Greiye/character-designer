@@ -291,7 +291,7 @@ class Wrapped {
     }
   }
   ellipse(x: number, y: number, rx: number, ry: number, turn: number, from: number, to: number): void {
-    const n = Math.min(36, Math.max(12, Math.ceil((rx + ry) / 1.6)));
+    const n = Math.min(36, Math.max(18, Math.ceil((rx + ry) / 1.6)));
     for (let i = 0; i <= n; i++) {
       const a = from + ((to - from) * i) / n;
       const [ex, ey] = [rx * Math.cos(a), ry * Math.sin(a)];

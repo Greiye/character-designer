@@ -62,7 +62,7 @@ export class PortraitRenderer<Pose = unknown> implements CharacterRenderer, Face
     this.scenes = this.backdrop.scenes;
     this.viewOptions = [
       'idle', 'blink', 'speed', 'hairPhysics', 'hairBounce', 'wind', 'windStrength', 'windDirection',
-      ...(options.interactive === false ? [] : (['lookAtPointer'] as const)), 'rotate', 'rotateSpeed', 'hidden', ...(this.scenes.length ? (['scene'] as const) : []), 'background', 'quality',
+      ...(options.interactive === false ? [] : (['lookAtPointer'] as const)), 'rotate', 'rotateSpeed', 'hidden', ...(this.scenes.length ? (['scene'] as const) : []), 'background', 'portraitFinish', 'quality',
     ];
     this.canvas = options.canvas ?? document.createElement('canvas');
     this.canvas.classList.add('cd-canvas-2d');
@@ -122,6 +122,7 @@ export class PortraitRenderer<Pose = unknown> implements CharacterRenderer, Face
 
   /** Moves on by `dt` seconds and draws. Runs by itself unless `animate` is false. */
   update(dt: number): void {
+    this.motion.lids = this.view.blink ? (this.state.blink ?? 0) : 0;
     this.motion.step(dt, this.view);
     const goal = this.goal();
     if (goal !== null) {
@@ -252,6 +253,7 @@ export class PortraitRenderer<Pose = unknown> implements CharacterRenderer, Face
       ...this.motion.frame(this.view),
       face: this.face!,
       blink: this.view.blink ? (this.state.blink ?? 0) : 0,
+      finish: this.view.portraitFinish,
     });
   }
 }

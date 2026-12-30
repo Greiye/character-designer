@@ -1,6 +1,7 @@
 /** Neck, shoulders and chest: how wide and deep they are, and the shading every garment gets. */
 import type { CharacterData } from '../../core/types';
 import { CX, fill, inside, pen, poly, rgba, skinRamp, stroke, vertical, type Ctx, type Ramp, type Shape } from './kit';
+import { paintBody } from './paint';
 import { Seen, curve, onto, remember, type Surface, type View } from './space';
 
 export interface BodyLook {
@@ -94,7 +95,7 @@ export function drawNape(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): v
   stroke(ctx, poly(right, false), skin.line);
 }
 
-export function drawBody(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): void {
+export function drawBody(ctx: Ctx, c: CharacterData, b: BodyLook, view: View, painted = false): void {
   const skin = skinRamp(c.tints.skin!);
   const n = b.neck;
   const seen = seeBody(b, view);
@@ -111,6 +112,7 @@ export function drawBody(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): v
       p.lineTo(CX + 90, 425);
       p.closePath();
     }, vertical(ctx, 486, 548, [[0, skin.deep], [1, skin.shade]]));
+    if (painted) paintBody(front, c, b);
     for (const s of [-1, 1]) {
       pen(front, [[CX + s * 15, 596], [CX + s * 48, 587], [CX + s * (b.shoulder - 80), 592]], 2.6, rgba(skin.line, 0.6));
       pen(front, [[CX + s * (n - 8), 545], [CX + s * 24, 574], [CX + s * 13, 594]], 2.2, rgba(skin.line, 0.45));
