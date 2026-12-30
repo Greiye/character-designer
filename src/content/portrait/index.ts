@@ -88,12 +88,12 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
     drawBeard(ctx, c, body, view);
     const face = onto(ctx, seen, 'front');
     const flat = onto(ctx, calm, 'front');
-    drawBlush(face, c, f.face.blush * (painted ? 1 : 0.6) * (1 - 0.7 * Math.min(1, body.masc)));
+    drawBlush(face, c, (painted ? f.face.blush : Math.max(0, f.face.blush - 0.3)) * (1 - 0.7 * Math.min(1, body.masc)));
     drawNose(ctx, seen, c, body, painted);
     drawMouth(face, c, body, f.face, painted);
     drawRacePieces(ctx, c, view, false, true);
     if (view.cos > -0.2) inside(ctx, poly(headOutline(edge)), () => {
-      drawEyes(flat, c, body, { face: f.face, blink: f.blink, lookX: f.lookX, lookY: f.lookY, painted, iris: f.iris, lash: f.lash, sparkX: f.sparkX, sparkY: f.sparkY, far });
+      drawEyes(flat, c, body, { face: f.face, blink: f.blink, lookX: f.lookX, lookY: f.lookY, painted, iris: f.iris, lash: f.lash, sparkX: f.sparkX, sparkY: f.sparkY, turn: view.sin, far });
       drawBrows(flat, c, body, f.face, far);
     });
     drawGlasses(ctx, c, body, view);

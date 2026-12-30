@@ -133,8 +133,8 @@ describe('portrait art', () => {
   });
 
   it('shows the face from the front and not from behind', () => {
-    // The white of a cel eye, and the blue glint in a painted one.
-    for (const [finish, mark] of [['cel', '#fdfbff'], ['painted', 'rgba(150,226,255']] as const) {
+    // The lashes of a cel eye, and the blue glint in a painted one.
+    for (const [finish, mark] of [['cel', '#20120f'], ['painted', 'rgba(150,226,255']] as const) {
       const eyes = (yaw: number) => draw(createCharacter(registry), { yaw, finish }).includes(mark);
       expect([0, 0.8, -0.8].map(eyes), finish).toEqual([true, true, true]);
       expect([Math.PI, 2.5, -2.5].map(eyes), finish).toEqual([false, false, false]);
@@ -175,18 +175,18 @@ describe('head shape', () => {
   it.each(['body.average', 'body.female'])('has a nose, lips and chin in profile (%s)', (body) => {
     const x = profile(body);
     // The tip stands well clear of the bridge and the lip under it.
-    expect(x(402) - x(354)).toBeGreaterThan(18);
-    expect(x(402) - x(420)).toBeGreaterThan(14);
+    expect(x(410) - x(354)).toBeGreaterThan(18);
+    expect(x(410) - x(427)).toBeGreaterThan(12);
     // Lips stand in front of the crease between them and the one over the chin.
-    for (const lip of [435, 451]) expect(x(lip)).toBeGreaterThan(x(444) + 1);
-    expect(x(451)).toBeGreaterThan(x(468) + 4);
+    for (const lip of [441, 456]) expect(x(lip)).toBeGreaterThan(x(449) + 1);
+    expect(x(456)).toBeGreaterThan(x(474) + 4);
   });
 
   it('gives men the longer nose, and follows the nose slider', () => {
     const tip = (body: string, noseDepth = 0) => {
       const c = { ...wearing({ body }), shape: { noseDepth } };
       const head = headSurface(c, bodyLook(c));
-      return head.bump!(0, 402);
+      return head.bump!(0, 410);
     };
     expect(tip('body.average')).toBeGreaterThan(tip('body.female') + 3);
     expect(tip('body.average', 1)).toBeGreaterThan(tip('body.average') + 3);

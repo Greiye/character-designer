@@ -50,7 +50,7 @@ export const skinRamp = (c: HexColor): Ramp =>
     base: mix(c, '#fff3ec', 0.2),
     shade: multiply(mix(c, '#fff3ec', 0.2), '#e4b9b4'),
     deep: multiply(c, '#c98583'),
-    line: mix(multiply(c, '#74474a'), INK, 0.3),
+    line: mix(multiply(c, '#5a2c28'), '#24100d', 0.55),
   }));
 
 /** Hair and cloth shadows go cool. Dark colors get a lifted base, so their folds stay visible. */

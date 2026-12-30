@@ -534,7 +534,7 @@ function drawLocks(ctx: Ctx, drawn: Drawn[], r: Ramp, paint: string | CanvasGrad
       strip.push([ex + (mx - ex) * k * 0.7, ey + (my - ey) * k * 0.7]);
     }
     if (!soft) fill(ctx, poly([...d.right.slice(from), ...strip.reverse()]), color.shade);
-    const side = (e: Pt[], a: number, width: number) => pen(ctx, [e[Math.floor(n * a)]!, e[Math.floor(n * (a + 1) * 0.5)]!, e[n - 1]!], width, color.line);
+    const side = (e: Pt[], a: number, width: number) => pen(ctx, e.slice(Math.floor(n * a)), width, color.line);
     side(d.right, 0.3, 1.9);
     side(d.left, 0.46, 1.6);
   });
