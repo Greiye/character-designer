@@ -88,6 +88,8 @@ interface GuardDef extends Cloth {
   to: number;
   radius: number;
   /** Bottom and top, in metres from the place, and how far the top leans out. */
+  /** Metres its lower edge is higher behind, where no coat hides it. */
+  nape?: number;
   low: number;
   high: number;
   lean: number;
@@ -332,7 +334,7 @@ const GUARDS: Record<string, GuardDef> = {
 const onFemale = (def: GuardDef): GuardDef => ({ ...def, at: { ...def.at, y: def.at.y + 0.016, z: def.at.z + 0.042 }, radius: def.radius * 0.87, high: def.high - 0.008 });
 
 GUARDS.sweaterRoll = { ...GUARDS.knitNeck!, tint: 'outfitPrimary' };
-GUARDS.sweaterThroat = { ...GUARDS.knitThroat!, tint: 'outfitPrimary' };
+GUARDS.sweaterThroat = { ...GUARDS.knitThroat!, nape: 0.04, tint: 'outfitPrimary' };
 
 const SOLES: Record<string, SoleDef> = {
   sandalSole: { thick: 0.013, wide: 0.006, tint: 'shoes', mat: 'leather', shade: 0.62 },
@@ -671,7 +673,7 @@ function guard(def: GuardDef, spots: readonly BodySpot[], verts: ReadonlySet<num
       return vertices.push({ mix: new Map([[near, 1]]), h: 0, off: [x - spot.x, y - spot.y, z - spot.z], uv: [a * def.radius, y], ao, seams: [127, 127], keep: 0.06 }) - 1;
     };
     // Lower corners are cut off. Rings run up the outside, over the edge and down the inside.
-    const low = (t: number) => def.low + (def.square === true || (def.square && t > 0.5) ? 0 : 0.03) * Math.max(0, Math.abs(t * 2 - 1) - 0.6) / 0.4;
+    const low = (t: number) => def.low + (def.nape ?? 0) * ramp(t, 0.5, 0.8) + (def.square === true || (def.square && t > 0.5) ? 0 : 0.03) * Math.max(0, Math.abs(t * 2 - 1) - 0.6) / 0.4;
     const rows = Array.from({ length: cols + 1 }, (_, i) => {
       const t = i / cols;
       const end = def.square !== true && (i === 0 || (i === cols && !def.square)) ? 0.4 : 1;
