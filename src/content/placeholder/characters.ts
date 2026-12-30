@@ -59,6 +59,23 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
     },
   },
   {
+    // The showcase of the low-poly look: soft shading, ribbed knit, pleats.
+    id: 'mira',
+    name: 'Mira',
+    description: 'Student in a sweater and pleated skirt',
+    view: 'three',
+    character: {
+      parts: {
+        ...NO_ARMOR, race: 'race.human', heritage: null, body: 'body.female',
+        hair: 'hair.bob', beard: null, eyes: 'eyes.round', brows: 'brows.soft', mouth: 'mouth.smile',
+        top: 'top.sweater', bottom: 'bottom.midi', shoes: 'shoes.penny', gloves: null, belt: null,
+        glasses: null, earrings: null, neck: null,
+      },
+      tints: { skin: '#f6b78f', hair: '#3a3032', eyes: '#6e3b24', outfitPrimary: '#636c7c', outfitSecondary: '#4c5566', accent: '#984a3f', pants: '#c9745f', shoes: '#35323a', straps: '#35323a' },
+      shape: { height: -0.8 },
+    },
+  },
+  {
     // From Mike's character sheet.
     id: 'kazka',
     name: 'Kazka',

@@ -119,6 +119,16 @@ export const SUMMER_TOPS: Record<string, (s: Sculpt, body: Body, parts: Characte
 const sleeves = (s: Sculpt, b: Body, to: number, wide: number): void =>
   void s.both(() => wrap(s, b, 'arm', { from: -6, to, grow: (d) => lerp(0.9, wide, ramp(d, -6, to)), hem: 'to', rows: [-6, -1, 5, 12, 17, 21].filter((d) => d < to - 2).concat(to - 1.8, to), paint: (d) => main(d > to - 2 ? 0.9 : 1, d > to - 2 ? 'stitch' : 'weave') }));
 
+/** A skirt hangs from the hips and is carried by both legs. */
+export function skirtWeights(x: number, y: number): Weights {
+  const left = 0.5 + 0.5 * Math.max(-1, Math.min(1, x / 9));
+  const upper = Math.min(0.8, Math.max(0, (96 - y) / 26));
+  const lower = upper * Math.min(0.55, Math.max(0, (56 - y) / 60));
+  return ([
+    ['hips', 1 - upper], ['leftUpperLeg', (upper - lower) * left], ['rightUpperLeg', (upper - lower) * (1 - left)], ['leftLowerLeg', lower * left], ['rightLowerLeg', lower * (1 - left)],
+  ] as [string, number][]).filter(([, k]) => k > 0).sort((p, q) => q[1] - p[1]).slice(0, 4);
+}
+
 /** One skirt around both legs: it swings with them, less than they do. `slit` leaves it open on the left side, by half its width in turns. */
 export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, half: number, front: number, back: number])[], paint: (row: number) => Paint, o: { slit?: (y: number) => number; front?: boolean; pleat?: number; sides?: number } = {}): void {
   const [first, sides] = [rows[0]![0], o.sides ?? 16];
@@ -130,24 +140,20 @@ export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, h
       // Every other point sits in: folds, deeper toward the hem.
       const fold = i % 2 ? 1 - (o.pleat ?? 0.1) * ((first - y) / 90) : 1;
       const [x, z] = [Math.sin(a) * w * fold, Math.cos(a) * (Math.cos(a) > 0 ? front : -back) * fold];
-      const left = 0.5 + 0.5 * Math.max(-1, Math.min(1, x / 9));
-      const upper = Math.min(0.8, Math.max(0, (96 - y) / 26));
-      const lower = upper * Math.min(0.55, Math.max(0, (56 - y) / 60));
-      return b.corner([x, y, z], undefined, 0, [(i / sides) * 120, y], ([
-        ['hips', 1 - upper], ['leftUpperLeg', (upper - lower) * left], ['rightUpperLeg', (upper - lower) * (1 - left)], ['leftLowerLeg', lower * left], ['rightLowerLeg', lower * (1 - left)],
-      ] as [string, number][]).filter(([, k]) => k > 0).sort((p, q) => q[1] - p[1]).slice(0, 4));
+      return b.corner([x, y, z], undefined, 0, [(i / sides) * 120, y], skirtWeights(x, y));
     });
   };
-  s.loft(rows.map(ring), paint, { closed: false });
+  // The legs and hands close by would darken it in blotches.
+  s.loft(rows.map(ring), (r) => ({ occlusion: 0.4, ...paint(r) }), { closed: false });
 }
 
 /** How far the hems of longer tops stand off the hips: skirts go over them, so they look tucked in. */
-const HEM: Record<string, number> = { 'top.tee': 2.5, 'top.jacket': 3, 'top.field': 3.1, 'top.padded': 2.5, 'top.robe': 3, 'top.shirt': 2.9, 'top.sweater': 2.2, 'top.hoodie': 3.6, 'top.tank': 2.3, 'top.openShirt': 3.6, 'top.camisole': 1.5, 'top.halter': 1.5, 'top.suit': 0, 'top.tuxedo': 2.6, 'top.coat': 0 };
+export const HEM: Record<string, number> = { 'top.tee': 2.5, 'top.jacket': 3, 'top.field': 3.1, 'top.padded': 2.5, 'top.robe': 3, 'top.shirt': 2.9, 'top.sweater': 2.2, 'top.hoodie': 3.6, 'top.tank': 2.3, 'top.openShirt': 3.6, 'top.camisole': 1.5, 'top.halter': 1.5, 'top.suit': 0, 'top.tuxedo': 2.6, 'top.coat': 0 };
 type Rows = Parameters<typeof skirt>[2];
 export const over = (parts: CharacterData['parts'], rows: Rows): Rows => {
   const lift = HEM[parts.top ?? ''] ?? 0;
   return rows.map(([y, half, front, back]) => {
-    const k = lift ? (lift + 0.7) * ramp(y, 66, 88) : 0;
+    const k = lift ? (lift + 0.7) * ramp(y, 66, 88) + 1.2 * ramp(y, 92, 98) : 0;
     return [y, half + k, front + k, back - k] as const;
   });
 };

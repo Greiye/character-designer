@@ -18,11 +18,17 @@ export interface Paint {
   /** Multiplier on the color, 0..1. */
   shade?: number;
   tile?: TileName;
+  /** Faces that meet at less than this many degrees are shaded as one round surface. */
+  crease?: number;
+  /** How much folds and overhangs darken it, 0..1. Overlapping locks and glossy leather take less. */
+  occlusion?: number;
 }
 
 export interface Corner {
   p: Vec3;
   w: Weights;
+  /** Multiplier on the paint's shade at this corner: folds, seams, a lighter tip. */
+  k?: number;
   /** Centimeters around and along the piece, for the trim tile. Without it the tile is projected from the side the triangle faces. */
   uv?: [number, number];
 }
@@ -34,6 +40,9 @@ export interface Joint {
   at: Vec3;
   spring: SpringJointData;
 }
+
+/** Default for `Paint.crease`. */
+const CREASE = 56;
 
 /** How much a piece's top is lighter than its bottom in the gradient style. */
 const GRADIENT = 0.34;
@@ -60,6 +69,11 @@ export class Sculpt {
   /** Tone in the flat and the gradient style. */
   private readonly tone: number[] = [];
   private readonly soft: number[] = [];
+  /** Cosine of the crease angle. */
+  private readonly crease: number[] = [];
+  private readonly hides: number[] = [];
+  /** Normals, once worked out. */
+  private shading: Float32Array | null = null;
   private mirrored = false;
   private depth = 0;
 
@@ -115,14 +129,17 @@ export class Sculpt {
     const n = cross(sub(b.p, a.p), sub(c.p, a.p)).map(Math.abs) as Vec3;
     const flat = (p: Vec3): [number, number] => (n[1] > n[0] && n[1] > n[2] ? [p[0], p[2]] : n[0] > n[2] ? [p[2], p[1]] : [p[0], p[1]]);
     const m = this.mirrored;
-    for (const { p, w, uv } of m ? [a, c, b] : [a, b, c]) {
+    const crease = Math.cos(((paint.crease ?? CREASE) * Math.PI) / 180);
+    for (const { p, w, uv, k } of m ? [a, c, b] : [a, b, c]) {
+      this.crease.push(crease);
+      this.hides.push(paint.occlusion ?? 1);
       this.position.push(m ? -p[0] : p[0], p[1], p[2]);
-      this.weights.push(m ? w.map(([bone, k]) => [this.joints.some((j) => j.name === `${bone}R`) ? `${bone}R` : swap(bone), k] as const) : w);
+      this.weights.push(m ? w.map(([bone, v]) => [this.joints.some((j) => j.name === `${bone}R`) ? `${bone}R` : swap(bone), v] as const) : w);
       this.swatch.push(swatch);
       const at = uv ?? flat(p);
       this.trim.push(at[0] / size, at[1] / size);
       this.tile.push(number);
-      const tone = FULL_TONE * (paint.shade ?? 1);
+      const tone = FULL_TONE * (paint.shade ?? 1) * (k ?? 1);
       this.tone.push(tone);
       this.soft.push(tone);
     }
@@ -237,8 +254,138 @@ export class Sculpt {
     g.setAttribute('look', new THREE.BufferAttribute(Float32Array.from({ length: n * 2 }, (_, i) => (i % 2 ? this.tile[i >> 1]! : 0)), 2));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
     g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
-    g.computeVertexNormals();
+    g.setAttribute('normal', new THREE.BufferAttribute(this.normals(), 3));
     return g;
+  }
+
+  /** For each corner, the first one in the same place. */
+  private meeting(): Int32Array {
+    const n = this.corners;
+    const p = this.position;
+    const at = (v: number) => Math.round(v * 64);
+    // An open hash table: this runs for every change of clothes.
+    const size = 1 << Math.ceil(Math.log2(n * 2 + 2));
+    const table = new Int32Array(size).fill(-1);
+    const out = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = [at(p[i * 3]!), at(p[i * 3 + 1]!), at(p[i * 3 + 2]!)];
+      let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (size - 1);
+      for (;;) {
+        const k = table[h]!;
+        if (k < 0) table[h] = i;
+        else if (at(p[k * 3]!) !== x || at(p[k * 3 + 1]!) !== y || at(p[k * 3 + 2]!) !== z) {
+          h = (h + 1) & (size - 1);
+          continue;
+        }
+        out[i] = k < 0 ? i : k;
+        break;
+      }
+    }
+    return out;
+  }
+
+  /** Round where faces meet softly, sharp across creases. */
+  private normals(): Float32Array {
+    const n = this.corners;
+    if (this.shading?.length === n * 3) return this.shading;
+    const face = new Float32Array(n); // three numbers per triangle
+    const size = new Float32Array(n / 3);
+    const p = this.position;
+    for (let t = 0; t < n / 3; t++) {
+      const i = t * 9;
+      const [ax, ay, az] = [p[i + 3]! - p[i]!, p[i + 4]! - p[i + 1]!, p[i + 5]! - p[i + 2]!];
+      const [bx, by, bz] = [p[i + 6]! - p[i]!, p[i + 7]! - p[i + 1]!, p[i + 8]! - p[i + 2]!];
+      const [x, y, z] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+      const l = Math.hypot(x, y, z);
+      size[t] = l;
+      if (l) face.set([x / l, y / l, z / l], t * 3);
+    }
+    const place = this.meeting();
+    // Corners in one place, each naming the next.
+    const [last, next] = [new Int32Array(n).fill(-1), new Int32Array(n).fill(-1)];
+    for (let i = 0; i < n; i++) {
+      const k = place[i]!;
+      if (last[k]! >= 0) next[last[k]!] = i;
+      last[k] = i;
+    }
+    const out = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const own = Math.floor(i / 3) * 3;
+      let [x, y, z] = [0, 0, 0];
+      for (let j = place[i]!; j >= 0; j = next[j]!) {
+        const t = Math.floor(j / 3);
+        const f = t * 3;
+        if (face[own]! * face[f]! + face[own + 1]! * face[f + 1]! + face[own + 2]! * face[f + 2]! < this.crease[i]!) continue;
+        // Slivers count less, but not by as much as their area says.
+        const w = Math.sqrt(size[t]!);
+        x += face[f]! * w;
+        y += face[f + 1]! * w;
+        z += face[f + 2]! * w;
+      }
+      const l = Math.hypot(x, y, z);
+      out.set(l ? [x / l, y / l, z / l] : [0, 0, 1], i * 3);
+    }
+    return (this.shading = out);
+  }
+
+  /**
+   * Darkens corners in folds and under things, once, in the bind pose: from
+   * each corner a few short rays look for the character's own surfaces.
+   */
+  occlude(strength = 0.42): this {
+    const n = this.corners;
+    const p = this.position;
+    const cells = GRID.data;
+    const touched: number[] = [];
+    const cell = (x: number, y: number, z: number): number => {
+      const [i, j, k] = [Math.floor((x + GRID.x) / VOXEL), Math.floor((y + GRID.y) / VOXEL), Math.floor((z + GRID.z) / VOXEL)];
+      return i < 0 || j < 0 || k < 0 || i >= GRID.nx || j >= GRID.ny || k >= GRID.nz ? -1 : (i * GRID.ny + j) * GRID.nz + k;
+    };
+    for (let t = 0; t < n; t += 3) {
+      const [a, b, c] = [t * 3, t * 3 + 3, t * 3 + 6];
+      const reach = Math.max(Math.hypot(p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!), Math.hypot(p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!));
+      const steps = Math.min(40, Math.max(1, Math.ceil(reach / VOXEL)));
+      for (let u = 0; u <= steps; u++) {
+        for (let v = 0; u + v <= steps; v++) {
+          const [k1, k2] = [u / steps, v / steps];
+          const at = (d: number) => p[a + d]! + (p[b + d]! - p[a + d]!) * k1 + (p[c + d]! - p[a + d]!) * k2;
+          const i = cell(at(0), at(1), at(2));
+          if (i < 0 || cells[i]) continue;
+          cells[i] = 1;
+          touched.push(i);
+        }
+      }
+    }
+    const normal = this.normals();
+    const place = this.meeting();
+    const known = new Map<number, number>();
+    for (let i = 0; i < n; i++) {
+      const [nx, ny, nz] = [normal[i * 3]!, normal[i * 3 + 1]!, normal[i * 3 + 2]!];
+      const key = ((place[i]! * 13 + Math.round(nx * 6) + 6) * 13 + Math.round(ny * 6) + 6) * 13 + Math.round(nz * 6) + 6;
+      let hidden = known.get(key);
+      if (hidden === undefined) {
+        const [x, y, z] = [p[i * 3]! + nx * 1.7, p[i * 3 + 1]! + ny * 1.7, p[i * 3 + 2]! + nz * 1.7];
+        let [sum, all] = [0, 0];
+        for (const [dx, dy, dz] of RAYS) {
+          const facing = dx * nx + dy * ny + dz * nz;
+          if (facing < 0.2) continue;
+          all += facing;
+          for (const [d, weight] of STEPS) {
+            const at = cell(x + dx * d, y + dy * d, z + dz * d);
+            if (at < 0 || !cells[at]) continue;
+            sum += facing * weight;
+            break;
+          }
+        }
+        hidden = all ? sum / all : 0;
+        known.set(key, hidden);
+      }
+      const k = 1 - strength * hidden * this.hides[i]!;
+      this.tone[i]! *= k;
+      this.soft[i]! *= k;
+    }
+    for (const i of touched) cells[i] = 0;
+    return this;
   }
 
   /** Points every corner at its swatch. `cells` has one per entry of `swatches`; `first` is where these corners start in the mesh. */
@@ -254,5 +401,16 @@ export class Sculpt {
   }
 }
 
-const bare = ({ p, w }: Corner): Corner => ({ p, w });
+const VOXEL = 1.25;
+const GRID = { x: 100, y: 10, z: 60, nx: 160, ny: 176, nz: 96, data: new Uint8Array(160 * 176 * 96) };
+/** How far along a ray to look, and how much something there darkens. */
+const STEPS = [[0.9, 1], [2.2, 0.95], [3.6, 0.8], [5.4, 0.6], [8, 0.4], [11.5, 0.22]] as const;
+/** Directions spread evenly over a sphere. */
+const RAYS: readonly Vec3[] = Array.from({ length: 26 }, (_, i) => {
+  const y = 1 - (2 * (i + 0.5)) / 26;
+  const [r, a] = [Math.sqrt(1 - y * y), i * 2.39996];
+  return [Math.cos(a) * r, y, Math.sin(a) * r];
+});
+
+const bare = ({ p, w, k }: Corner): Corner => ({ p, w, k });
 const pointed = (ring: Corner[]) => ring.every(({ p }) => Math.hypot(...sub(p, ring[0]!.p)) < 1e-6);
