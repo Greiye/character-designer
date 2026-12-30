@@ -116,6 +116,7 @@ export class CharacterStore {
   randomize(seed: number = randomSeed(), options?: RandomizeOptions): void {
     const rng = createRng(seed);
     const next = randomizeCharacter(this.registry, this.current, rng, options);
+    delete next.model; // someone new, made of the maker's own parts
     const open = (lock: LockId) => !options?.locks?.has(lock);
     if (this.personality && open('personality')) next.personality = rollPersonality(this.personality, rng);
     if (this.stats && open('stats')) next.stats = randomStats(this.stats, rng);

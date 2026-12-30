@@ -27,7 +27,7 @@ const GROUPS: { label: string; rows: Row[] }[] = [
   { label: 'Background', rows: [{ type: 'scenes', key: 'scene' }, { type: 'color', key: 'background', label: 'Custom color' }] },
   { label: 'Props and scenery', rows: [{ type: 'elements', key: 'elements' }] },
   { label: 'Filter', rows: [
-    { type: 'choice', key: 'filter', label: 'Filter', choices: [['none', 'None'], ['flat', 'Flat'], ['cel', 'Cel shaded'], ['comic', 'Comic'], ['sketch', 'Sketch'], ['pixel', 'Pixel']] },
+    { type: 'choice', key: 'filter', label: 'Filter', choices: [['none', 'None'], ['flat', 'Flat'], ['cel', 'Cel shaded'], ['comic', 'Comic'], ['sketch', 'Sketch'], ['wash', 'Ink wash'], ['pixel', 'Pixel']] },
     { type: 'slider', key: 'outline', label: 'Outline', needs: (v) => v.filter !== 'none' && v.filter !== 'flat', show: percent },
   ] },
   { label: 'Motion', rows: [

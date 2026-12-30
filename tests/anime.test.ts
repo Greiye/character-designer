@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { PartRegistry, checkCoverage, createCharacter } from '../src/core';
 import { PLACEHOLDER_EXPRESSIONS, placeholderRegistry } from '../src/content/placeholder';
 import { FACE_ATLAS, atlasKey, faceCells } from '../src/content/anime/face';
-import { ANIME_HAIR, hairGeometry } from '../src/content/anime/hair';
+import { ANIME_HAIR, hairGeometry, inkGeometry } from '../src/content/anime/hair';
 import { EYE_X, EYE_Y, headGeometry, onSkull } from '../src/content/anime/head';
-import { belowHead, headFrame, slimBody } from '../src/content/anime/look';
+import { animePhysique, belowHead, headFrame, slimBody } from '../src/content/anime/look';
+import { physiqueOf } from '../src/content/placeholder/bodies';
 import { HumanAsset, type HumanMeta } from '../src/content/stylized/human';
 import type { LiveState } from '../src/renderers/three/types';
 import { stylizedPack, type StylizedAssets } from '../src/content/stylized/pack';
@@ -64,11 +65,12 @@ describe('anime head', () => {
   it('faces outward', () => {
     const g = headGeometry(frame, {});
     const [p, n] = [g.getAttribute('position'), g.getAttribute('normal')];
-    const center = new THREE.Vector3(0, frame.chin + 0.13, frame.z);
+    const center = new THREE.Vector3(0, frame.chin + 0.14, frame.z);
     const [at, dir] = [new THREE.Vector3(), new THREE.Vector3()];
+    const uv = g.getAttribute('uv');
     for (let i = 0; i < p.count; i++) {
       at.fromBufferAttribute(p, i).sub(center);
-      if (at.y < -0.05 || at.length() < 0.06 || Math.abs(at.x) > 0.075) continue; // jaw, neck and ears
+      if (at.y < -0.05 || (uv.getX(i) === 0 && uv.getY(i) === 0)) continue; // jaw, neck and ears
       expect(dir.fromBufferAttribute(n, i).dot(at.normalize()), `vertex ${i}`).toBeGreaterThan(0);
     }
   });
@@ -80,6 +82,43 @@ describe('anime head', () => {
       return g.boundingBox!.max.x;
     };
     expect(width({ faceWidth: 1 })).toBeGreaterThan(width({}));
+  });
+});
+
+describe('anime proportions', () => {
+  const person = (body: string, shape = {}) => {
+    const c = createCharacter(registry);
+    return { ...c, parts: { ...c.parts, body }, shape };
+  };
+  it('makes every build longer in the leg and slimmer, without thinning the slim ones further', () => {
+    for (const { id } of registry.partsFor('body')) {
+      const [plain, anime] = [physiqueOf(person(id)), animePhysique(person(id))];
+      expect(anime.legLength, id).toBeGreaterThanOrEqual(plain.legLength);
+      for (const limb of ['arm', 'leg'] as const) {
+        expect(anime[limb], id).toBeLessThanOrEqual(plain[limb]);
+        expect(anime[limb], id).toBeGreaterThanOrEqual(0.74);
+      }
+    }
+  });
+  it('keeps the sliders working', () => {
+    for (const [slider, of] of [['legLength', 'legLength'], ['armSize', 'arm']] as const) {
+      const [less, more] = [-1, 1].map((v) => animePhysique(person('body.female-kori', { [slider]: v }))[of]);
+      expect(more, slider).toBeGreaterThan(less! * 1.2);
+    }
+  });
+  it('stands about seven heads tall', () => {
+    const info = meta.bodies['body.average']!;
+    const legs = (info.joints.leftUpperLeg![1] - info.joints.leftFoot![1]) * (animePhysique(person('body.average')).legLength - 1);
+    const { chin, size = 1 } = headFrame(info);
+    const head = (size * 24.2) / 100; // with the hair on it
+    expect((chin + head + legs) / head).toBeGreaterThan(6.8);
+    expect((chin + head + legs) / head).toBeLessThan(7.05);
+  });
+});
+
+describe('the drawn line', () => {
+  it('uses the points of the shape it goes around', () => {
+    for (const g of [headGeometry(frame, {}), hairGeometry('hair.tousled', false, frame)!]) sound(inkGeometry(g), 'ink');
   });
 });
 
@@ -98,7 +137,7 @@ describe('anime hair', () => {
       expect(g.getIndex()!.count / 3, id).toBeLessThan(40000);
       const p = g.getAttribute('position');
       for (let i = 0; i < p.count; i++) {
-        const [x, y, z] = [Math.abs(p.getX(i)) * 100, (p.getY(i) - frame.chin) * 100, (p.getZ(i) - frame.z) * 100];
+        const [x, y, z] = [Math.abs(p.getX(i)), p.getY(i) - frame.chin, p.getZ(i) - frame.z].map((v) => (v * 100) / frame.size!) as [number, number, number];
         // Nothing across the middle of the face below the eyes.
         if (z > 7) expect(x < EYE_X && y < EYE_Y - 3, `${id} vertex ${i}`).toBe(false);
       }
@@ -108,7 +147,7 @@ describe('anime hair', () => {
   it('lies flat on the skull under a hat', () => {
     const p = hairGeometry('hair.crop', true, frame)!.getAttribute('position');
     const top = onSkull(0, 0, 1.2, 0).p.y;
-    for (let i = 0; i < p.count; i++) expect((p.getY(i) - frame.chin) * 100).toBeLessThan(top);
+    for (let i = 0; i < p.count; i++) expect(((p.getY(i) - frame.chin) * 100) / frame.size!).toBeLessThan(top);
   });
 });
 
@@ -146,6 +185,27 @@ describe('face atlas', () => {
   });
 });
 
+describe('the side view', () => {
+  /** How far forward the face comes at a height, cm. */
+  const profile = (soft: boolean) => {
+    const p = headGeometry({ chin: 0, z: 0, neck: { z: 0, r: 4 }, soft }, {}, null).getAttribute('position');
+    return (y: number) => {
+      let z = -Infinity;
+      for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i) * 100 - y) < 0.25) z = Math.max(z, p.getZ(i) * 100);
+      return z;
+    };
+  };
+  it('has a nose that stands out, over lips and a chin behind it', () => {
+    for (const soft of [false, true]) {
+      const at = profile(soft);
+      const tip = Math.max(...[7, 7.25, 7.5, 7.75, 8].map(at));
+      expect(tip - at(10.6), 'bridge').toBeGreaterThan(1.2);
+      expect(tip - at(5.1), 'lips').toBeGreaterThan(0.9);
+      expect(at(5.1), 'lips over chin').toBeGreaterThan(at(0.8));
+    }
+  });
+});
+
 describe('anime ears', () => {
   const frame = { chin: 1.5, z: 0, neck: { z: 0, r: 4.4 } };
   const width = (tip?: readonly [number, number, number] | null) => {
@@ -153,6 +213,18 @@ describe('anime ears', () => {
     g.computeBoundingBox();
     return g.boundingBox!.max.x;
   };
+  it('show their outside, not their back', () => {
+    const [all, none] = [headGeometry(frame, {}), headGeometry(frame, {}, null)];
+    const p = all.getAttribute('position');
+    const index = Array.from(all.getIndex()!.array).slice(none.getIndex()!.count);
+    const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    let out = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, index[i + k]!));
+      out += Math.sign(a.x) * b.sub(a).cross(c.sub(a)).x;
+    }
+    expect(out).toBeGreaterThan(0);
+  });
   it('are round, pointed or left out, depending on the race', () => {
     expect(width([3.4, 5.2, -4.2])).toBeGreaterThan(width() + 0.02);
     expect(width(null)).toBeLessThan(width());

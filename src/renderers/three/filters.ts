@@ -1,14 +1,30 @@
 import * as THREE from 'three';
 import type { CharacterFilter } from '../../core/options';
 
-/** What the material shaders do per filter: 0 normal light, 1 flat, 2 cel, 3 comic, 4 sketch. */
-const SHADING: Record<CharacterFilter, number> = { none: 0, flat: 1, cel: 2, comic: 3, sketch: 4, pixel: 2 };
+/** What the material shaders do per filter: 0 normal light, 1 flat, 2 cel, 3 comic, 4 sketch, 5 ink wash. */
+const SHADING: Record<CharacterFilter, number> = { none: 0, flat: 1, cel: 2, comic: 3, sketch: 4, wash: 5, pixel: 2 };
 /** Ink line width in pixels of an 800 pixel high picture; `pixel` counts its own big pixels. Filters without a line need no second pass. */
-const INK: Partial<Record<CharacterFilter, number>> = { cel: 1.5, comic: 2.4, sketch: 1.3, pixel: 1 };
+const INK: Partial<Record<CharacterFilter, number>> = { cel: 1.5, comic: 2.4, sketch: 1.3, wash: 1.5, pixel: 1 };
 /** Height of one big pixel of the `pixel` filter, in CSS pixels. */
 const PIXEL_SIZE = 4;
 
+/** Smooth noise, 0 to 1. */
+const NOISE = /* glsl */ `
+float charFilterRandom( vec2 p ) {
+  vec3 q = fract( vec3( p.xyx ) * 0.1031 );
+  q += dot( q, q.yzx + 33.33 );
+  return fract( ( q.x + q.y ) * q.z );
+}
+float charFilterNoise( vec2 p ) {
+  vec2 i = floor( p );
+  vec2 f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( charFilterRandom( i ), charFilterRandom( i + vec2( 1.0, 0.0 ) ), f.x ), mix( charFilterRandom( i + vec2( 0.0, 1.0 ) ), charFilterRandom( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+}
+`;
+
 const FRAGMENT_PARS = /* glsl */ `
+#define CHAR_FILTER
 uniform int charFilter;
 uniform float charFilterScale;
 uniform float charFilterBrightness;
@@ -18,7 +34,7 @@ float charFilterHatch( float across, float width ) {
   float w = fwidth( across );
   return 1.0 - smoothstep( width * 0.5 - w, width * 0.5 + w, d );
 }
-`;
+${NOISE}`;
 
 /** Runs after the lights: replaces the lit color by bands of the material's own color. */
 const FRAGMENT_SHADE = /* glsl */ `
@@ -56,6 +72,34 @@ if ( charFilter > 0 ) {
     float dots = 1.0 - smoothstep( size - w * 0.5, size + w * 0.5, dotAt );
     vec3 bright = mix( vec3( dot( own, vec3( 0.2126, 0.7152, 0.0722 ) ) ), own, 1.25 );
     outgoingLight = max( bright, 0.0 ) * mix( vec3( 1.0 ), vec3( 0.36, 0.28, 0.42 ), max( dots, 1.0 - charFilterStep( 0.08, lit ) ) );
+  } else if ( charFilter == 5 ) {
+    // Ink wash: light colors go pale with one flat shadow, dark ones become brushed ink.
+    float gray = dot( own, vec3( 0.2126, 0.7152, 0.0722 ) );
+    float value = pow( clamp( gray, 0.0, 1.0 ), 0.4545 );
+    // Strokes run down and to the left, with bristles along them.
+    vec2 stroke = vec2( dot( at, vec2( 0.86, -0.5 ) ), dot( at, vec2( 0.5, 0.86 ) ) );
+    float broad = charFilterNoise( stroke * vec2( 0.032, 0.007 ) );
+    float bristle = charFilterNoise( stroke * vec2( 0.75, 0.022 ) );
+    float light = lit + ( broad - 0.5 ) * 0.16;
+    float day = charFilterStep( 0.36, light );
+    float pale = smoothstep( 0.42, 0.66, value );
+    // Skin and light cloth.
+    vec3 paper = mix( mix( vec3( gray ), own, 0.5 ), vec3( 1.0, 0.975, 0.955 ), 0.66 * smoothstep( 0.5, 0.88, value ) );
+    paper *= mix( vec3( 0.60, 0.51, 0.50 ), vec3( 1.0 ), day );
+    // Hair and dark cloth: pools of ink, lighter where a stroke caught the light.
+    vec3 tint = mix( vec3( gray ), own, 0.4 ) * vec3( 0.92, 0.95, 1.1 );
+    vec3 inked = tint * mix( 0.5, 0.95, day ) + vec3( 0.007, 0.0075, 0.011 );
+    inked *= 0.72 + 0.55 * smoothstep( 0.44, 0.6, broad * 0.65 + bristle * 0.35 );
+    inked = mix( inked, inked * 1.6 + 0.012, day * smoothstep( 0.55, 0.8, bristle ) * 0.5 );
+    // Hatching where light turns to shade, dots in a few patches of it.
+    float turnTo = smoothstep( 0.12, 0.3, light ) * ( 1.0 - smoothstep( 0.4, 0.62, light ) );
+    float patches = charFilterNoise( at * 0.013 + 7.0 );
+    float hatch = charFilterHatch( stroke.x / 3.4, 0.42 ) * turnTo * smoothstep( 0.42, 0.55, patches );
+    inked = mix( inked, inked * 2.2 + 0.03, hatch * 0.6 );
+    vec2 cells = fract( at / 3.6 ) - 0.5;
+    float dots = ( 1.0 - smoothstep( 0.22, 0.34, length( cells ) ) ) * smoothstep( 0.64, 0.86, 1.0 - patches ) * smoothstep( 0.5, 0.75, light );
+    inked = mix( inked, vec3( 0.23, 0.23, 0.26 ), dots * 0.45 );
+    outgoingLight = mix( inked, paper, pale );
   } else {
     // Pencil: darker areas get more layers of hatching.
     float value = pow( clamp( dot( own, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0, 1.0 ), 0.4545 );
@@ -85,8 +129,9 @@ uniform vec3 inkColor;
 uniform bool gray;
 uniform float levels;
 uniform vec4 backdrop;
+uniform float wash;
 varying vec2 vUv;
-
+${NOISE}
 float distanceAt( vec2 uv ) {
   float d = texture2D( depth, uv ).x;
   return ( near * far ) / ( far - d * ( far - near ) );
@@ -94,7 +139,7 @@ float distanceAt( vec2 uv ) {
 
 // How much of the disc around this point lies on something clearly nearer,
 // so lines sit just outside a shape and thin hair keeps its color.
-float line( vec2 at ) {
+float line( vec2 at, float ink ) {
   if ( ink <= 0.0 ) return 0.0;
   float here = distanceAt( at );
   float hits = 0.0;
@@ -128,8 +173,29 @@ void main() {
   }
   float alpha = levels > 0.0 ? step( 0.5, color.a ) : color.a;
   vec4 result = vec4( gl_FragColor.rgb * alpha, alpha );
-  float drawn = line( at );
-  result = mix( result, vec4( inkColor, 1.0 ), drawn );
+  if ( wash > 0.0 ) {
+    // A loose pen: the line wanders, swells and breaks off, and a second one runs beside it.
+    vec2 px = vUv / texel / wash;
+    vec2 drift = vec2( charFilterNoise( px * 0.035 ), charFilterNoise( px * 0.035 + 40.0 ) ) - 0.5;
+    float press = charFilterNoise( px * 0.028 + 90.0 );
+    float drawn = line( at + drift * 1.6 * wash * texel, ink * ( 0.75 + 0.7 * press ) );
+    float again = line( at + ( drift.yx * 9.0 + vec2( 2.0, -1.5 ) ) * wash * texel, ink * 0.6 ) * smoothstep( 0.6, 0.7, charFilterNoise( px * 0.02 + 17.0 ) );
+    drawn = max( drawn * smoothstep( 0.08, 0.3, press ), again * 0.75 );
+    // Screentone spilling over the edge of dark shapes, in patches.
+    float spot = smoothstep( 0.7, 0.72, charFilterNoise( px * 0.011 + 5.0 ) );
+    if ( spot > 0.0 && ink > 0.0 ) {
+      float near = line( at, ink * 7.0 );
+      vec4 beside = texture2D( picture, at - vec2( 0.0, 9.0 * wash ) * texel );
+      float dotted = 1.0 - smoothstep( 0.24, 0.36, length( fract( px / 3.6 ) - 0.5 ) );
+      float over = near * dotted * spot * beside.a * ( 1.0 - smoothstep( 0.1, 0.2, max( beside.r, beside.g ) ) ) * ( 1.0 - result.a );
+      result = mix( result, vec4( vec3( 0.42, 0.42, 0.45 ), 1.0 ), over * 0.8 );
+    }
+    // White dashes just inside the edges of dark cloth and hair.
+    float dark = result.a * ( 1.0 - smoothstep( 0.3, 0.42, max( result.r, result.g ) ) );
+    float dash = line( at + vec2( 5.0, 4.0 ) * wash * texel, ink * 0.7 ) * step( fract( ( px.x + px.y ) / 13.0 ), 0.62 ) * smoothstep( 0.66, 0.7, charFilterNoise( px * 0.013 + 61.0 ) );
+    result.rgb = mix( result.rgb, vec3( 0.93 ), dash * dark * 0.85 );
+    result = mix( result, vec4( inkColor, 1.0 ), drawn );
+  } else result = mix( result, vec4( inkColor, 1.0 ), line( at, ink ) );
   gl_FragColor = result + vec4( backdrop.rgb * backdrop.a, backdrop.a ) * ( 1.0 - result.a );
 }
 `;
@@ -230,6 +296,7 @@ export class CharacterFilters {
     u.inkColor!.value.set(this.filter === 'sketch' ? 0x3a3a3e : 0x17121a).convertLinearToSRGB();
     u.gray!.value = this.filter === 'sketch';
     u.levels!.value = pixels ? 12 : 0;
+    u.wash!.value = this.filter === 'wash' ? scale : 0;
     renderer.render(quad, flat);
   }
 
@@ -277,6 +344,7 @@ function createQuad() {
       inkColor: { value: new THREE.Color() },
       gray: { value: false },
       levels: { value: 0 },
+      wash: { value: 0 },
       backdrop: { value: new THREE.Vector4() },
     },
     vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',

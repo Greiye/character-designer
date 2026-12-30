@@ -4,6 +4,7 @@ import type { Grip } from './grab';
 import type { AnimationClip, BufferGeometry, Intersection, Material, Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import type { ViewOptionKey, ViewOptions } from '../../core/options';
 import type { AssetPack } from '../../core/renderer';
+import type { Credit } from '../../core/model';
 import type { SkinPlace } from '../../core/skin';
 import type { CharacterData, PartId, SlotId, TintChannelId } from '../../core/types';
 
@@ -163,6 +164,8 @@ export interface BodyRig {
   animations?: Record<string, AnimationClip>;
   /** As the pack's `clipShoulders`, for this body. */
   clipShoulders?: ThreePack['clipShoulders'];
+  /** In place of the pack's own. Keep the same array for the same body. */
+  springColliders?: SpringCollider[];
 }
 
 /** What a menu or a game needs to know about a clip. */
@@ -262,6 +265,10 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
   viewOptions?: readonly ViewOptionKey[];
   /** Called with all view options when they change, and after the character changes. */
   setOptions?(root: Object3D, options: ViewOptions): void;
+  /** Loads what this character needs (a model of its own) before its parts are built. */
+  prepare?(character: CharacterData): Promise<void>;
+  /** Who made what this character shows here, where that has to be said. */
+  credit?(character: CharacterData): Credit | null;
   /** Size of this character against the pack's own bodies: width, height, depth. Everything it wears and holds scales along. */
   stature?(character: CharacterData): [number, number, number];
   /** Attach points and clips for this character's body, when they depend on it. */

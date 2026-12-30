@@ -4,6 +4,7 @@
  * the hem, and `clothes.ts` paints it on the same layout for every character.
  */
 import type { CharacterData } from '../../core';
+import { bow } from '../alice/psx';
 import { figureOf, type Figure, type PsxFigure } from './figures';
 import { chain, type Joint, type PsxMesh, type Vec3, type Vertex, type Weights } from './mesh';
 import { BODY, skirtRegion } from './regions';
@@ -22,8 +23,10 @@ interface Top {
   collar?: 'hood' | 'stand' | 'roll';
   /** Coat tails over the hips, and a pouch on them. */
   tails?: boolean;
+  /** Tied at the collar. */
+  bow?: boolean;
 }
-type SkirtKind = 'tails' | 'long' | 'short' | 'wrap' | 'full' | 'pencil' | 'gown';
+type SkirtKind = 'tails' | 'long' | 'short' | 'wrap' | 'full' | 'pencil' | 'gown' | 'pleated';
 interface Bottom {
   cuff: number;
   leg: Grow;
@@ -50,6 +53,8 @@ const TOPS: Record<string, Top> = {
   'top.halter': { hem: 96, body: [[96, 1.4], [104, 0.8], [115, 0.6], [128, 0.4], [149, 0.1]], cuff: BARE, sleeve: [[-7, 0], [0, 0]] },
   'top.suit': { hem: 85, body: [[85, 2.6], [95, 2], [104, 1.8], [115, 1.6], [128, 1.2], [142, 1], [149, 0.8]], cuff: 49, sleeve: [[-7, 0], [2, 1.2], [13, 1.2], [31, 1.1], [49, 1.1]], collar: 'stand' },
   'top.tuxedo': { hem: 91, body: [[91, 2.2], [97, 1.9], [104, 1.8], [115, 1.6], [128, 1.2], [142, 1], [149, 0.8]], cuff: 49, sleeve: [[-7, 0], [2, 1.2], [13, 1.2], [31, 1.1], [49, 1.1]], collar: 'stand' },
+  // Worn over the skirt, so it is wide at the hem.
+  'top.cardigan': { hem: 84, body: [[84, 4.4], [95, 3.6], [104, 2.7], [115, 2], [128, 1.1], [149, 0.5]], cuff: 51, sleeve: [[-7, 0], [2, 1.2], [13, 1.6], [31, 1.9], [46, 2.3], [51, 1.5]], collar: 'stand', bow: true },
   // A vest over a wide shirt, gathered at the wrists.
   'top.vest': { hem: 88, body: [[88, 2.2], [95, 2], [104, 1], [115, 1.4], [128, 1.1], [149, 0.5]], cuff: 50, sleeve: [[-7, 0.3], [2, 1.1], [13, 1.9], [31, 2.8], [42, 3.5], [48, 2.4], [50, 0.5]], collar: 'stand' },
   // Swimwear is only painted: it takes the shape of the body.
@@ -70,18 +75,21 @@ const BOTTOMS: Record<string, Bottom> = {
   'bottom.pencil': { cuff: 60, leg: [[93, 0], [60, 0.04]], skirt: 'pencil', boots: 38 },
   'bottom.gown': { cuff: 46, leg: [[93, 0], [46, 0.1]], skirt: 'gown', boots: 24 },
   'bottom.skirt': { cuff: 60, leg: [[93, 0], [60, 0.04]], skirt: 'short', boots: 38 },
+  'bottom.pleated': { cuff: 68, leg: [[93, 0], [68, 0.04]], skirt: 'pleated', boots: 38 },
   'bottom.trunks': { cuff: 60, leg: [[93, 0.3], [78, 1.3], [60, 2.8]], boots: 38 },
   'bottom.denim': { cuff: 74, leg: [[93, 0.2], [82, 0.9], [74, 1.7]], boots: 38 },
   'bottom.briefs': { cuff: 93, leg: [[93, 0], [80, 0]], boots: 38 },
   'bottom.sarong': { cuff: 93, leg: [[93, 0], [80, 0]], skirt: 'wrap', boots: 38 },
 };
-export const PSX_CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), 'shoes.basic', 'shoes.boots', 'shoes.leather', 'shoes.sandals', 'shoes.flipflops', 'shoes.barefoot', 'gloves.fingerless', 'gloves.full', 'acc.scarf'];
+export const PSX_CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), 'shoes.basic', 'shoes.boots', 'shoes.leather', 'shoes.loafers', 'shoes.sandals', 'shoes.flipflops', 'shoes.barefoot', 'gloves.fingerless', 'gloves.full', 'acc.scarf'];
 
 /** A character's clothes, with the edges both the shapes and the paint go by. */
 export interface Outfit {
   figure: PsxFigure;
   hair: string | null;
   beard: string | null;
+  /** Large drawn eyes go with a smoother face. */
+  anime: boolean;
   top: (Top & { id: string }) | null;
   bottom: (Bottom & { id: string }) | null;
   shoes: { id: string; top: number } | null;
@@ -89,6 +97,7 @@ export interface Outfit {
   /** What lies around the neck: a scarf goes over a hood or collar. */
   collar: 'scarf' | 'hood' | 'stand' | 'roll' | null;
   skirt: SkirtKind | null;
+  bow: boolean;
   apron: boolean;
   horns: boolean;
   /** Tips of pointed ears. */
@@ -105,6 +114,7 @@ export function outfitOf(parts: CharacterData['parts']): Outfit {
     figure: figureOf(parts.body),
     hair: parts.hair ?? null,
     beard: parts.beard ?? null,
+    anime: parts.eyes === 'eyes.anime',
     top,
     bottom,
     shoes: parts.shoes ? { id: parts.shoes, top: closed } : null,
@@ -112,6 +122,7 @@ export function outfitOf(parts: CharacterData['parts']): Outfit {
     gloves: parts.gloves ? { id: parts.gloves, from: (top?.cuff ?? 0) < 24 ? 24 : 46 } : null,
     collar: parts.neck === 'acc.scarf' ? 'scarf' : (top?.collar ?? null),
     skirt: bottom?.skirt ?? (top?.tails ? 'tails' : null),
+    bow: !!top?.bow && parts.neck !== 'acc.scarf',
     apron: parts.chest === 'chest.apron',
     horns: parts.race === 'race.fiendkin',
     ears: raceOf({ parts }).ears ?? null,
@@ -185,6 +196,7 @@ type SkirtRow = readonly [y: number, grow: number, from: number, upper: number, 
 const TAILS: readonly SkirtRow[] = [[108.5, 0.7, 0.06, 0, 0], [95, 2.2, 0.12, 0.25, 0], [79, 5.2, 0.19, 0.6, 0], [63, 7.4, 0.27, 0.8, 0]];
 const LONG: readonly SkirtRow[] = [[106, 0.9, 0, 0, 0], [92, 2.8, 0, 0.5, 0], [54, 6.4, 0, 0.92, 0.04], [17, 10.4, 0, 0.36, 0.6]];
 const SHORT: readonly SkirtRow[] = [[105, 0.8, 0, 0, 0], [92, 2.4, 0, 0.45, 0], [74, 4.4, 0, 0.85, 0], [54, 6.6, 0, 0.95, 0]];
+const PLEATED: readonly SkirtRow[] = [[105, 0.8, 0, 0, 0], [92, 2.2, 0, 0.45, 0], [78, 5, 0, 0.82, 0], [62, 8.4, 0, 0.95, 0]];
 const FULL: readonly SkirtRow[] = [[106, 0.8, 0, 0, 0], [92, 3, 0, 0.45, 0], [68, 8.6, 0, 0.85, 0], [41, 14, 0, 0.7, 0.2]];
 const PENCIL: readonly SkirtRow[] = [[106, 0.7, 0, 0, 0], [92, 1.6, 0, 0.5, 0], [68, 4.2, 0, 0.94, 0], [45, 5, 0, 0.6, 0.35]];
 const GOWN: readonly SkirtRow[] = [[106, 0.7, 0, 0, 0], [90, 1.8, 0, 0.5, 0], [40, 5, 0, 0.45, 0.5], [4, 17, 0, 0.2, 0.75]];
@@ -192,7 +204,7 @@ const GOWN: readonly SkirtRow[] = [[106, 0.7, 0, 0, 0], [90, 1.8, 0, 0.5, 0], [4
 const WRAP: readonly SkirtRow[] = [[101, 1.2, 0.2, 0, 0], [92, 2.8, 0.22, 0.45, 0], [64, 4.8, 0.29, 0.92, 0], [33, 6.6, 0.36, 0.6, 0.36]];
 /** Where its right half ends, across the middle. */
 const WRAPPED = [-0.2, -0.19, -0.13, -0.04];
-const SKIRTS = { tails: TAILS, long: LONG, short: SHORT, wrap: WRAP, full: FULL, pencil: PENCIL, gown: GOWN };
+const SKIRTS = { tails: TAILS, long: LONG, short: SHORT, wrap: WRAP, full: FULL, pencil: PENCIL, gown: GOWN, pleated: PLEATED };
 
 /** How far a skirt stands off the body in front, at a height. Coat tails are open there. */
 export const skirtGrow = (kind: Outfit['skirt'], y: number): number => (kind && kind !== 'tails' ? read(SKIRTS[kind].map(([at, grow]) => [at, grow] as const), y) : 0);
@@ -339,7 +351,8 @@ export function extras(m: PsxMesh, joints: Joint[], figure: Figure, outfit: Outf
   if (outfit.skirt) skirt(m, figure, outfit.skirt, outfit.apron);
   if (outfit.collar === 'scarf') scarf(m, joints);
   if (outfit.collar === 'hood') hood(m);
-  if (outfit.collar === 'stand') stand(m, figure, outfit.top?.id === 'top.vest');
+  if (outfit.collar === 'stand') stand(m, figure, outfit.top?.id === 'top.vest' || outfit.bow);
+  if (outfit.bow) bow(m, figure);
   if (outfit.collar === 'roll') roll(m, figure);
   if (outfit.hair === 'hair.swept') ribbon(m);
   if (outfit.skirt === 'tails') pouch(m, figure);

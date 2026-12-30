@@ -93,6 +93,21 @@
   justify-content: center;
 }
 
+.cd-credit {
+  margin: 0;
+  padding: 0 14px 8px;
+  font-size: 12px;
+  color: var(--cd-muted);
+}
+
+.cd-credit a {
+  color: inherit;
+}
+
+.cd-view-note {
+  padding: 8px 2px 0;
+}
+
 .cd-canvas-2d {
   max-width: 100%;
   max-height: 100%;
@@ -108,23 +123,36 @@
   touch-action: none;
 }
 
-.cd-view-switch {
-  margin-left: auto;
+/* The views, one under the other. Over the empty side of the stage, so the character stays in the middle. */
+.cd-stage-main {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
-  gap: 4px;
+}
+
+.cd-view-switch {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 10px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: var(--cd-radius);
   background: rgb(0 0 0 / 0.45);
-  min-width: 0;
-  overflow-x: auto;
+  overflow-y: auto;
   scrollbar-width: none;
 }
 
 .cd-view-btn {
+  flex: none;
   border: 0;
-  border-radius: 999px;
-  padding: 6px 14px;
-  white-space: nowrap;
+  border-radius: 7px;
+  padding: 7px 12px;
+  text-align: left;
   background: transparent;
   color: var(--cd-text);
   font: inherit;
@@ -152,6 +180,7 @@
 }
 
 .cd-collapse {
+  margin-left: auto;
   align-items: center;
   padding: 10px 12px;
 }
@@ -1223,33 +1252,30 @@
   }
 }
 
-/* Six views and three buttons in one row next to the sidebar. */
-@media (min-width: 900px) and (max-width: 1240px) {
-  .cd-designer:not(.is-collapsed) .cd-view-btn {
-    padding: 6px 8px;
+/* No empty side on a narrow stage: the views get a column of their own beside the character. */
+@media (max-width: 1240px) {
+  .cd-view-switch {
+    position: static;
+    flex: 0 0 112px;
+    align-self: flex-start;
+    margin-left: 10px;
   }
 
-  .cd-designer:not(.is-collapsed) .cd-options-label {
-    display: none;
+  .cd-view-btn {
+    padding: 6px 8px;
+    font-size: 13px;
+    line-height: 1.25;
   }
 }
 
 @media (max-width: 480px) {
-  .cd-view-btn {
-    padding: 6px 8px;
-    font-size: 13px;
-  }
-
-  /* A row of its own, so every view fits. */
-  .cd-stage-bar {
-    flex-wrap: wrap;
-  }
-
   .cd-view-switch {
-    order: -1;
-    flex: 1 0 100%;
-    justify-content: space-between;
-    gap: 0;
+    flex-basis: 122px;
+  }
+
+  .cd-view-btn {
+    padding: 5px 7px;
+    font-size: 12px;
   }
 
   .cd-close-up {
@@ -1259,10 +1285,6 @@
 
   .cd-options-label {
     display: none;
-  }
-
-  .cd-collapse {
-    margin-left: auto;
   }
 }
 

@@ -125,4 +125,65 @@ describe('Characters window', () => {
     expect(document.querySelectorAll('[data-preset]')).toHaveLength(PLACEHOLDER_CHARACTERS.length);
     expect($('.cd-character-now')).toBeNull();
   });
+
+  it('offers the Model view only for characters with a model, and loads VRM files into it', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const add = async (data: ArrayBuffer) => {
+      if (!data.byteLength) throw new Error('This is not a VRM file');
+      return { id: 'file-1', name: 'Robin' };
+    };
+    const { store } = new Designer(document.getElementById('app')!, {
+      registry, storageKey: KEY, models: { add }, characters: PLACEHOLDER_CHARACTERS,
+      renderers: [renderer('stylized'), { ...renderer('model'), shows: (c) => !!c.model, note: 'Own clothes' }],
+    });
+    const tab = () => $('[data-renderer="model"]');
+    const pick = async (name: string, text: string) => {
+      const input = $<HTMLInputElement>('input[accept*=".vrm"]');
+      const file = Object.assign(new File([text], name), { arrayBuffer: async () => new TextEncoder().encode(text).buffer });
+      Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+      input.value = '';
+      input.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 20));
+    };
+    expect(tab().hidden).toBe(true);
+    await pick('bad.vrm', '');
+    expect($('.cd-panel .cd-status').textContent).toContain('not a VRM');
+    await pick('robin.VRM', 'data');
+    expect(store.get()).toMatchObject({ name: 'Robin', model: { id: 'file-1' } });
+    expect(tab().hidden).toBe(false);
+    expect(opened).toEqual(['stylized', 'model']);
+    expect($('.cd-view-note').textContent).toBe('Own clothes');
+    store.randomize(1);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(store.get().model).toBeUndefined();
+    expect(tab().hidden).toBe(true);
+    expect(opened).toEqual(['stylized', 'model', 'stylized']);
+  });
+
+  it('opens a view in place of another, under its button, for the characters it is for', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const opened: string[] = [];
+    const renderer = (id: string) => ({ id, label: id, create: () => (opened.push(id), { kind: id, mount() {}, async render() {}, dispose() {} } as unknown as CharacterRenderer) });
+    const designer = new Designer(document.getElementById('app')!, {
+      registry, storageKey: null,
+      renderers: [renderer('stylized'), renderer('anime'), { ...renderer('model'), shows: (c) => !!c.model, replaces: 'anime' }],
+    });
+    const wait = () => new Promise((r) => setTimeout(r, 20));
+    const active = () => $('.cd-view-btn.is-active').dataset.renderer;
+    expect([...document.querySelectorAll<HTMLElement>('.cd-view-btn')].map((b) => b.dataset.renderer)).toEqual(['stylized', 'anime']);
+    await designer.useRenderer('anime');
+    designer.store.set({ ...designer.store.get(), model: { id: 'file-1', name: 'Robin' } });
+    await wait();
+    expect(opened.at(-1)).toBe('model');
+    expect(active()).toBe('anime');
+    await designer.useRenderer('stylized');
+    expect(active()).toBe('stylized');
+    $('[data-renderer="anime"]').click();
+    await wait();
+    expect(opened.at(-1)).toBe('model');
+    designer.store.randomize(1);
+    await wait();
+    expect(opened.at(-1)).toBe('anime');
+    expect(active()).toBe('anime');
+  });
 });

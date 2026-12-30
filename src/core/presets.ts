@@ -9,6 +9,8 @@ export interface PresetDef {
   name: string;
   /** One line under the name. */
   description?: string;
+  /** Address of a picture for its card, where drawing the character would mean a large download. */
+  picture?: string;
   /** The look that draws this character best, for designers to open it in. */
   view?: string;
   /** What an exported character file says, or the parts of it that differ from a new character. */

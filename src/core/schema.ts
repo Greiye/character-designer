@@ -3,6 +3,7 @@ import { normalizeHex } from './color';
 import { readFace, type ExpressionDef } from './face';
 import { characterChecksum, checkIntegrity, type Integrity } from './integrity';
 import { readPersonality, type PersonalityDef } from './personality';
+import { readModel } from './model';
 import { readLikeness, readShape, type ShapeSliderDef } from './shape';
 import { readSkin, type SkinDef } from './skin';
 import { readStats, type StatsDef } from './stats';
@@ -37,7 +38,7 @@ export interface ImportResult {
 const migrations: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {
   // v2 adds optional `stats`, `face` and `check`. Nothing to convert.
   1: (raw) => ({ ...raw }),
-  // v3 adds optional `shape` and `likeness` (later also `piecesOff` and `skin`). Nothing to convert.
+  // v3 adds optional `shape` and `likeness` (later also `piecesOff`, `skin` and `model`). Nothing to convert.
   2: (raw) => ({ ...raw }),
 };
 
@@ -141,6 +142,8 @@ export function importCharacter(
   if (shape) base.shape = shape;
   const likeness = readLikeness(data.likeness, warnings);
   if (likeness) base.likeness = likeness;
+  const model = readModel(data.model, warnings);
+  if (model) base.model = model;
   const pose = readPose(data.pose, options.poses, warnings);
   if (pose) base.pose = pose;
   const skin = readSkin(data.skin, options.skin, warnings);

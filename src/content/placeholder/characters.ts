@@ -1,4 +1,5 @@
 import type { PresetDef } from '../../core/presets';
+import { ALICE } from '../alice/character';
 import { CRACKED, CRACKED_TINTS, NO_ARMOR, VILLAGER, VILLAGER_TINTS } from './registry';
 
 /**
@@ -6,6 +7,7 @@ import { CRACKED, CRACKED_TINTS, NO_ARMOR, VILLAGER, VILLAGER_TINTS } from './re
  * press Export JSON, and paste the file's contents as `character` here.
  */
 export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
+  ALICE,
   {
     // The operator of Iron Sparrow, rebuilt from the maker's own parts.
     id: 'kori',
@@ -56,3 +58,29 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
     },
   },
 ];
+
+/**
+ * Alice Chan by edisonlee55, CC BY-SA 4.0: an imported VRM model, for pages
+ * that serve her file (`vrmFiles({ 'alice-chan': url })`). The parts are only
+ * what the views of the maker's own characters show in her place.
+ */
+export const aliceChan = (picture?: string): PresetDef => ({
+  id: 'alice-chan',
+  name: 'Alice Chan',
+  description: 'Imported anime model by edisonlee55, CC BY-SA 4.0',
+  view: 'model',
+  ...(picture ? { picture } : {}),
+  character: {
+    model: { id: 'alice-chan', name: 'Alice Chan' },
+    parts: {
+      ...NO_ARMOR, race: 'race.human', heritage: null, body: 'body.female-slim',
+      hair: 'hair.twintails', beard: null, eyes: 'eyes.round', brows: 'brows.straight', mouth: 'mouth.smile',
+      top: 'top.suit', bottom: 'bottom.skirt', shoes: 'shoes.basic', gloves: null, belt: null,
+      glasses: null, earrings: null, neck: null,
+    },
+    tints: {
+      skin: '#f8e3d4', hair: '#e0a873', eyes: '#3f63b8', outfitPrimary: '#c9cace', outfitSecondary: '#f7f8fc',
+      pants: '#3a4150', shoes: '#5a3a2c', accent: '#b5323a',
+    },
+  },
+});
