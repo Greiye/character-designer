@@ -242,7 +242,10 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   // A level line on the bodies is higher at the sides here.
   const [low, rise] = isFemale(parts) ? [0.03, 0.42] : [0.01, 0.5];
   const waistline = ({ x }: BodySpot) => dressSkirt ? HIPS : HIPS - low + rise * Math.max(0, Math.abs(x) - 0.03);
-  if (skirt || wrapped) for (const name of ['shirt', 'shirtTrim', 'sweater', 'hoodie', 'hoodieHem', 'hoodiePouch', 'tank', 'openShirt', 'openShirtTrim', ...WEAR['top.tee']!.parts, ...WEAR['top.jacket']!.parts, ...WEAR['top.field']!.parts, ...WEAR['top.padded']!.parts, ...WEAR['top.vest']!.parts, 'under', 'camisole', 'halter']) {
+  // A camisole hangs loose over a plain skirt.
+  const loose = wrapped && !dressSkirt && parts.top === 'top.camisole';
+  if (loose) for (const name of ['skirt', 'skirtWaist', 'sarong', 'sarongHem']) inset[name] = ({ y }) => 0.012 * ramp(y, 0.84, 0.9);
+  if ((skirt || wrapped) && !loose) for (const name of ['shirt', 'shirtTrim', 'sweater', 'hoodie', 'hoodieHem', 'hoodiePouch', 'tank', 'openShirt', 'openShirtTrim', ...WEAR['top.tee']!.parts, ...WEAR['top.jacket']!.parts, ...WEAR['top.field']!.parts, ...WEAR['top.padded']!.parts, ...WEAR['top.vest']!.parts, 'under', 'camisole', 'halter']) {
     const own = seen[name];
     seen[name] = (s) => (s.along >= 0 || s.y > (skirt ? HIPS + 0.045 : waistline(s))) && (own?.(s) ?? true); // tucked in
     const cutTogether = dressSkirt && (name === 'camisole' || name === 'halter');
@@ -257,10 +260,12 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     const own = seen[name];
     seen[name] = (s) => s.y < coat && (own?.(s) ?? true);
     if (!own) lined.push(name);
-    const flared = name === 'skirt' || name === 'sarong' || name === 'fullSkirt';
+    const flared = name === 'pencil' || name === 'gown' || name === 'skirt' || name === 'sarong' || name === 'fullSkirt';
     inset[name] = ({ y }) => (flared ? 0.02 : 0.011) * ramp(y, coat - 0.18, coat - 0.1);
   }
 
+  // The jacket is cut close over the shoulders, where the female bodies are rounder.
+  if (isFemale(parts)) inset.tuxJacket = inset.tuxLapel = ({ along, x }) => -0.012 * (along >= 0 ? ramp(along, 0.35, 0.2) : ramp(Math.abs(x), 0.125, 0.16));
   const cap: Outfit['cap'] = {};
   if (arms && parts.top === 'top.robe') cap.robeTop = ({ along, x }) => (along > 0 && armed(x) ? 0.03 - 0.014 * ramp(along, 0.2, 0.5) : Infinity);
   if (boots) cap.cargo = ({ y }) => (y < 0.25 ? 0.004 + 0.02 * ramp(y, 0.222, 0.25) : Infinity);
@@ -282,7 +287,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     if (parts.top !== 'top.openShirt') seen.trunksCord = () => false; // under the top
   }
   if (!skirt) inset.under = ({ y, along }) => (along < 0 ? 0.006 * ramp(y, 0.99, 0.95) : 0); // tucked into the trousers
-  if (skirt) inset.belt = () => -0.026; // around the skirt, not under it
+  if (skirt) inset.belt = () => -0.017; // around the skirt, not under it
   // Shoulder straps run over the vest, then over the plate.
   if (chest) inset.packHarness = ({ y, z }) => (z > 0.03 && (parts.chest === 'chest.plates' ? on('plates.front') : front) ? -0.01 - 0.01 * ramp(y, 1.45, 1.4) : -0.01);
 

@@ -90,6 +90,8 @@ describe('drawn folds', () => {
   it('are for cloth that creases, not for plates and leather', () => {
     expect(creases('field', 'canvas')).toBe('top');
     expect(creases('pants', 'cloth')).toBe('bottom');
+    expect(creases('gown', 'cloth')).toBe('skirt');
+    expect(creases('boots', 'leather')).toBe('shoes');
     expect(creases('field', 'leather')).toBeUndefined();
     expect(creases('chest', 'plate')).toBeUndefined();
   });
@@ -110,7 +112,7 @@ describe('drawn folds', () => {
     material.onBeforeCompile(shader as never, null as never);
     expect(before).toBe(1);
     expect(shader.vertexShader).toContain('vCrease = crease;');
-    expect(shader.fragmentShader).toContain('legFolds(onBody)');
+    expect(shader.fragmentShader).toContain('legFolds(vec2(');
   });
 });
 
