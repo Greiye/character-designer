@@ -39,8 +39,10 @@ interface Lock {
   spike?: boolean;
   /** Starts as a point, growing out of the hair above. */
   fine?: boolean;
-  /** Only drawn where it breaks the outline of the head. */
-  rim?: boolean;
+  /** Grows out of the hair around it: ink only toward the end. */
+  layer?: boolean;
+  /** Stays full almost to the tip. */
+  sleek?: boolean;
   /** Blunt end, for straight-cut hair. */
   cut?: boolean;
 }
@@ -86,11 +88,35 @@ function spike(deg: number, up: number, length: number, w = 84): Lock {
   return { at: [place(84, 0), place(118 + length * 0.3, 0), place(130 + length * 0.7, 0.06), place(134 + length, 0.2)], w, free: 0.12, spike: true };
 }
 
-/** A short end that lifts off the side of the head and curls out. */
-function low(deg: number, y: number, length: number): Lock {
-  const a = (deg * Math.PI) / 180;
-  const place = (r: number, dy: number): Vec3 => [r * Math.sin(a), y + dy, -8 + r * Math.cos(a)];
-  return { at: [place(70, -76), place(112, -24), place(138 + length * 0.4, 12), place(142 + length, 14)], w: 58, free: 0.16, spike: true, rim: true };
+/** How much hair at a height swings: nothing on the skull, more toward the ends. */
+const loose = (y: number): number => Math.min(1, Math.max(0, (y - 330) / 480));
+
+/**
+ * A ring of curved locks lying over each other. Each sweeps away from the face and its end lifts off the head,
+ * so it breaks the outline at the sides and lies on the hair in front.
+ */
+function layer(degs: readonly number[], y0: number, y1: number, w: number, lift: number, sweep: number): Lock[] {
+  return degs.map((d, i) => {
+    const wild = Math.sin(d * 1.7 + y1) * 0.5 + 0.5;
+    const s = sweep * (Math.abs(d) > 165 ? (i % 2 ? 1 : -1) : Math.sign(d)) * (0.7 + 0.6 * wild);
+    const [a, b] = [y0 + 14 * wild, y1 + 30 * (wild - 0.5)];
+    return {
+      on: [[d - s * 0.5, a, 1], [d - s * 0.1, a + (b - a) * 0.42, 9], [d + s * 0.3, a + (b - a) * 0.8, 8 + lift * 0.3], [d + s, b, lift * (0.7 + 0.6 * wild)]],
+      w: w * (0.85 + 0.3 * wild),
+      free: 0.2,
+      layer: true,
+    };
+  });
+}
+
+/** Large locks down the back of the head, from the crown to `y`. */
+function backs(y: number, w: number, lift: number, wave = 0): Lock[] {
+  return ([[122, 0.94], [-122, 0.9], [150, 1], [-154, 0.96], [178, 1.03]] as const).map(([d, k], i) => {
+    const s = (i % 2 ? -1 : 1) * (4 + wave);
+    const end = 110 + (y - 110) * k;
+    const at = (t: number) => 110 + (end - 110) * t;
+    return { on: [[d * 0.97, 108, 1], [d + s * 0.6, at(0.3), 4], [d - s, at(0.62), 5], [d + s * 0.8, at(0.86), 5 + lift * 0.5], [d - s * 0.4, end, lift]], w, free: loose(y) * 0.95, layer: true, sleek: true };
+  });
 }
 
 /** Round from the crown down to the widest height, then through the given keys. */
@@ -132,6 +158,7 @@ const STYLES: Record<string, HairStyle> = {
     tips: [230, 104],
     tuck: true,
     locks: [
+      ...backs(800, 92, 6),
       { on: [[34, 150, 2], [66, 262, 5], [80, 390, 6], [66, 540, 7], [50, 700, 7], [45, 880, 3]], w: 66, free: 0.8 },
       { on: [[-34, 150, 2], [-66, 262, 5], [-80, 390, 6], [-64, 540, 7], [-49, 690, 7], [-47, 860, 3]], w: 70, free: 0.8 },
       // Curtains from the parting: one large sweep on each side, a shorter one inside it.
@@ -150,6 +177,7 @@ const STYLES: Record<string, HairStyle> = {
     tips: [104, 78],
     curl: -5,
     locks: [
+      ...backs(560, 88, 8),
       { on: [[42, 200, 2], [53, 310, 5], [54, 420, 6], [45, 540, 5]], w: 62, free: 0.4 },
       { on: [[-42, 200, 2], [-53, 310, 5], [-54, 424, 6], [-46, 548, 5]], w: 62, free: 0.4 },
       { on: [[4, 100, 2], [27, 166, 5], [43, 244, 7], [46, 344, 4]], w: 60, free: 0.24 },
@@ -168,6 +196,7 @@ const STYLES: Record<string, HairStyle> = {
     tips: [170, 92],
     curl: 13,
     locks: [
+      ...backs(660, 90, 14, 5),
       { on: [[46, 200, 3], [60, 320, 9], [54, 440, 7], [68, 560, 15], [58, 664, 10]], w: 66, free: 0.6 },
       { on: [[-46, 200, 3], [-60, 320, 9], [-54, 440, 7], [-67, 552, 15], [-56, 650, 10]], w: 68, free: 0.6 },
       // The short side, then two broad sweeps across the forehead.
@@ -183,18 +212,27 @@ const STYLES: Record<string, HairStyle> = {
     tips: [84, 62],
     shell: SHORT,
     part: 14,
+    volume: 1.05,
     locks: [
-      // Loose ends over the ears and at the crown.
-      ...both(low(118, 280, 34), low(94, 246, 30)),
-      { at: [[10, 104, 10], [34, 78, 4], [70, 66, -4], [104, 82, -10]], w: 30, free: 0.2, spike: true },
-      { on: [[54, 190, 3], [61, 262, 7], [62, 330, 7], [57, 396, 2]], w: 46, free: 0.2 },
-      { on: [[-54, 190, 3], [-61, 262, 7], [-61, 334, 7], [-55, 404, 2]], w: 46, free: 0.2 },
-      // Swept over from the parting in big overlapping points.
-      { on: [[14, 100, 2], [33, 160, 6], [46, 236, 9], [44, 332, 5]], w: 62, free: 0.2 },
-      { on: [[9, 100, 2], [-26, 150, 6], [-43, 224, 9], [-46, 326, 5]], w: 64, free: 0.2 },
-      { on: [[14, 100, 2], [22, 168, 6], [28, 240, 9], [22, 324, 5]], w: 62, free: 0.22 },
-      { on: [[11, 100, 2], [-9, 158, 6], [-23, 230, 9], [-30, 318, 5]], w: 66, free: 0.22 },
-      { on: [[13, 100, 2], [8, 164, 6], [2, 242, 9], [-8, 340, 5]], w: 66, free: 0.24 },
+      // Loose ends at the crown.
+      { at: [[8, 110, 0], [6, 74, -14], [-22, 46, -40], [-74, 50, -84]], w: 34, free: 0.2, spike: true },
+      { at: [[14, 112, 0], [26, 80, 8], [62, 62, 28], [104, 84, 56]], w: 34, free: 0.2, spike: true },
+      { at: [[-4, 112, -4], [-30, 88, -20], [-74, 76, -52], [-116, 100, -92]], w: 32, free: 0.2, spike: true },
+      // Rings of locks from the neck up, each lying over the one below.
+      ...layer([-172, -138, -108, 108, 138, 172], 270, 452, 64, 46, 18),
+      ...layer([-156, -122, -90, 90, 122, 156, 184], 196, 368, 72, 54, 22),
+      { on: [[56, 190, 3], [62, 262, 9], [60, 334, 9], [52, 406, 4]], w: 50, free: 0.2 },
+      { on: [[-54, 190, 3], [-62, 262, 9], [-63, 330, 9], [-57, 394, 5]], w: 50, free: 0.2 },
+      ...layer([-176, -134, -96, -70, 70, 98, 140], 140, 294, 72, 56, 24),
+      // Bangs of different length and direction, two on top.
+      { on: [[14, 100, 2], [30, 164, 8], [42, 240, 12], [37, 330, 6]], w: 58, free: 0.2 },
+      { on: [[9, 100, 2], [-22, 154, 8], [-42, 226, 12], [-50, 312, 9]], w: 56, free: 0.2 },
+      { on: [[11, 100, 2], [-6, 160, 8], [-22, 244, 12], [-36, 344, 6]], w: 60, free: 0.22 },
+      { on: [[14, 100, 2], [21, 172, 8], [24, 250, 12], [13, 346, 5]], w: 60, free: 0.22 },
+      { on: [[12, 100, 2], [4, 168, 9], [-5, 256, 13], [2, 366, 6]], w: 62, free: 0.24 },
+      { on: [[12, 104, 4], [18, 150, 14], [34, 206, 18], [56, 250, 22]], w: 50, free: 0.2 },
+      { on: [[10, 104, 4], [-8, 146, 14], [-16, 208, 18], [-6, 268, 18]], w: 48, free: 0.22 },
+      ...layer([-146, -104, -62, 72, 112, 164], 104, 212, 66, 54, 26),
     ],
   },
   'hair.spiky': {
@@ -206,6 +244,8 @@ const STYLES: Record<string, HairStyle> = {
       ...[-175, -135, -98, -62, 62, 98, 135, 175].map((d, i) => spike(d, 30, 74 + (i % 2) * 16)),
       ...[-155, -118, -84, 84, 118, 155].map((d, i) => spike(d, 2, 62 + (i % 2) * 12, 74)),
       spike(0, 88, 92),
+      ...layer([-172, -138, -106, 106, 138, 172], 270, 446, 66, 44, 16),
+      ...layer([-156, -120, -82, 82, 120, 156, 184], 190, 358, 74, 54, 20),
       ...both(
         { on: [[54, 200, 3], [63, 272, 8], [64, 340, 8], [68, 404, 8]], w: 44, free: 0.2 },
         { on: [[10, 112, 3], [32, 172, 9], [45, 240, 12], [48, 330, 13]], w: 60, free: 0.18 },
@@ -220,6 +260,7 @@ const STYLES: Record<string, HairStyle> = {
     tips: [70, 60],
     shell: SHORT,
     locks: [
+      ...backs(452, 72, 6),
       ...both(
         { at: [[126, 214, -34], [206, 226, -48], [262, 360, -46], [250, 540, -30], [274, 742, -26]], w: 82, free: 1 },
         { at: [[126, 222, -28], [190, 270, -20], [222, 430, -6], [202, 590, 2], [214, 704, 4]], w: 66, free: 1 },
@@ -248,6 +289,8 @@ const STYLES: Record<string, HairStyle> = {
 };
 
 export const PORTRAIT_HAIR = Object.keys(STYLES);
+
+const LAYERED = new Set(Object.values(STYLES).filter((s) => s.locks.some((l) => l.layer)));
 
 const styleOf = (c: CharacterData): HairStyle | undefined => (c.parts.hair ? STYLES[c.parts.hair] : undefined);
 
@@ -321,14 +364,12 @@ function place(c: CharacterData, view: View, m: HairMotion): Placed | null {
 /** Width of the ink around hair. The fill covers the inner half. */
 const OUTLINE = 6.5;
 
-/** How much hair at a height swings: nothing on the skull, more toward the ends. */
-const loose = (y: number): number => Math.min(1, Math.max(0, (y - 330) / 480));
 
 const taper = (lock: Lock) => (t: number) => {
   if (lock.spike) return lock.w * Math.max(0.02, 1 - t * t * 0.35 - t * 0.65);
   if (t < 0.45) return lock.w * (lock.fine ? Math.sin((t / 0.45) * (Math.PI / 2)) ** 1.5 : 0.16 + 0.84 * Math.sin((t / 0.45) * (Math.PI / 2)));
   const u = (t - 0.45) / 0.55;
-  return lock.w * (lock.cut ? 1 - 0.18 * u : Math.max(0.03, (1 - u) ** 0.72));
+  return lock.w * (lock.cut ? 1 - 0.18 * u : Math.max(0.03, (1 - u) ** (lock.layer && !lock.sleek ? 1.05 : 0.72)));
 };
 
 /** Same direction for every outline, so shapes that overlap in one path add up instead of cutting holes. */
@@ -516,7 +557,7 @@ function shineOn(ctx: Ctx, d: Drawn, soft: Soft): void {
 /** Locks share one outline: all lines first, all fills over them, then strands. Roots melt into the hair under them. */
 function drawLocks(ctx: Ctx, drawn: Drawn[], r: Ramp, paint: string | CanvasGradient, tone: 'near' | 'far', color = r, fade = 0.06, soft: Soft | null = null): void {
   // A lock passing the edge of the head fades over to the other side.
-  const seen = (d: Drawn) => (tone === 'far' ? 1 : Math.min(d.lock.rim ? Math.max(0, (0.5 - d.near) / 0.06) : 1, Math.max(0, (d.near + 0.04) / fade), Math.max(0, d.long * 30 - 20.5)));
+  const seen = (d: Drawn) => (tone === 'far' ? 1 : Math.min(1, Math.max(0, (d.near + 0.04) / fade), Math.max(0, d.long * 30 - 20.5)));
   const each = (draw: (d: Drawn) => void) => {
     for (const d of drawn) {
       const alpha = seen(d);
@@ -527,7 +568,7 @@ function drawLocks(ctx: Ctx, drawn: Drawn[], r: Ramp, paint: string | CanvasGrad
     }
   };
   each((d) => {
-    const from = d.lock.spike ? Math.floor(d.line.length * 0.3) : d.lock.at ? 0 : Math.floor(d.line.length * (d.lock.fine ? 0.3 : 0.2));
+    const from = d.lock.spike ? Math.floor(d.line.length * 0.3) : d.lock.at ? 0 : Math.floor(d.line.length * (d.lock.layer ? 0.4 : d.lock.fine ? 0.3 : 0.2));
     const rim = [...d.left.slice(from), ...d.right.slice(from, d.lock.cut ? undefined : -1).reverse()];
     ctx.lineJoin = 'miter';
     ctx.miterLimit = 7;
@@ -559,8 +600,8 @@ function drawLocks(ctx: Ctx, drawn: Drawn[], r: Ramp, paint: string | CanvasGrad
       if (d.lock.on && d.lock.w > 50 && tone === 'near') flecks(ctx, lockPoint(d, 218), d.lock.w / 60, color.light, d.lock.w);
     }
     const side = (e: Pt[], a: number, width: number) => pen(ctx, e.slice(Math.floor(n * a)), width, color.line, 'root');
-    side(d.right, d.lock.spike ? 0.3 : 0.24, 4);
-    side(d.left, d.lock.spike ? 0.3 : 0.12, 4);
+    side(d.right, d.lock.spike ? 0.3 : d.lock.layer ? 0.16 : 0.24, 4);
+    side(d.left, d.lock.spike ? 0.3 : d.lock.layer ? 0.28 : 0.12, 4);
     // One line inside, where a big lock splits.
     if (!soft && d.lock.w > 50 && !d.lock.fine && !d.lock.spike && (d.lock.free ?? 0.5) > 0.32) pen(ctx, d.line.slice(Math.floor(n * 0.3), Math.floor(n * 0.82)).map(([x, y], i, all): Pt => {
       const l = d.left[Math.floor(n * 0.3) + i]!;
@@ -629,7 +670,8 @@ function drawStrands(ctx: Ctx, p: Placed, r: Ramp, soft: Soft | null): void {
       }, i + k * 7, 0.55 + 0.45 * Math.cos((a + b) / 2));
     }
   }
-  if (!soft && top < 150) for (let i = 0; i < 9; i++) {
+  const plain = !LAYERED.has(style);
+  if (!soft && plain && top < 150) for (let i = 0; i < 9; i++) {
     // The band of light, broken into clusters, where no lock lies over it.
     const a = wrapAngle((i * 40 + 20) * RAD);
     const b = wrapAngle(a + yaw);
@@ -637,7 +679,7 @@ function drawStrands(ctx: Ctx, p: Placed, r: Ramp, soft: Soft | null): void {
     const y = 206 + 12 * Math.sin(i * 2.4);
     flecks(ctx, (u, v) => p.push(...seen.at(b + u * 0.42, y + v), loose(y), 0.9, 0), 1.15, r.light, i);
   }
-  for (let i = 0; i < 12; i++) {
+  if (soft || plain) for (let i = 0; i < 12; i++) {
     const a = wrapAngle((i * 30 + 9 * Math.sin(i * 3.3)) * RAD);
     const wild = Math.sin(i * 12.7) * 0.5 + 0.5;
     const end = p.hem(a);
@@ -710,7 +752,7 @@ function farHair(ctx: Ctx, c: CharacterData, m: HairMotion, view: View): void {
   const r = hairRamp(c.tints.hair!);
   if (p.style.grain === 'stubble') return;
   const covered = hatCovers(c);
-  const locks = [...p.style.locks.filter((l) => !(covered && l.spike) && !(p.paint && l.rim)), ...tipsOf(p)].map((l) => build(p, l));
+  const locks = [...p.style.locks.filter((l) => !(covered && l.spike)), ...tipsOf(p)].map((l) => build(p, l));
   const tails = locks.filter((d) => d.lock.at && d.near <= 0.02);
   const rest = locks.filter((d) => !d.lock.at && d.near <= 0.1);
   const mass = shellShape(p, 'far');
@@ -762,7 +804,7 @@ function nearHair(ctx: Ctx, c: CharacterData, m: HairMotion, view: View, ears: (
   };
   const shell = shellShape(p, 'near');
   const tips = tipsOf(p).flatMap(near);
-  const locks = [...wispsOf(p), ...p.style.locks.filter((l) => !(covered && l.spike) && !(p.paint && l.rim))].flatMap(near);
+  const locks = [...wispsOf(p), ...p.style.locks.filter((l) => !(covered && l.spike))].flatMap(near);
   if (grain === 'curls' && !covered) {
     const bumps = curlEdge(p);
     for (const [x, y] of bumps) stroke(ctx, ellipse(x, y, 19, 19), r.line, OUTLINE);
