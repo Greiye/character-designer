@@ -78,6 +78,7 @@ export function toonMaterial(def: VrmToon, texture: GetTexture, base: THREE.Text
       .replace('#include <emissivemap_fragment>', edge)
       .replace('#include <lights_lambert_pars_fragment>', TOON_LIGHT);
   };
+  material.userData.plain = true; // for the export: only the light is changed
   material.customProgramCacheKey = () => `vrm-toon:${[mapped, dimmed, !!rim, !!ball]}`;
   return material;
 }

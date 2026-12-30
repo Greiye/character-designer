@@ -316,6 +316,35 @@ describe('Designer', () => {
     expect(second.store.get().parts.hair).toBe('hair.bob');
     second.destroy();
   });
+  it('offers a game export in the views that have one, and remembers what was picked', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const run = vi.fn(async () => ({ name: 'a.zip', data: new Uint8Array(1), summary: '' }));
+    const designer = new Designer(document.getElementById('app')!, {
+      registry: new PartRegistry(placeholderRegistry),
+      storageKey: null,
+      renderers: [
+        { id: 'a', label: 'A', create: () => new FakeRenderer(), gameExport: async () => ({ about: 'Files', textureSizes: [512, 256], run }) },
+        { id: 'b', label: 'B', create: () => new FakeRenderer() },
+      ],
+    });
+    await tick();
+    const button = document.querySelector<HTMLButtonElement>('.cd-export-button')!;
+    const select = () => document.querySelector<HTMLSelectElement>('.cd-dialog select')!;
+    button.click();
+    await tick();
+    select().value = '256';
+    select().dispatchEvent(new Event('change'));
+    [...document.querySelectorAll<HTMLButtonElement>('.cd-dialog button')].find((b) => b.textContent === 'Close')!.click();
+    button.click();
+    await tick();
+    expect(select().value).toBe('256');
+    document.querySelector<HTMLButtonElement>('.cd-dialog .cd-btn-primary')!.click();
+    expect(run).toHaveBeenCalledWith(designer.store.get(), expect.objectContaining({ textureSize: 256, view: designer.viewOptions }), expect.any(Function));
+    await designer.useRenderer('b');
+    expect(button.hidden).toBe(true);
+    designer.destroy();
+  });
+
   describe('without downloads (sandboxed frame)', () => {
     function setupFramed() {
       document.body.innerHTML = '<div id="app"></div>';

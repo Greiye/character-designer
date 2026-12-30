@@ -22,3 +22,4 @@ export * from './renderer';
 export * from './animator';
 export * from './lipsync';
 export * from './icons';
+export * from './gameExport';

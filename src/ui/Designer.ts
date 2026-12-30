@@ -5,6 +5,7 @@ import { wearsSet } from '../core/character';
 import { wearsPiece } from '../core/pieces';
 import type { PartRegistry } from '../core/registry';
 import { createCharacter } from '../core/character';
+import type { GameExport, GameExportChoice } from '../core/gameExport';
 import type { ModelData } from '../core/model';
 import type { OptionIcons } from '../core/icons';
 import type { CharacterRenderer } from '../core/renderer';
@@ -21,6 +22,7 @@ import type { PresetDef } from '../core/presets';
 import { CharactersPanel } from './CharactersPanel';
 import { CharacterLibrary } from './library';
 import { button, el } from './dom';
+import { GameExportPanel } from './GameExportPanel';
 import { icon, partIcon } from './icons';
 import { OutfitRow, OutfitsSection, outfitPicture } from './OutfitsPanel';
 import { matches, readPrefs, savePrefs, type SidebarPrefs } from './prefs';
@@ -46,6 +48,8 @@ export interface RendererOption {
   replaces?: string;
   /** A line over the options while this view is open, e.g. which of them it can't show. */
   note?: string;
+  /** Adds an "Export for games" button to this view. Called when it is pressed, with the open renderer. */
+  gameExport?(renderer: CharacterRenderer): GameExport | Promise<GameExport>;
 }
 
 /** Imported 3D models (VRM avatars), kept outside the character file. */
@@ -212,6 +216,9 @@ export class Designer {
   private paintCommitted: string | undefined;
   private renderer: CharacterRenderer | null = null;
   private rendererId: string | null = null;
+  private readonly gameButton: HTMLButtonElement;
+  /** What was last picked in the export window, per view. */
+  private readonly gameChoices = new Map<string, Omit<GameExportChoice, 'view'>>();
   /** Icons in the open view's style; null when it has none, undefined while it opens. */
   private icons: OptionIcons | null | undefined = null;
   private iconRun = new AbortController();
@@ -311,6 +318,9 @@ export class Designer {
     this.fileInput.addEventListener('change', () => void this.importFile());
 
     const downloads = options.download !== false;
+    this.gameButton = button('Export for games', () => void this.showGameExport(), 'cd-btn cd-export-button');
+    this.gameButton.setAttribute('aria-haspopup', 'dialog');
+    this.gameButton.hidden = true;
     this.undoButton = button('Undo', () => this.undo());
     this.undoButton.disabled = true;
     const actions = el('div', { class: 'cd-actions cd-main-actions' }, [
@@ -325,6 +335,7 @@ export class Designer {
         ? button('Save PNG', () => void this.exportPng())
         : button('View PNG', () => void this.viewPng()),
       ...(options.models ? [button('Import .vrm', () => this.fileInput.click(), 'cd-btn cd-import-vrm')] : []),
+      this.gameButton,
       this.fileInput,
       this.scanInput,
     ]);
@@ -1633,7 +1644,9 @@ export class Designer {
   }
 
   private markView(): void {
-    const { note, replaces } = this.options.renderers.find((r) => r.id === this.rendererId) ?? {};
+    const { note, replaces, gameExport } = this.options.renderers.find((r) => r.id === this.rendererId) ?? {};
+    // Sandboxed frames can't save files.
+    this.gameButton.hidden = !gameExport || this.options.download === false;
     this.viewNote.textContent = note ?? '';
     this.viewNote.hidden = !note;
     for (const b of this.viewSwitch.querySelectorAll<HTMLElement>('.cd-view-btn')) {
@@ -1651,6 +1664,29 @@ export class Designer {
     );
     this.badge.hidden = true;
     this.setStatus('Exported JSON.');
+  }
+
+  /** The window that writes the character, in the open view's look, as files for a game. */
+  private async showGameExport(): Promise<void> {
+    const { renderer, rendererId: id } = this;
+    const option = this.options.renderers.find((r) => r.id === id);
+    if (!renderer || !option?.gameExport) return;
+    this.gameButton.disabled = true;
+    try {
+      const source = await option.gameExport(renderer);
+      if (this.destroyed || this.renderer !== renderer) return;
+      const panel = new GameExportPanel(source, {
+        chosen: this.gameChoices.get(option.id),
+        onChoose: (choice) => this.gameChoices.set(option.id, choice),
+        run: (choice, progress) => source.run(this.store.get(), { ...choice, view: this.panel.options }, progress),
+        save: (file) => download(new Blob([file.data], { type: file.name.endsWith('.zip') ? 'application/zip' : 'application/octet-stream' }), file.name),
+      });
+      this.openDialog(`Export for games: ${option.label}`, panel.elements);
+    } catch (error) {
+      this.setStatus(`Couldn't open the export: ${message(error)}`, true);
+    } finally {
+      this.gameButton.disabled = false;
+    }
   }
 
   private async exportPng(): Promise<void> {

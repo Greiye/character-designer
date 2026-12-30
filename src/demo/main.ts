@@ -1,5 +1,7 @@
 import { FaceAnimator, PartRegistry, type CharacterRenderer, type FaceAnimationTarget } from '../core';
 import type { StylizedAssets, StylizedOptions } from '../content/stylized';
+import type { PortraitRenderer } from '../renderers/portrait';
+import type { SpriteRenderer } from '../renderers/sprites';
 import type { ThreePack } from '../renderers/three/types';
 import type { AnimationInfo, ThreeRenderer as ThreeRendererType } from '../renderers/three';
 import {
@@ -53,6 +55,25 @@ async function stylizedRenderer(options: StylizedOptions): Promise<ThreeRenderer
   return onMount(renderer, attachAnimationTest);
 }
 
+/** What the looks are made with. None of it asks for credit; parts and models that do carry their own. */
+const CC0 = { license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' };
+const QUATERNIUS_CLIPS = { text: 'Many animations from the Universal Animation Library by Quaternius', url: 'https://quaternius.com', ...CC0 };
+const HUMANS = [
+  { text: 'Universal Base Characters by Quaternius', url: 'https://quaternius.com', ...CC0 },
+  { text: 'Bodies and clothes from MakeHuman', url: 'http://www.makehumancommunity.org', ...CC0 },
+  QUATERNIUS_CLIPS,
+];
+
+const stylizedExport = (view: string, options: StylizedOptions) => async () => {
+  const [{ gameExport3D }, { stylizedPack }] = await Promise.all([import('../export'), import('../content/stylized/pack')]);
+  return gameExport3D(registry, stylizedPack(await stylizedAssets!, options), { expressions: PLACEHOLDER_EXPRESSIONS, sources: HUMANS, view, details: ['balanced', 'full', 'light'] });
+};
+
+const spriteExport = async (renderer: SpriteRenderer) => {
+  const [{ gameExportSprites }, { placeholderPackThree }] = await Promise.all([import('../export'), import('../content/placeholder/three')]);
+  return gameExportSprites(registry, renderer, { sources: [QUATERNIUS_CLIPS], drawn: (id) => !!placeholderPackThree.parts[id] });
+};
+
 /** Kept, so that coming back to an imported model doesn't read the file again. */
 let avatars: ThreePack | null = null;
 
@@ -98,8 +119,9 @@ const designer = new Designer(document.getElementById('app')!, {
       id: 'stylized',
       label: '3D Stylized',
       create: () => stylizedRenderer({ scans }),
+      gameExport: stylizedExport('stylized', { scans }),
     },
-    { id: 'anime', label: '3D Anime/Vroid', create: () => stylizedRenderer({ anime: {} }) },
+    { id: 'anime', label: '3D Anime/Vroid', create: () => stylizedRenderer({ anime: {} }), gameExport: stylizedExport('anime', { anime: {} }) },
     {
       id: 'three',
       label: '3D Low Poly',
@@ -112,6 +134,10 @@ const designer = new Designer(document.getElementById('app')!, {
         const renderer = new ThreeRenderer(registry, placeholderPackThree, { stage });
         return onMount(renderer, attachAnimationTest);
       },
+      gameExport: async () => {
+        const [{ gameExport3D }, { placeholderPackThree }] = await Promise.all([import('../export'), import('../content/placeholder/three')]);
+        return gameExport3D(registry, placeholderPackThree, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'low-poly' });
+      },
     },
     {
       id: 'psx',
@@ -119,6 +145,10 @@ const designer = new Designer(document.getElementById('app')!, {
       create: async () => {
         const [{ ThreeRenderer }, { psxPack }] = await Promise.all([import('../renderers/three'), import('../content/psx')]);
         return onMount(new ThreeRenderer(registry, psxPack, { stage }), attachAnimationTest);
+      },
+      gameExport: async () => {
+        const [{ gameExport3D }, { psxPack }] = await Promise.all([import('../export'), import('../content/psx')]);
+        return gameExport3D(registry, psxPack, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'psx' });
       },
     },
     {
@@ -131,6 +161,10 @@ const designer = new Designer(document.getElementById('app')!, {
         const [{ ThreeRenderer }, { vrmPack }] = await Promise.all([import('../renderers/three'), import('../content/vrm')]);
         return onMount(new ThreeRenderer(registry, (avatars ??= vrmPack(models)), { stage }), attachAnimationTest);
       },
+      gameExport: async () => {
+        const { gameExport3D } = await import('../export');
+        return gameExport3D(registry, avatars!, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'model', details: ['full', 'balanced', 'light'], original: async ({ model }) => (model ? models.get(model.id) : null) });
+      },
     },
     {
       id: 'portrait',
@@ -139,6 +173,10 @@ const designer = new Designer(document.getElementById('app')!, {
         const [{ PortraitRenderer }, { portraitArt }] = await Promise.all([import('../renderers/portrait'), import('../content/portrait')]);
         const renderer = new PortraitRenderer(registry, portraitArt, { scenes: stage.scenes });
         return onMount(renderer, attachTalkTest);
+      },
+      gameExport: async (renderer) => {
+        const [{ gameExportPortrait }, { portraitArt }] = await Promise.all([import('../export'), import('../content/portrait')]);
+        return gameExportPortrait(registry, portraitArt, { expressions: PLACEHOLDER_EXPRESSIONS, turn: () => (renderer as PortraitRenderer).turn });
       },
     },
     {
@@ -152,9 +190,10 @@ const designer = new Designer(document.getElementById('app')!, {
         ]);
         const renderer = new SpriteRenderer(registry, placeholderPackThree, { scenes: stage.scenes });
         void renderer.setSpriteOptions(savedSpriteOptions());
-        attachSpriteControls(renderer, { name: () => designer.store.get().name, download: window.self === window.top });
+        attachSpriteControls(renderer, { character: () => designer.store.get(), view: () => designer.viewOptions, gameExport: spriteExport, download: window.self === window.top });
         return renderer;
       },
+      gameExport: (renderer) => spriteExport(renderer as SpriteRenderer),
     },
   ],
 });
