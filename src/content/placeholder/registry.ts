@@ -21,7 +21,7 @@ export const CRACKED = {
 };
 export const CRACKED_TINTS = { armor: '#8c3135', outfitPrimary: '#4d4c4f', outfitSecondary: '#3a393c', pants: '#574d47', shoes: '#393433', straps: '#2f2c2d' };
 /** The PSX heroine's clothes and colors. */
-const WAYFARER = { top: 'top.laced', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' };
+const WAYFARER = { top: 'top.laced', bottom: 'bottom.fitted', shoes: 'shoes.laced', gloves: 'gloves.long', neck: 'acc.scarf' };
 const WAYFARER_TINTS = { outfitPrimary: '#2f6b5e', outfitSecondary: '#d8b25a', pants: '#4a3f52', shoes: '#6e4528', gloves: '#7d5535', straps: '#4d3122', accent: '#c8452f' };
 export const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
 export const VILLAGER = { top: 'top.vest', bottom: 'bottom.patched', shoes: 'shoes.leather', gloves: null, chest: 'chest.apron', hat: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
@@ -127,7 +127,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'hair.long', slot: 'hair', label: 'Long' },
     { id: 'hair.twintails', slot: 'hair', label: 'Twin tails' },
     { id: 'hair.swept', slot: 'hair', label: 'Swept' },
-    { id: 'hair.halfup', slot: 'hair', label: 'Half up, graying', standIn: 'hair.swept' },
+    { id: 'hair.halfup', slot: 'hair', label: 'Half up, graying' },
     { id: 'hair.tousled', slot: 'hair', label: 'Tousled', standIn: 'hair.spiky' },
     { id: 'hair.layered', slot: 'hair', label: 'Layered' },
     { id: 'hair.mane', slot: 'hair', label: 'Wild mane', standIn: 'hair.long' },
@@ -165,7 +165,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'bottom.midi', slot: 'bottom', label: 'Pleated midi skirt' },
     { id: 'bottom.pencil', slot: 'bottom', label: 'Pencil skirt', ...dressy('pants') },
     { id: 'bottom.gown', slot: 'bottom', label: 'Gown skirt', ...dressy('pants') },
-    { id: 'bottom.patched', slot: 'bottom', label: 'Patched trousers', standIn: 'bottom.pants' },
+    { id: 'bottom.patched', slot: 'bottom', label: 'Patched trousers' },
     { id: 'bottom.trunks', slot: 'bottom', label: 'Swim trunks', ...swimBottom, ...BEACH },
     { id: 'bottom.briefs', slot: 'bottom', label: 'Swim briefs', ...swimBottom, ...BEACH },
     { id: 'bottom.denim', slot: 'bottom', label: 'Denim shorts', palettes: { pants: DENIM }, ...BEACH },
@@ -185,8 +185,8 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'top.suit', slot: 'top', label: 'Suit jacket and tie' },
     { id: 'top.tuxedo', slot: 'top', label: 'Dinner jacket' },
     { id: 'top.vest', slot: 'top', label: 'Vest over shirt' },
-    { id: 'top.plates', slot: 'top', label: 'Plate suit (Stylized and Anime)', standIn: 'top.padded', random: false },
-    { id: 'top.laced', slot: 'top', label: 'Laced coat (PSX)', standIn: 'top.robe' },
+    { id: 'top.plates', slot: 'top', label: 'Plate suit', random: false },
+    { id: 'top.laced', slot: 'top', label: 'Laced coat' },
     { id: 'top.tank', slot: 'top', label: 'Tank top', ...BEACH },
     { id: 'top.openShirt', slot: 'top', label: 'Open shirt', ...swimTop, ...BEACH },
     { id: 'top.tied', slot: 'top', label: 'Tied top', ...swimTop, ...BEACH },
@@ -198,13 +198,15 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'shoes.basic', slot: 'shoes', label: 'Shoes' },
     { id: 'shoes.penny', slot: 'shoes', label: 'Penny loafers' },
     { id: 'shoes.boots', slot: 'shoes', label: 'Combat boots' },
-    { id: 'shoes.leather', slot: 'shoes', label: 'Leather boots', standIn: 'shoes.boots' },
+    { id: 'shoes.leather', slot: 'shoes', label: 'Leather boots' },
+    { id: 'shoes.laced', slot: 'shoes', label: 'Tall laced boots' },
     { id: 'shoes.sandals', slot: 'shoes', label: 'Sandals', ...BEACH },
     { id: 'shoes.flipflops', slot: 'shoes', label: 'Flip-flops', ...BEACH },
     { id: 'shoes.barefoot', slot: 'shoes', label: 'Barefoot', ...BEACH },
 
     { id: 'gloves.fingerless', slot: 'gloves', label: 'Fingerless' },
     { id: 'gloves.full', slot: 'gloves', label: 'Full' },
+    { id: 'gloves.long', slot: 'gloves', label: 'Long, fingerless' },
 
     { id: 'chest.soldier', slot: 'chest', label: 'Soldier plate', pieces: [
       { id: 'chest.vest', label: 'Vest', base: true },
@@ -218,7 +220,7 @@ export const placeholderRegistry: RegistryDef = {
       ...leftRight('plates.collar', 'Collar guards'),
     ] },
     // Only the PSX look draws it.
-    { id: 'chest.apron', slot: 'chest', label: 'Work apron (PSX)', standIn: null, random: false },
+    { id: 'chest.apron', slot: 'chest', label: 'Work apron', random: false },
     { id: 'shoulders.soldier', slot: 'shoulders', label: 'Soldier caps', pieces: leftRight('shoulders') },
     { id: 'shoulders.tiered', slot: 'shoulders', label: 'Tiered shoulders', standIn: 'shoulders.soldier', pieces: leftRight('tiers') },
     { id: 'arms.soldier', slot: 'arms', label: 'Soldier guards', pieces: [...leftRight('elbows', 'Elbows'), ...leftRight('forearms', 'Forearms')] },

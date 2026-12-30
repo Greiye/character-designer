@@ -57,6 +57,19 @@ const STYLES: Record<string, Barber> = {
     for (const [a, turn, w] of [[0.02, -0.07, 3.2], [0.12, 0.17, 3], [-0.12, -0.2, 3], [0.36, 0.38, 3.2], [-0.36, -0.4, 3.2]] as const) lock(s, b, [[a, 180.6, 1.4, w * 0.7, 1.4], [lerp(a, turn, 0.5), 179.6, 2.7, w, 2], [turn, 176, 3.2, w * 0.8, 1.7], [turn * 1.1, 171.6, 2.6, 0, 0]], { shade: 1.02 });
     spike(s, [-0.2, 1, -0.5], 4.6, 1.7, 0.95);
   },
+  // Combed back into a knot, a loose strand at each temple, the left one gray, and the rest down to the shoulders.
+  'hair.halfup': (s, b, hat) => {
+    cap(s, b, { back: 162, grow: hat ? 0.7 : 1.3 });
+    curtain(s, b, 7, 0.29, (a, under) => [[a, 174, 0.8, 2.6, 1.2], [a, 167, under ? 1.4 : 2, 3.1, 1.6], [a, 159, under ? 1.8 : 2.4, 2.9, 1.6], [a, under ? 151 : 153, 1.6, 0, 0]], { bend: [1], spring: { stiffness: 16, drag: 0.25, maxAngle: 0.4 } });
+    for (const side of [1, -1]) lock(s, b, [[side * 0.06, 179, hat ? 0.4 : 1.2, 1.5, 1], [side * 0.13, 175.6, hat ? 0.8 : 1.8, 2, 1.2], [side * 0.18, 168.4, 1.2, 1.8, 1.1], [side * 0.185, 156.5, 0.9, 0, 0]], { shade: 0.98, gray: side > 0, bend: [2], spring: BANG });
+    if (hat) return;
+    // Combed back over the crown, side by side.
+    for (const a of [0.13, -0.13, 0.065, -0.065, 0]) lock(s, b, [[a, 175.2, 0.7, 1.7, 0.9], [a, 178.4, 1.5, 2.6, 1.5], [a, 180.4, 1.8, 2.6, 1.6], [0.5 - a, 179.6, 1.5, 2.4, 1.5], [0.5, 175.6, 1.2, 1.4, 1]], { shade: a ? 0.92 + 0.6 * Math.abs(a) : 1 });
+    for (const side of [1, -1]) lock(s, b, [[side * 0.18, 173.4, 0.7, 1.5, 0.8], [side * 0.27, 174.4, 1.4, 2.3, 1.1], [side * 0.39, 175.2, 1.6, 2.3, 1.2], [0.5, 175.6, 1.4, 1.2, 1]], { shade: 0.9 });
+    const [x, y, z] = b.head(0.5, 175.8, 0.2).p;
+    strand(s, [[x, y - 2.6, z - 1.6], [x, y - 1.4, z - 2.4], [x, y + 1.6, z - 2.6], [x, y + 3, z - 1.8]], [[1.2, 1], [3, 2.7], [3, 2.7], [1.2, 1]], [0, 0, -1], { shade: 0.98 });
+    for (const side of [1, -1]) strand(s, [[x, y + 1, z - 2], [x + side * 1.6, y + 4.4, z - 3.4], [x + side * 4, y + 6.4, z - 5]], [[1.6, 1], [1.5, 0.9], [0, 0]], [0, 0.4, -1], { shade: 0.95, bend: [1], spring: BANG });
+  },
   'hair.spiky': (s, b, hat) => {
     cap(s, b, { back: 161, grow: hat ? 0.7 : 1.4 });
     bangs(s, b, [[-0.12, -0.17, 169.6, 2.7], [-0.03, -0.075, 170.6, 2.6], [0.05, 0.03, 169.8, 2.8], [0.13, 0.17, 169.4, 2.6]], hat);

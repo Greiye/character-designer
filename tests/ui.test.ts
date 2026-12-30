@@ -618,7 +618,7 @@ describe('Sidebar', () => {
     localStorage.clear();
     const { store } = open();
     search('boots');
-    expect(found()).toEqual(['shoes.boots', 'shoes.leather']);
+    expect(found()).toEqual(['shoes.boots', 'shoes.leather', 'shoes.laced']);
     $('.cd-tile').click();
     expect(store.get().parts.shoes).toBe('shoes.boots');
     search('horse');

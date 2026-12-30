@@ -129,18 +129,25 @@ export function skirtWeights(x: number, y: number): Weights {
   ] as [string, number][]).filter(([, k]) => k > 0).sort((p, q) => q[1] - p[1]).slice(0, 4);
 }
 
-/** One skirt around both legs: it swings with them, less than they do. `slit` leaves it open on the left side, by half its width in turns. */
-export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, half: number, front: number, back: number])[], paint: (row: number) => Paint, o: { slit?: (y: number) => number; front?: boolean; pleat?: number; sides?: number } = {}): void {
+/**
+ * One skirt around both legs: it swings with them, less than they do. `slit`
+ * leaves it open on the left side, by half its width in turns, or in `front`; `span` is the
+ * stretch it covers instead, in turns from the front. `dip` is how many
+ * centimeters its hem hangs lower behind.
+ */
+export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, half: number, front: number, back: number])[], paint: (row: number) => Paint, o: { slit?: (y: number) => number; front?: boolean; span?: (y: number) => readonly [from: number, to: number]; dip?: number; pleat?: number; sides?: number } = {}): void {
   const [first, sides] = [rows[0]![0], o.sides ?? 16];
   const ring = ([y, w, front, back]: readonly [number, number, number, number]): Corner[] => {
     const gap = o.slit?.(y) ?? 0;
+    const [from, to] = o.span?.(y) ?? [(o.slit && !o.front ? 0.13 : 0) + gap, (o.slit && !o.front ? 1.13 : 1) - gap];
     return Array.from({ length: sides + 1 }, (_, i) => {
-      const turn = (o.slit && !o.front ? 0.13 : 0) + gap + ((1 - 2 * gap) * i) / sides;
+      const turn = from + ((to - from) * i) / sides;
       const a = turn * Math.PI * 2;
       // Every other point sits in: folds, deeper toward the hem.
       const fold = i % 2 ? 1 - (o.pleat ?? 0.1) * ((first - y) / 90) : 1;
       const [x, z] = [Math.sin(a) * w * fold, Math.cos(a) * (Math.cos(a) > 0 ? front : -back) * fold];
-      return b.corner([x, y, z], undefined, 0, [(i / sides) * 120, y], skirtWeights(x, y));
+      const drop = (o.dip ?? 0) * Math.max(0, -Math.cos(a)) * ramp(first - y, 0, 40);
+      return b.corner([x, y - drop, z], undefined, 0, [(i / sides) * 120, y], skirtWeights(x, y));
     });
   };
   // The legs and hands close by would darken it in blotches.

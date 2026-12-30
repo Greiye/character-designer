@@ -3,6 +3,7 @@ import type { CharacterData } from '../../core';
 import { cardigan, loafers, pleated } from '../alice/lowpoly';
 import { Body, feet, hands, strip, wrap, type Surface } from './body';
 import { lerp, type Paint, type Sculpt } from './sculpt';
+import { CRAFT_TOPS, greaves } from './craft';
 import { midi, pennyLoafers, sweater } from './knit';
 import { FORMAL_SKIRTS, FORMAL_TOPS } from './formal';
 import { SUMMER_BOTTOMS, SUMMER_TOPS, drawstring, skirt } from './summer';
@@ -16,14 +17,15 @@ const SKIN: Paint = { tint: 'skin' };
 const THICKNESS: Record<string, number> = {
   'top.tee': 1.3, 'top.jacket': 2.1, 'top.robe': 1.5, 'top.padded': 2, 'top.field': 1.9, 'top.vest': 1.9,
   'top.shirt': 1.8, 'top.sweater': 1.2, 'top.hoodie': 2.6, 'top.tank': 1.2, 'top.openShirt': 2, 'top.tied': 1.4, 'top.bikini': 0.9, 'top.swimsuit': 0.9,
-  'top.camisole': 1, 'top.halter': 1, 'top.suit': 2.2, 'top.tuxedo': 2.2, 'top.cardigan': 2.6, 'top.coat': 2.4,
+  'top.camisole': 1, 'top.halter': 1, 'top.suit': 2.2, 'top.tuxedo': 2.2, 'top.cardigan': 2.6, 'top.coat': 2.4, 'top.laced': 2, 'top.plates': 3.2,
   'bottom.pants': 1.1, 'bottom.fitted': 0.7, 'bottom.shorts': 1.4, 'bottom.cargo': 1.7, 'bottom.robe': 0.8,
   'bottom.trunks': 1.6, 'bottom.denim': 1.3, 'bottom.briefs': 0.9, 'bottom.sarong': 0.9, 'bottom.skirt': 0.9, 'bottom.pleated': 0.9, 'bottom.midi': 0.9,
-  'bottom.dress': 1.1, 'bottom.fullSkirt': 0.9, 'bottom.pencil': 0.9, 'bottom.gown': 0.9,
+  'bottom.dress': 1.1, 'bottom.fullSkirt': 0.9, 'bottom.pencil': 0.9, 'bottom.gown': 0.9, 'bottom.patched': 1.7,
 };
-const SLEEVE: Record<string, number> = { 'top.jacket': 1.7, 'top.robe': 2, 'top.padded': 1.6, 'top.field': 1.6, 'top.vest': 2, 'top.sweater': 1, 'top.hoodie': 1.9, 'top.suit': 1.6, 'top.tuxedo': 1.6, 'top.cardigan': 2.2, 'top.coat': 1.9 };
+const SLEEVE: Record<string, number> = { 'top.jacket': 1.7, 'top.robe': 2, 'top.padded': 1.6, 'top.field': 1.6, 'top.vest': 2, 'top.sweater': 1, 'top.hoodie': 1.9, 'top.suit': 1.6, 'top.tuxedo': 1.6, 'top.cardigan': 2.2, 'top.coat': 1.9, 'top.laced': 2.4, 'top.plates': 1.4 };
 export const layers = (parts: CharacterData['parts']) => ({
-  torso: THICKNESS[parts.top ?? ''] ?? 0,
+  // The plate suit without its own breastplate is only the cloth under it.
+  torso: parts.top === 'top.plates' && parts.chest && parts.chest !== 'chest.apron' ? 1.2 : (THICKNESS[parts.top ?? ''] ?? 0),
   hips: Math.max(THICKNESS[parts.top ?? ''] ?? 0, THICKNESS[parts.bottom ?? ''] ?? 0),
   legs: THICKNESS[parts.bottom ?? ''] ?? 0,
   arms: SLEEVE[parts.top ?? ''] ?? 0,
@@ -46,6 +48,7 @@ function collar(s: Sculpt, body: Body, paint: Paint, o: { height: number; gap: n
 const TOPS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts']) => void> = {
   ...SUMMER_TOPS,
   ...FORMAL_TOPS,
+  ...CRAFT_TOPS,
   'top.cardigan': cardigan,
   'top.shirt': (s, b) => {
     const cloth = ramp(90, 122, 2.9, 1.5);
@@ -180,6 +183,9 @@ const TOPS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts']
   },
 };
 
+/** Where trouser legs end inside the boots, or null without boots. */
+const tucked = (parts: CharacterData['parts']): number | null => (parts.shoes === 'shoes.boots' ? 21 : parts.shoes === 'shoes.leather' ? 32 : parts.shoes === 'shoes.laced' ? 37 : null);
+
 /** Trousers: hips, and legs with `grow` by height, ending at `cuff`. */
 function trousers(s: Sculpt, body: Body, o: { cuff: number; leg(y: number): number; tile: Paint['tile'] }): void {
   wrap(s, body, 'torso', { from: 86.5, to: 102, grow: 0.7, paint: (y) => (y > 98 ? pants(0.8, 'stitch') : pants(1, o.tile)), caps: true, rows: [86.5, 90, 94, 98.4, 102] });
@@ -212,21 +218,21 @@ const BOTTOMS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['part
     strip(s, b.torso, [[[-0.012, 99], [0.012, 99]], [[-0.012, 101.2], [0.012, 101.2]]], 0.7, 0.6, { tint: 'accent', shade: 0.9, tile: 'metal' });
   },
   'bottom.pants': (s, b, parts) => {
-    const boots = parts.shoes === 'shoes.boots';
-    trousers(s, b, { cuff: boots ? 21 : 7.5, tile: 'denim', leg: (y) => (y > 80 ? 0.9 : y > 56 ? 1.3 : y > 40 ? 1.2 : boots && y < 26 ? 0.8 : 2) });
+    const boots = tucked(parts);
+    trousers(s, b, { cuff: boots ?? 7.5, tile: 'denim', leg: (y) => (y > 80 ? 0.9 : y > 56 ? 1.3 : y > 40 ? 1.2 : boots && y < boots + 5 ? 0.8 : 2) });
   },
   'bottom.dress': (s, b, parts) => {
-    const boots = parts.shoes === 'shoes.boots';
-    const leg = (y: number) => (y > 80 ? 0.9 : boots && y < 26 ? 0.8 : 1.5);
-    trousers(s, b, { cuff: boots ? 21 : 7, tile: 'weave', leg });
+    const boots = tucked(parts);
+    const leg = (y: number) => (y > 80 ? 0.9 : boots && y < boots + 5 ? 0.8 : 1.5);
+    trousers(s, b, { cuff: boots ?? 7, tile: 'weave', leg });
     // Pressed creases.
-    s.both(() => strip(s, b.leg, [10, 30, 48, 66, 86].filter((y) => y > (boots ? 21 : 7)).map((y) => [[-0.008, y], [0.008, y]] as const), leg, 0.4, pants(1.12)));
+    s.both(() => strip(s, b.leg, [10, 30, 48, 66, 86].filter((y) => y > (boots ?? 7)).map((y) => [[-0.008, y], [0.008, y]] as const), leg, 0.4, pants(1.12)));
   },
-  'bottom.fitted': (s, b, parts) => trousers(s, b, { cuff: parts.shoes === 'shoes.boots' ? 21 : 9, tile: 'weave', leg: () => 0.6 }),
+  'bottom.fitted': (s, b, parts) => trousers(s, b, { cuff: tucked(parts) ?? 9, tile: 'weave', leg: () => 0.6 }),
   'bottom.shorts': (s, b) => trousers(s, b, { cuff: 54, tile: 'denim', leg: (y) => lerp(2.4, 0.9, Math.min(1, (y - 54) / 32)) }),
   'bottom.cargo': (s, b, parts) => {
-    const boots = parts.shoes === 'shoes.boots';
-    const cuff = boots ? 20 : 9;
+    const boots = tucked(parts);
+    const cuff = boots ? boots - 1 : 9;
     // Baggy, gathered above the boot.
     trousers(s, b, { cuff, tile: 'camo', leg: (y) => (y > 86 ? 1 : y > 56 ? 2 : y > 40 ? 1.6 : y < cuff + 2 ? 0.7 : 2.9) });
     s.both(() => {
@@ -236,6 +242,18 @@ const BOTTOMS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['part
       strip(s, b.leg, [[[-0.11, 44], [0.11, 44]], [[-0.13, 51], [0.13, 51]], [[-0.11, 58], [0.11, 58]]], 1.6, 0.6, pants(0.8, 'stitch'));
       if (!parts.legs) wrap(s, b, 'leg', { from: 71.5, to: 74.5, grow: 2.6, hem: 'both', paint: { tint: 'straps', tile: 'belt' } });
     });
+  },
+  'bottom.patched': (s, b) => {
+    const leg = (y: number) => (y > 86 ? 1 : y > 70 ? 1.6 : y > 44 ? 2 : 2.9);
+    trousers(s, b, { cuff: 32, tile: 'weave', leg });
+    // Rolled up, with a patch on the left knee and one behind the right.
+    s.both(() => wrap(s, b, 'leg', { from: 30.6, to: 35.6, grow: 3.7, hem: 'both', rows: [30.6, 35.6], paint: pants(1.2, 'stitch') }));
+    strip(s, b.leg, [[[-0.07, 45], [0.08, 45.6]], [[-0.075, 51], [0.075, 51.4]], [[-0.066, 57], [0.07, 57]]], leg, 0.8, pants(1.3, 'stitch'));
+    const right: Surface = (around, y, grow) => {
+      const c = b.leg(around, y, grow);
+      return { ...c, p: [-c.p[0], c.p[1], c.p[2]], w: c.w.map(([bone, k]) => [bone.replace(/^left/, 'right'), k] as const) };
+    };
+    strip(s, right, [[[0.56, 60], [0.43, 60.6]], [[0.565, 66], [0.43, 66.4]], [[0.56, 72], [0.44, 72]]], leg, 0.8, pants(0.72, 'stitch'));
   },
   'bottom.robe': (s, b) => {
     skirt(s, b, [[102, 16.4, 13.4, -11], [94, 19.6, 14.4, -12.6], [84, 21, 15, -13.4], [66, 22.4, 15, -14], [46, 23.6, 15.2, -15], [27, 25.4, 16.2, -16], [13, 27, 17.4, -17], [14.5, 25.4, 16, -15.6]], (i) => (i === 5 ? trim(1, 'stitch') : i > 5 ? trim(0.5) : main(1, 'plaid')));
@@ -257,6 +275,21 @@ const SHOES: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts'
     feet(s, b, { tint: 'shoes', tile: 'leather' }, { grow: 0.5, laces: true });
     s.both(() => wrap(s, b, 'leg', { from: 7, to: 10.6, grow: 1.1, hem: 'to', paint: { tint: 'shoes', shade: 0.8, tile: 'stitch' } }));
   },
+  // Plain and worn, up to under the knee.
+  'shoes.leather': (s, b) => {
+    feet(s, b, { tint: 'shoes', tile: 'leather' }, { grow: 0.8, heel: true });
+    s.both(() => wrap(s, b, 'leg', { from: 7, to: 38, grow: (y) => (y > 34 ? 2.2 : y > 16 ? 1.7 : 1.9), hem: 'to', rows: [7, 12, 18, 25, 32, 36, 38], paint: (y) => ({ tint: 'shoes', shade: y > 36 ? 0.72 : 1, tile: y > 36 ? 'stitch' : 'leather' }) }));
+  },
+  // Laced up the front to under the knee.
+  'shoes.laced': (s, b) => {
+    feet(s, b, { tint: 'shoes', tile: 'leather' }, { grow: 0.8, heel: true });
+    s.both(() => {
+      wrap(s, b, 'leg', { from: 7, to: 44, grow: (y) => (y > 38 ? 2.3 : 1.7), hem: 'to', rows: [7, 12, 18, 25, 32, 38, 41.8, 44], paint: (y) => (y > 41.8 ? trim(1, 'stitch') : { tint: 'shoes', tile: 'leather' }) });
+      for (const y of [12.5, 25.5]) wrap(s, b, 'leg', { from: y, to: y + 2.2, grow: 2.2, hem: 'both', paint: { tint: 'straps', tile: 'belt' } });
+      strip(s, b.leg, [[[-0.055, 15.5], [0.055, 15.5]], [[-0.055, 25], [0.055, 25]]], 1.8, 0.3, { tint: 'shoes', shade: 1, tile: 'laces' });
+      strip(s, b.leg, [[[-0.055, 28.4], [0.055, 28.4]], [[-0.055, 35], [0.055, 35]], [[-0.055, 41], [0.055, 41]]], (y) => (y > 38 ? 2.4 : 1.8), 0.3, { tint: 'shoes', shade: 1, tile: 'laces' });
+    });
+  },
   'shoes.boots': (s, b, parts) => {
     // Steel in the armor's color, but plain leather with the cracked plates.
     const trim: Paint = parts.chest === 'chest.plates' ? { tint: 'shoes', shade: 0.8, tile: 'leather' } : { tint: 'armor', tile: 'metal' };
@@ -265,7 +298,7 @@ const SHOES: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts'
       wrap(s, b, 'leg', { from: 7, to: 27, grow: (y) => (y > 23 ? 2.4 : 1.7), hem: 'to', rows: [7, 12, 18, 23.4, 24, 27], paint: (y) => ({ tint: 'shoes', shade: y > 23.5 ? 0.75 : 1, tile: y > 23.5 ? 'stitch' : 'leather' }) });
       wrap(s, b, 'leg', { from: 12.5, to: 15.6, grow: 2.3, hem: 'both', paint: { tint: 'straps', tile: 'belt' } });
       strip(s, b.leg, [[[0.15, 12.3], [0.27, 12.3]], [[0.15, 15.8], [0.27, 15.8]]], 2.4, 0.6, trim);
-      strip(s, b.leg, [[[-0.05, 16.5], [0.05, 16.5]], [[-0.05, 23], [0.05, 23]]], 1.8, 0.3, { tint: 'shoes', shade: 0.85, tile: 'laces' });
+      strip(s, b.leg, [[[-0.05, 16.5], [0.05, 16.5]], [[-0.05, 23], [0.05, 23]]], 1.8, 0.3, { tint: 'shoes', shade: 1, tile: 'laces' });
     });
   },
 };
@@ -274,7 +307,7 @@ const SHOES: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts'
 const BARE_TOPS = new Set([...Object.keys(SUMMER_TOPS), 'top.camisole', 'top.halter']);
 const BARE_LEGS = new Set([...Object.keys(SUMMER_BOTTOMS), ...Object.keys(FORMAL_SKIRTS), 'bottom.shorts', 'bottom.trunks', 'bottom.denim', 'bottom.pleated', 'bottom.midi']);
 /** Where the skin of the arm starts, below sleeves that end above the wrist. */
-const CUFF: Record<string, number> = { 'top.tee': 13, 'top.shirt': 15, 'top.openShirt': 17, 'top.tied': 9, ...Object.fromEntries(['none', 'bikini', 'swimsuit', 'tank', 'camisole', 'halter'].map((id) => [`top.${id}`, -6])) };
+const CUFF: Record<string, number> = { 'top.tee': 13, 'top.laced': 11, 'top.shirt': 15, 'top.openShirt': 17, 'top.tied': 9, ...Object.fromEntries(['none', 'bikini', 'swimsuit', 'tank', 'camisole', 'halter'].map((id) => [`top.${id}`, -6])) };
 
 /** Everything below the neck that is not armor: clothes, and the skin they leave bare. */
 export function dress(s: Sculpt, body: Body, parts: CharacterData['parts']): void {
@@ -290,11 +323,17 @@ export function dress(s: Sculpt, body: Body, parts: CharacterData['parts']): voi
   top?.(s, body, parts);
   if (shoes) shoes(s, body, parts);
   else feet(s, body, SKIN, { grow: 0 });
+  greaves(s, body, parts);
   const glove: Paint = { tint: 'gloves', tile: 'leather' };
   hands(s, body, parts.gloves ? { paint: glove, tips: parts.gloves === 'gloves.full' } : null);
+  // Up the forearm, where no sleeve or armor covers it.
+  if (parts.gloves === 'gloves.long' && cuff < 24 && !parts.arms) s.both(() => {
+    wrap(s, body, 'arm', { from: 25, to: 53, grow: 0.9, hem: 'from', rows: [25, 27.4, 34, 42, 53], paint: (d) => ({ ...glove, shade: d < 27.4 ? 0.74 : 1, ...(d < 27.4 ? { tile: 'stitch' as const } : {}) }) });
+    for (const d of [34, 42.5]) wrap(s, body, 'arm', { from: d, to: d + 1.9, grow: 1.4, hem: 'both', paint: { tint: 'straps', tile: 'belt' } });
+  });
 }
 
-export const CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), ...Object.keys(SHOES), 'gloves.fingerless', 'gloves.full'];
+export const CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(BOTTOMS), ...Object.keys(SHOES), 'chest.apron', 'gloves.fingerless', 'gloves.full', 'gloves.long'];
 
 /** Scarf, pendant and choker, over whatever is worn on the chest. */
 const NECKWEAR: Record<string, (s: Sculpt, body: Body, lift: number) => void> = {

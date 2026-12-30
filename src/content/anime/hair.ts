@@ -417,6 +417,28 @@ const STYLES: Record<string, (h: Hair) => void> = {
     h.row(23, 60, (a) => ({ from: a, to: a, root: 0.5, tip: h.about(1.58, 0.04), width: 1.6, off: [0.6, 0.8, 0.3], hug: 1, shade: 0.8 }));
     for (let i = 0; i < 26; i++) h.lock({ from: i * 13.8, to: i * 13.8, root: 0.05, tip: i * 13.8 > 70 && i * 13.8 < 290 ? h.about(1.2, 0.08) : h.about(0.98, 0.03), width: 1.6, off: [0.9, 1.2, 0.5], hug: 1, shade: 0.88, belly: 0.6 });
   },
+  // Combed back into a knot behind the crown, with a loose strand at each temple and the rest down to the shoulders.
+  'hair.halfup': (h) => {
+    h.cap(0.84, 1.08, 1.62);
+    h.row(13, 108, (a, i) => ({ from: a, to: a + (180 - a) * 0.08, root: 0.6, tip: h.about(2.12 - 0.12 * (i % 2), 0.05), width: 2, off: [0.6, 1.1, h.about(1.2, 0.5)], bow: h.about(0, 5), hug: 0.6, shade: 0.8 + (i % 2) * 0.06, belly: 0.55 }), 2);
+    // Over the top, from the hairline: past the crown the way down is up again.
+    for (let a = -56; a <= 56; a += 14) h.lock({ from: a, to: a * 0.35, root: 0.86, tip: -0.6, width: 2.3, off: [0.35, 1.5, 1.3], hug: 1, shade: 0.93 + (Math.abs(a) % 28 ? 0.05 : 0), belly: 0.4 });
+    for (const s of [1, -1]) for (const [from, root, shade] of [[66, 0.92, 0.95], [80, 1, 0.88], [96, 1.08, 0.94]] as const) {
+      h.lock({ from: s * from, to: s * 176, root, tip: 0.62, width: 2.2, off: [0.35, 1.5, 1.4], hug: 1, shade, belly: 0.4 });
+    }
+    // The left one has gone gray.
+    for (const [s, gray] of [[1, 4], [-1, 1]] as const) {
+      h.lock({ from: s * 16, to: s * 66, root: 0.5, tip: 1.72, width: 1.35, off: [0.9, 2.6, 1.7], bow: s * -4, hug: 0.6, shade: gray, belly: 0.4 });
+      h.lock({ from: s * 24, to: s * 74, root: 0.56, tip: 1.5, width: 1, off: [0.8, 2.1, 1.5], bow: s * -4, hug: 0.6, shade: 0.9, belly: 0.4 });
+    }
+    if (h.hat) return;
+    const { p, n } = onSkull(Math.PI, 0.6, 2.7, 0);
+    for (const [x, y, r, shade] of [[0, 0, 2.6, 0.86], [1.1, 0.7, 2, 0.96], [-1.1, -0.5, 2, 0.92]] as const) h.puff(p.clone().add(new THREE.Vector3(x, y, 0)), n, r, shade);
+    for (const [x, y, z] of [[2.6, 4.6, -1.4], [-2.2, 4.2, -2.4], [0.4, 3.4, -4.4]] as const) {
+      const path = new THREE.QuadraticBezierCurve3(p.clone(), p.clone().add(new THREE.Vector3(x * 0.4, y, z * 0.5)), p.clone().add(new THREE.Vector3(x * 1.3, y * 0.9, z * 1.2))).getPoints(8);
+      h.ribbon(path, path.map(() => new THREE.Vector3(0, 0.5, -0.85)), 1.1, 0.98, 0.4, null);
+    }
+  },
   'hair.afro': (h) => {
     h.cap(0.9, 1.25, 1.62);
     const count = 230;

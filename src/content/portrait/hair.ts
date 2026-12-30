@@ -39,6 +39,8 @@ interface Lock {
   spike?: boolean;
   /** Starts as a point, growing out of the hair above. */
   fine?: boolean;
+  /** Has lost its color. */
+  gray?: boolean;
   /** Grows out of the hair around it: ink only toward the end. */
   layer?: boolean;
   /** Stays full almost to the tip. */
@@ -206,6 +208,20 @@ const STYLES: Record<string, HairStyle> = {
       { on: [[19, 104, 3], [14, 168, 6], [4, 232, 8], [-6, 282, 7], [-14, 328, 8]], w: 40, free: 0.3 },
     ],
     wisps: [[-82, 300, 30, 250]],
+  },
+  // Combed back into a knot, loose strands at the temples and the rest behind the ears to the shoulders.
+  'hair.halfup': {
+    hem: [[0, 170], [20, 180], [42, 218], [58, 276], [70, 340], [90, 390], [110, 450], [140, 490], [180, 496]],
+    tips: [140, 88],
+    tuck: true,
+    locks: [
+      { at: [[0, 196, -120], [2, 158, -160], [2, 114, -168], [0, 78, -144]], w: 88, free: 0.05 },
+      { at: [[0, 140, -144], [26, 80, -170], [58, 54, -190]], w: 34, free: 0.2 },
+      { at: [[0, 140, -144], [-22, 76, -174], [-50, 62, -200]], w: 34, free: 0.2 },
+      ...backs(560, 100, 10, 4),
+      { on: [[-4, 98, 3], [-28, 154, 9], [-48, 246, 13], [-57, 350, 12], [-60, 458, 8]], w: 46, free: 0.45 },
+      { on: [[4, 98, 3], [28, 154, 9], [48, 246, 13], [57, 350, 12], [60, 458, 8]], w: 46, free: 0.45, gray: true },
+    ],
   },
   'hair.crop': {
     hem: [[0, 190], [20, 200], [36, 232], [50, 268], [66, 306], [82, 322], [96, 372], [120, 424], [180, 440]],
@@ -849,7 +865,12 @@ function nearHair(ctx: Ctx, c: CharacterData, m: HairMotion, view: View, ears: (
   ears(!!p.style.tuck);
   if (grain) return;
   locks.sort((a, b) => Number(!!a.lock.on) - Number(!!b.lock.on) || (a.lock.at && b.lock.at ? a.near - b.near : 0));
-  drawLocks(ctx, locks, r, paint, 'near', r, 0.015, soft);
+  drawLocks(ctx, locks.filter((d) => !d.lock.gray), r, paint, 'near', r, 0.015, soft);
+  const gray = locks.filter((d) => d.lock.gray);
+  if (gray.length) {
+    const faded = hairRamp(mix(r.base, '#e9e6f2', 0.6));
+    drawLocks(ctx, gray, faded, faded.base, 'near', faded, 0.015, soft);
+  }
   if (!covered) drawPart(ctx, p, r);
 }
 

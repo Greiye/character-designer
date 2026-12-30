@@ -44,9 +44,10 @@ import {
 } from './human';
 import { HERITAGE, RACES, raceOf, racePieces, raceStature, withRaceShape } from '../placeholder/races';
 import { curlCloud } from './curls';
+import { hairKnot } from './knot';
 import { raceMeshes, shapeEars } from './race';
 import { decodeBase64, type FaceScan, type FaceScanStore } from './likeness';
-import { PINCH_FLEX, eyeTexture, fabricMaterial, outfitMaterial, setDetail, skinMaterial, swayingHair, swayingShadow, type Fabric, type HairPinch } from './materials';
+import { PINCH_FLEX, eyeTexture, fabricMaterial, outfitMaterial, setDetail, skinMaterial, grayingHair, swayingHair, swayingShadow, type Fabric, type HairPinch } from './materials';
 import type { FaceFit } from '../skin/face';
 import { SkinLayer } from '../skin/layer';
 import { bareSkin, paintSkin } from './skin';
@@ -58,6 +59,8 @@ const HAIR: Record<string, string> = {
   // The asset has no ragged long hair; the anime look draws its own.
   'hair.mane': 'long',
   'hair.tousled': 'spiky',
+  // With a knot of its own, see `hairKnot`.
+  'hair.halfup': 'long',
   'hair.layered': 'parted',
   'hair.crop': 'parted', 'hair.long': 'long', 'hair.spiky': 'spiky', 'hair.bob': 'bob', 'hair.twintails': 'twintails', 'hair.swept': 'swept', 'hair.buzz': 'buzz', 'hair.afro': 'buzz',
 };
@@ -268,6 +271,8 @@ class Figure {
   private readonly eyeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 0 });
   private readonly textures = new Map<string, THREE.Texture>();
   private readonly hairMaterials: THREE.MeshStandardMaterial[];
+  /** For the `long` model, which wears texture 2. */
+  private readonly grayingHair: THREE.MeshStandardMaterial;
   /** The cage of this build at rest, and of the build that hair and ready-made outfits were modeled on. */
   private readonly cage: Float32Array;
   private readonly modeledOn: Float32Array;
@@ -359,13 +364,15 @@ class Figure {
     this.skinMap.colorSpace = THREE.SRGBColorSpace;
     this.skinMap.flipY = false;
     this.skinMap.anisotropy = 8;
-    this.hairMaterials = ([1, 2, 3] as const).map((n) => {
+    const strands = (n: 1 | 2 | 3) => {
       const material = swayingHair(new THREE.MeshStandardMaterial({
         map: this.texture(`hair${n}`, true), normalMap: n < 3 ? this.texture(`hair${n as 1 | 2}.normal`) : null, side: THREE.DoubleSide, roughness: 0.6, metalness: 0,
       }), this.hairSway, this.hairPinch);
       material.userData = { tintChannel: 'hair', shade: 1.7, shared: true, plain: true };
       return material;
-    });
+    };
+    this.hairMaterials = ([1, 2, 3] as const).map(strands);
+    this.grayingHair = grayingHair(strands(2), this.hairSway, this.hairPinch);
     this.bones.head!.add(this.hairSpring);
 
     this.skinIndex = human.raw(`skin.${this.sex}.idx`) as Uint16Array;
@@ -930,8 +937,8 @@ class Figure {
     return moving;
   }
 
-  /** Hair, beard, or brows with lashes: a model that rides on the head. `grow` scales its height off the skin. */
-  private addHair(style: string, name: string, kind: 'hair' | 'beard' | 'brows', grow = 1): void {
+  /** Hair, beard, or brows with lashes: a model that rides on the head. `grow` scales its height off the skin; `graying` fades the lock at the left temple. */
+  private addHair(style: string, name: string, kind: 'hair' | 'beard' | 'brows', grow = 1, graying = false): void {
     const { human } = this.assets;
     const id = `hair.${style}.${this.sex}`;
     const info = human.meta.hair[`${style}.${this.sex}`];
@@ -963,8 +970,15 @@ class Figure {
       if (kind === 'hair') flex[i] = 0.55 * Math.min(0.26, Math.max(0, at.eye[1] + 0.02 - y));
     }
     geometry.setAttribute('flex', new THREE.BufferAttribute(flex, 1));
+    if (graying) {
+      const gray = Float32Array.from({ length: count }, (_, i) => {
+        const [x, y, z] = [0, 1, 2].map((a) => rest[i * 3 + a]!) as [number, number, number];
+        return ramp(x, 0.02, 0.035) * ramp(z, at.joints.head![2] + 0.02, at.joints.head![2] + 0.05) * (0.75 + 0.25 * Math.sin(x * 900 + y * 40));
+      });
+      geometry.setAttribute('gray', new THREE.BufferAttribute(gray, 1));
+    }
     Figure.setSkin(geometry, { index: si, weight: sw });
-    const mesh = this.skinned(name, geometry, kind === 'brows' ? this.browMaterial : this.hairMaterials[info.map - 1]!);
+    const mesh = this.skinned(name, geometry, kind === 'brows' ? this.browMaterial : graying ? this.grayingHair : this.hairMaterials[info.map - 1]!);
     if (kind === 'brows') mesh.castShadow = false;
     else swayingShadow(mesh);
     const skin = new Float32Array(3);
@@ -1053,13 +1067,14 @@ class Figure {
 
   // ---- update
 
-  private setCurls(on: boolean): void {
+  /** Hair the models don't have: the curls of an afro, and the knot of half-up hair. */
+  private setCurls(hair: string): void {
     if (this.curls) {
       this.curls.removeFromParent();
       this.curls.geometry.dispose();
       (this.curls.material as THREE.Material).dispose();
     }
-    this.curls = on ? curlCloud(this.info, this.hat) : null;
+    this.curls = hair === 'hair.afro' ? curlCloud(this.info, this.hat) : hair === 'hair.halfup' && !this.hat ? hairKnot(this.info) : null;
     if (this.curls) this.bones.head!.add(this.curls);
   }
 
@@ -1114,7 +1129,7 @@ class Figure {
       this.hairKey = hair;
       this.remove('hair');
       const style = HAIR[hair];
-      if (style) this.addHair(style, 'hair', 'hair');
+      if (style) this.addHair(style, 'hair', 'hair', 1, hair === 'hair.halfup');
       if (style && LOCKS.has(style)) this.addHair('buzz', 'hair:under', 'hair');
       added = true;
     }
@@ -1138,7 +1153,7 @@ class Figure {
       this.hat = hat;
       added = true;
     }
-    if (added) this.setCurls(hair === 'hair.afro');
+    if (added) this.setCurls(hair);
     const reshaped = shapeKey !== this.shapeKey || added;
     if (reshaped || faceKey !== this.faceKey) {
       this.shapeKey = shapeKey;
