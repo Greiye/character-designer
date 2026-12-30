@@ -142,6 +142,8 @@ export class AnimeHead {
     this.hairMaterial = hairMaterial(this.strands, sway, pinch);
     this.face = this.add('face', this.skin(new THREE.BufferGeometry()), details.patch(faceMaterial(this.baseMap, this.uniforms)));
     this.face.userData.skin = details;
+    // Expressions are pictures, on the part that shows only the projected texture.
+    this.face.userData.paintedFace = (geometry: THREE.BufferGeometry, vertex: number) => geometry.getAttribute('front').getX(vertex) > 0.7;
   }
 
   /** Everything rides on the head; long hair goes partly with the chest, and the neck with its own bone. */

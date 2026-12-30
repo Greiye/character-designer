@@ -332,7 +332,7 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
 export function outfitMaterial(map: THREE.Texture, normalMap: THREE.Texture, tint: string, tint2: string): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
   const color = { value: new THREE.Color('#8a7a66') };
-  material.userData = { tintChannel: tint, second: { channel: tint2, color }, relief: 'fabric' };
+  material.userData = { tintChannel: tint, second: { channel: tint2, color }, relief: 'fabric', uvOnly: true };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.secondTint = color;
     shader.fragmentShader = shader.fragmentShader

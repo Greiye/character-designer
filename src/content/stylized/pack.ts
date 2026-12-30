@@ -351,7 +351,7 @@ class Figure {
       const material = swayingHair(new THREE.MeshStandardMaterial({
         map: this.texture(`hair${n}`, true), normalMap: n < 3 ? this.texture(`hair${n as 1 | 2}.normal`) : null, side: THREE.DoubleSide, roughness: 0.6, metalness: 0,
       }), this.hairSway, this.hairPinch);
-      material.userData = { tintChannel: 'hair', shade: 1.7, shared: true };
+      material.userData = { tintChannel: 'hair', shade: 1.7, shared: true, plain: true };
       return material;
     });
     this.bones.head!.add(this.hairSpring);
