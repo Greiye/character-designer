@@ -61,7 +61,7 @@ export const sweater: Draw = (s, b, parts) => {
   const over: Surface = (a, y, g = 0) => {
     // The shoulders are square: the last centimeters of the body are stretched up to the seam.
     const own = b.torso(a, y < 136 ? y : 136 + Math.min(1, (y - 136) / 10) * 7.4, g);
-    if (y > 136) own.p = [own.p[0] * (1 - 0.15 * Math.min(1, (y - 136) / 10)), own.p[1] + Math.min(1, (y - 136) / 10) * 0.6, own.p[2]];
+    if (y > 136) own.p = [own.p[0] * (1 + 0.02 * Math.min(1, (y - 136) / 8)), own.p[1] + Math.min(1, (y - 136) / 10) * 1.5, own.p[2]];
     if (y > 146) {
       const k = (y - 146) / 3.1;
       const top = b.neck(a, 148.9 - 0.7 * Math.cos(a * Math.PI * 2), 1.7);
@@ -75,13 +75,13 @@ export const sweater: Draw = (s, b, parts) => {
   ribbed(s, over, rows, (y, a) => off(body, y) - 2.6 * Math.min(1, Math.max(0, Math.cos(a * Math.PI * 2)) * 1.6) * Math.exp(-(((y - 122) / 7) ** 2)), 26, (y) => wool(y < tuck ? 0.84 : 1));
   fluted(s, b.torso, [[low + 1, -0.5], [low, 0.5], [low + 0.5, 1], [tuck - 1, 1], [tuck + 0.6, 0.6]], 34, 0.28, 0.9);
   // The mock neck stands a little higher behind.
-  const neck: Surface = (a, y, g) => b.neck(a, y - 0.7 * Math.cos(a * Math.PI * 2), g);
-  fluted(s, neck, [[147.4, 1.3], [148.3, 2.5, 1.6], [149.2, 2, 1], [150.7, 1.45, 0.2], [151, 1.1, 0], [150.2, 0.2, 0]], 22, 0.3, 0.84);
+  const neck: Surface = (a, y, g) => b.neck(a, y - 0.8 * Math.cos(a * Math.PI * 2), g);
+  fluted(s, neck, [[147.2, 1.4], [148.2, 2.5, 1.6], [149, 1.9, 1], [150.7, 1.15, 0.2], [151, 0.85, 0], [150.2, 0.1, 0]], 22, 0.3, 0.84);
   s.both(() => {
     // Gathered into the shoulder and again above the cuff.
-    const sleeve: Shape = [[-6, -2.4], [-4.6, -0.6], [-2.4, 0], [1, 0.2], [6, 0.5], [14, 0.9], [24, 1.2], [33, 1.2], [41, 1.7], [45.4, 2.1], [47.4, 1.3], [48, 0.8]];
+    const sleeve: Shape = [[-6, -4], [-4.6, -1.2], [-2.4, 0], [1, 0.2], [6, 0.5], [14, 0.8], [21, 0.5], [25, 1], [28, 1.7], [31, 0.8], [36, 0.7], [41, 1.5], [45, 2.8], [47, 2.2], [48, 0.8]];
     const raised: Surface = (a, d, g) => b.arm(a, d - 5.8 * Math.max(0, 1 - (d + 6) / 18), g);
-    ribbed(s, raised, [-6, -4.6, -2.4, 0.5, 3.4, 7, 13, 21, 27, 34, 41, 45.4, 47.4, 48], (d, a) => off(sleeve, d) - 1.6 * Math.cos(a * Math.PI * 2) ** 2 * Math.min(1, (d + 6) / 5) * Math.max(0, 1 - Math.max(0, d) / 16), 14, () => wool());
+    ribbed(s, raised, [-6, -4.6, -2.4, 0.5, 3.4, 7, 13, 21, 25, 28, 31, 36, 41, 45, 47, 48], (d, a) => off(sleeve, d) - 1.6 * Math.cos(a * Math.PI * 2) ** 2 * Math.min(1, (d + 6) / 5) * Math.max(0, 1 - Math.max(0, d) / 16), 14, () => wool());
     fluted(s, b.arm, [[47, 0.9], [48, 1.25], [53.6, 1.2], [54, 0.9], [53, 0.2]], 16, 0.22, 0.88);
   });
 };
@@ -90,10 +90,10 @@ export const sweater: Draw = (s, b, parts) => {
 export const midi: Draw = (s, b, parts) => {
   const cloth = (shade = 1): Paint => ({ tint: 'pants', shade, crease: 34 });
   // [height, half-width, front, back, depth of a pleat]
-  const rows = [[108.2, 13.6, 11.4, -8.6, 0.15], [106.8, 13.8, 11.5, -8.8, 0.35], [101, 15, 11.9, -9.4, 0.7], [95, 16, 12.2, -11, 0.9], [89, 17.3, 12.9, -13.1, 1.1], [76, 20.8, 15.6, -20.6, 1.4], [62, 25.3, 18.4, -22, 1.7], [50, 28, 20.6, -23.2, 1.9], [40.6, 29.8, 22, -24, 2]] as const;
+  const rows = [[108.2, 13.6, 11.4, -8.6, 0.15], [106.8, 13.8, 11.5, -8.8, 0.35], [101, 15, 11.9, -9.4, 0.7], [95, 16, 12.2, -11, 0.9], [89, 17.3, 12.9, -13.1, 1.1], [76, 20.8, 15.6, -19.4, 1.4], [62, 25.3, 18.4, -21.4, 1.7], [50, 28, 20.6, -23.2, 1.9], [40.6, 29.8, 22, -24, 2]] as const;
   const hem = HEM[parts.top ?? ''];
   // Thin tops go inside it, the others hang over it.
-  const tucked = hem === undefined ? 2.8 : hem > 0 && hem < 2 ? hem + 2.6 : Math.max(0, hem - 1.4) * 0.8;
+  const tucked = hem === undefined ? 2.8 : hem > 0 && hem < 2 ? hem + 2.6 : Math.max(0, hem - 1.1) * 0.58;
   const PLEATS = 22;
   const ring = ([y, w, front, back, deep]: readonly [number, number, number, number, number], r: number): Corner[] =>
     Array.from({ length: PLEATS * 4 }, (_, i) => {
@@ -107,6 +107,26 @@ export const midi: Draw = (s, b, parts) => {
       const hem = r === rows.length - 1 ? 0.45 * Math.sin(n * 1.7) + (step ? 0.3 : -0.25) : 0;
       return { ...b.corner([x, y + hem, z], undefined, 0, [turn * 120, y], skirtWeights(x, y)), k: [1.02, 1, 0.66, 0.8][step]! };
     });
+  const rings = rows.map(ring);
+  // The cloth is taut from the waist over the hips to the hem: each pleat hangs straight, whatever the body under it does.
+  for (let i = 0; i < PLEATS * 4; i++) {
+    const at = rings.map((r) => r[i]!.p);
+    const reach = at.map(([x, , z]) => Math.hypot(x, z));
+    const taut = reach.map((own, r) => {
+      let most = own;
+      for (let a = 0; a < r; a++) for (let b = r + 1; b < at.length; b++) most = Math.max(most, lerp(reach[a]!, reach[b]!, (at[a]![1] - at[r]![1]) / (at[a]![1] - at[b]![1])));
+      return most;
+    });
+    rings.forEach((r, k) => {
+      const [w, front, back] = [rows[k]![1], rows[k]![2], rows[k]![3]];
+      const turn = Math.atan2(at[0]![0] / rows[0]![1], at[0]![2] / (at[0]![2] > 0 ? rows[0]![2] : -rows[0]![3]));
+      const [x, z] = [Math.sin(turn) * w, Math.cos(turn) * (Math.cos(turn) > 0 ? front : -back)];
+      const far = Math.hypot(x, z) || 1;
+      // In front it falls closer.
+      const hang = lerp(reach[k]!, taut[k]!, Math.cos(turn) > 0 ? 1 - 0.7 * Math.cos(turn) : 1);
+      r[i] = { ...r[i]!, p: [(x / far) * hang, at[k]![1], (z / far) * hang] };
+    });
+  }
   // Bare legs, in the shade of the hem.
   s.both(() => s.loft([7, 14, 24, 32, 38, 44, 48.5, 54, 65, 76].map((y) => Array.from({ length: 14 }, (_, i) => ({ ...b.leg(i / 14, y), k: 1 - 0.24 * Math.min(1, Math.max(0, (y - 26) / 16)) }))), { tint: 'skin' }));
   // Closed inside, above the knees.
@@ -114,7 +134,7 @@ export const midi: Draw = (s, b, parts) => {
     const a = (-i / 16) * Math.PI * 2;
     return b.corner([Math.sin(a) * 17.6, 78, Math.cos(a) * 13], undefined, 0, undefined, skirtWeights(Math.sin(a) * 17.6, 78));
   }), cloth(0.5));
-  s.loft(rows.map(ring).reverse(), (r) => cloth(r === rows.length - 2 ? 0.84 : 1));
+  s.loft([...rings].reverse(), (r) => cloth(r === rows.length - 2 ? 0.84 : 1));
 };
 
 /** Along the shoe from heel to toe: [z, half-width, top of the sole, top]. */

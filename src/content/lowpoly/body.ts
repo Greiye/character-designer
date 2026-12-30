@@ -437,6 +437,15 @@ export function feet(s: Sculpt, body: Body, paint: Paint, o: { grow: number; toe
   });
 }
 
+/** An ear's rim seen from the side: [forward, up], from the front of the lobe. */
+const EAR = [[0.55, -2.5], [-0.15, -2.75], [-0.8, -2.2], [-1.15, -1.1], [-1.55, 0.2], [-1.6, 1.5], [-1.05, 2.5], [-0.1, 2.85], [0.8, 2.3], [1.05, 1.1], [0.95, -0.4], [0.85, -1.6]] as const;
+const earRing = (body: Body, k: number, x: number, lean: number, shade = 1): Corner[] => EAR.map(([z, y]) => ({ ...body.onHead([x - z * lean, 166 + y * k, 0.9 + z * k]), k: shade }));
+
+/** The hollow of a round ear, redder than the skin around it. */
+export function earHollow(s: Sculpt, body: Body, color: string): void {
+  s.both(() => s.loft([earRing(body, 0.68, 7.88, 0.36), earRing(body, 0.5, 7.7, 0.32, 0.86)], { color, crease: 20 }, { end: true }));
+}
+
 /** Head, ears and neck. The features are painted on by `features.ts`. */
 export function head(s: Sculpt, body: Body, ears?: Vec3 | null): void {
   const skin: Paint = { tint: 'skin', crease: 70, occlusion: 0.55 };
@@ -453,9 +462,7 @@ export function head(s: Sculpt, body: Body, ears?: Vec3 | null): void {
     });
   } else if (ears !== null) {
     s.both(() => {
-      // Seen from the side: [forward, up] around the rim, from the front of the lobe.
-      const rim = [[0.55, -2.5], [-0.15, -2.75], [-0.8, -2.2], [-1.15, -1.1], [-1.55, 0.2], [-1.6, 1.5], [-1.05, 2.5], [-0.1, 2.85], [0.8, 2.3], [1.05, 1.1], [0.95, -0.4], [0.85, -1.6]] as const;
-      const ring = (k: number, x: number, lean: number, shade = 1) => rim.map(([z, y]): Corner => ({ ...body.onHead([x - z * lean, 166 + y * k, 0.9 + z * k]), k: shade }));
+      const ring = (k: number, x: number, lean: number, shade = 1) => earRing(body, k, x, lean, shade);
       s.loft([ring(0.8, 6.3, 0.1), ring(0.98, 7.3, 0.36), ring(1, 7.75, 0.4), ring(0.82, 7.8, 0.4)], { ...skin, occlusion: 0.2 });
       s.loft([ring(0.82, 7.8, 0.4, 0.92), ring(0.62, 7.35, 0.3, 0.72)], { ...skin, crease: 20, occlusion: 0.2 }, { end: true });
     });

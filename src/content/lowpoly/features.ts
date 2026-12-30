@@ -10,9 +10,10 @@ import type { CharacterData } from '../../core';
 import { HUMANOID_FACE_LAYOUT, faceUnitToCm } from '../humanoid';
 import { isFemale } from '../placeholder/bodies';
 import { resolveFace, type BrowPose, type BrowStyle, type EyeKind, type EyeStyle, type FaceLayout, type MouthKind } from '../placeholder/face';
+import { raceOf } from '../placeholder/races';
 import { mix } from '../placeholder/face-realistic';
 import { lipColor } from '../skin/face';
-import type { Body } from './body';
+import { earHollow, type Body } from './body';
 import { EYE_LINE, MOUTH_LINE } from './skull';
 import { lerp, type Corner, type Paint, type Sculpt } from './sculpt';
 
@@ -73,19 +74,19 @@ const LASH = '#1f1418';
 const ROUND = { crease: 80 };
 
 function eye(face: Face, kind: EyeKind, cx: number, cy: number, side: number, style: EyeStyle, look: Look): void {
-  const half = (look.female ? 1.88 : 1.72) * (style.rx / 8);
+  const half = (look.female ? 2.02 : 1.72) * (style.rx / 8);
   const size = Math.sqrt((style.rx / 8) * (style.ry / 13));
   const slant = style.tilt * 0.55;
   const shut = kind === 'closedUp' || kind === 'closedDown' || kind === 'wink';
   const open = (kind === 'half' ? 0.42 : kind === 'wide' ? 1.22 : 1) * (style.lidded ? 0.55 : 1);
-  const [up, down] = [1.1 * (style.ry / 13) * open * (look.female ? 1 : 0.84), 0.88 * (style.ry / 13) * (kind === 'wide' ? 1.12 : 1) * (look.female ? 1 : 0.9)];
+  const [up, down] = [1.1 * (style.ry / 13) * open * (look.female ? 0.98 : 0.84), 0.88 * (style.ry / 13) * (kind === 'wide' ? 1.12 : 1) * (look.female ? 0.9 : 0.9)];
   /** -1 at the inner corner, 1 at the outer one. */
   const t = (x: number) => ((x - cx) * side) / half;
   const at = (v: number) => cx + side * v * half;
   const base = (v: number) => cy + lerp(-0.26, 0.16, (v + 1) / 2) + slant * v;
   // Fullest a little inside the middle above, a little outside it below.
-  const top: Curve = (x) => { const v = clamp(t(x), -1, 1); return base(v) + up * arch(v, 0.62) * (1 - 0.1 * v); };
-  const bottom: Curve = (x) => { const v = clamp(t(x), -1, 1); return base(v) - down * arch(v, 0.7) * (1 + 0.12 * v); };
+  const top: Curve = (x) => { const v = clamp(t(x), -1, 1); return base(v) + up * arch(v, look.female ? 0.8 : 0.62) * (1 - 0.1 * v); };
+  const bottom: Curve = (x) => { const v = clamp(t(x), -1, 1); return base(v) - down * arch(v, look.female ? 0.85 : 0.7) * (1 + 0.12 * v); };
   const ends = (a: number, b: number): [number, number] => (side > 0 ? [at(a), at(b)] : [at(b), at(a)]);
   const line = mix(look.skin, '#7a2a1e', 0.6);
   const dark: Paint = { color: LASH, ...ROUND };
@@ -200,5 +201,6 @@ export function features(s: Sculpt, body: Body, character: CharacterData, state:
     // Nostrils.
     face.band(side * 0.72 - 0.42, side * 0.72 + 0.42, (v) => 162.3 + 0.12 * Math.abs(v), (v) => 162.42 + 0.2 * Math.abs(v), 0.06, { color: mix(skin, '#5a1f1a', 0.72) }, { columns: 5 });
   }
+  if (raceOf(character).ears === undefined) earHollow(s, body, mix(skin, '#c2402c', 0.42));
   mouth(face, f.mouth, faceUnitToCm(0, f.layout.mouthY)[1], f.mouthWidth, look, lipColor(mix(skin, '#8e2a30', female ? 0.62 : 0.34), character));
 }
