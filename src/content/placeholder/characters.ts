@@ -50,8 +50,10 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
     view: 'anime',
     character: {
       parts: {
-        body: 'body.average', hair: 'hair.layered', beard: null, eyes: 'eyes.sharp', brows: 'brows.stern', mouth: 'mouth.neutral',
-        top: 'top.coat', bottom: 'bottom.fitted', shoes: 'shoes.boots',
+        ...NO_ARMOR, race: 'race.human', heritage: null, body: 'body.average',
+        hair: 'hair.layered', beard: null, eyes: 'eyes.sharp', brows: 'brows.stern', mouth: 'mouth.neutral',
+        top: 'top.coat', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: null, belt: null,
+        glasses: null, earrings: null, neck: null,
       },
       tints: { skin: '#f2d3c2', hair: '#2b2b30', eyes: '#6b7690', outfitPrimary: '#3b4152', outfitSecondary: '#1c1d24', accent: '#8c2f35', pants: '#1d1e25', shoes: '#17171b', straps: '#2a2a31', armor: '#4a4d57' },
     },
