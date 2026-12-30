@@ -3,6 +3,7 @@ import { DIRECTIONS, DIRECTION_LABELS, type Direction } from '../sprites';
 import type { CharacterData, GameExport, ViewOptions } from '../core';
 import { GAME_SET } from '../core/gameExport';
 import { button, el } from '../ui/dom';
+import { fileButton, importMixamo } from './files';
 
 const STORAGE_KEY = 'character-designer:sprites';
 
@@ -57,14 +58,23 @@ export function attachSpriteControls(renderer: SpriteRenderer, options: { charac
     }
   };
 
-  const clips = Object.entries(renderer.clips);
-  const groups = [...new Set(clips.map(([, i]) => i.group))];
   const animation = select('Animation', [], (value) => void renderer.play(value).catch(report));
-  for (const group of groups) {
-    const section = el('optgroup', { label: group });
-    section.append(...clips.filter(([, i]) => i.group === group).map(([name, i]) => new Option(group === 'Basics' || group === 'Move' ? i.label : `${group}: ${i.label}`, name)));
-    animation.append(section);
-  }
+  const listClips = () => {
+    const clips = Object.entries(renderer.clips);
+    animation.replaceChildren(
+      ...[...new Set(clips.map(([, i]) => i.group))].map((group) => {
+        const section = el('optgroup', { label: group });
+        section.append(...clips.filter(([, i]) => i.group === group).map(([name, i]) => new Option(group === 'Basics' || group === 'Move' ? i.label : `${group}: ${i.label}`, name)));
+        return section;
+      }),
+    );
+  };
+  listClips();
+  const addClip = fileButton('Import Mixamo .fbx', '.fbx', async (file) => {
+    const name = await importMixamo(file);
+    listClips();
+    await renderer.play(name);
+  }, (message) => (status.textContent = message));
   const style = select('Style', [['pixel', 'Pixel'], ['smooth', 'Smooth']], (value) => set({ style: value as SpriteOptions['style'] }));
   const size = select('Size', [32, 48, 64, 96, 128, 192, 256].map((n) => [String(n), `${n} px`]), (value) => set({ size: Number(value) }));
   const angle = select('Camera', [['side', 'Side'], ['quarter', '3/4 view'], ['top', 'Top-down']], (value) => set({ angle: value as SpriteOptions['angle'] }));
@@ -78,7 +88,7 @@ export function attachSpriteControls(renderer: SpriteRenderer, options: { charac
     if (what.value === 'game') return [...GAME_SET];
     if (what.value === 'group') {
       const group = renderer.clips[renderer.playing]?.group;
-      return clips.filter(([, i]) => i.group === group).map(([name]) => name);
+      return Object.entries(renderer.clips).filter(([, i]) => i.group === group).map(([name]) => name);
     }
     return [renderer.playing];
   };
@@ -117,7 +127,7 @@ export function attachSpriteControls(renderer: SpriteRenderer, options: { charac
   const stop = renderer.subscribe(sync);
   sync();
 
-  const panel = el('div', { class: 'sprite-controls' }, [compass, el('div', { class: 'sprite-row' }, [animation, style, size, angle]), exportRow]);
+  const panel = el('div', { class: 'sprite-controls' }, [compass, el('div', { class: 'sprite-row' }, [animation, addClip, style, size, angle]), exportRow]);
   footer.append(panel);
   const dispose = renderer.dispose.bind(renderer);
   renderer.dispose = () => {

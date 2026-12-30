@@ -63,6 +63,30 @@ describe('Designer', () => {
     expect(document.querySelector('.cd-tile.is-selected')?.getAttribute('data-part')).toBe('hair.crop');
   });
 
+  it('groups pages under tabs, with a rail that shows one part at a time', () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    new Designer(document.getElementById('app')!, {
+      registry: new PartRegistry(placeholderRegistry),
+      storageKey: null,
+      renderers: [{ id: 'a', label: 'A', create: () => new FakeRenderer() }],
+      tabs: [
+        { id: 'tab.hair', label: 'Hairstyle', pages: ['hair'] },
+        { id: 'tab.body', label: 'Body', pages: ['race', 'body'] },
+      ],
+    });
+    const tabs = [...document.querySelectorAll('.cd-tab')].map((t) => t.textContent);
+    expect(tabs.slice(0, 2)).toEqual(['Hairstyle', 'Body']);
+    expect(tabs).toContain('Clothes'); // a page no tab names keeps its own
+    const parts = () => [...document.querySelectorAll<HTMLElement>('.cd-tile')].filter((t) => !t.closest('.is-away')).map((t) => t.dataset.part);
+    const rail = () => [...document.querySelectorAll<HTMLElement>('.cd-rail-btn')];
+    expect(rail().length).toBeGreaterThan(1);
+    expect(parts()).toContain('hair.long');
+    expect(parts()).not.toContain('beard.full');
+    rail().find((b) => b.dataset.rail === 'beard')!.click();
+    expect(parts()).toContain('beard.full');
+    expect(parts()).not.toContain('hair.long');
+  });
+
   it('equips a part when its tile is clicked and re-renders', async () => {
     const { designer, views } = setup();
     await tick();
@@ -76,7 +100,7 @@ describe('Designer', () => {
 
   it('offers each race its own skin tones', () => {
     const { designer, registry } = setup();
-    const skins = () => [...document.querySelectorAll<HTMLElement>('.cd-swatch[data-channel="skin"]')].map((s) => s.dataset.color);
+    const skins = () => [...document.querySelectorAll<HTMLElement>('.cd-section:not(.is-away) .cd-swatch[data-channel="skin"]')].map((s) => s.dataset.color);
     expect(skins()).toEqual(registry.channel('skin')!.palette);
     document.querySelector<HTMLElement>('[data-part="race.orc"]')!.click();
     const orc = registry.part('race.orc')!.palettes!.skin!;

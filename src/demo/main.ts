@@ -9,6 +9,7 @@ import {
   PLACEHOLDER_EXPRESSIONS,
   PLACEHOLDER_POSES,
   PLACEHOLDER_SHAPE,
+  PLACEHOLDER_SHAPE_PRESETS,
   PLACEHOLDER_SKIN,
   aliceChan,
   drawFace,
@@ -26,6 +27,7 @@ import { vrmFiles } from '../content/vrm/files';
 import { readFaceScan } from '../content/stylized/likeness';
 import { Designer } from '../ui';
 import { demoFaceScans } from './faces';
+import { fileButton, importMixamo, soundTalk } from './files';
 
 const registry = new PartRegistry(placeholderRegistry);
 const cache = new ImageCache();
@@ -84,6 +86,16 @@ const designer = new Designer(document.getElementById('app')!, {
   face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: (ctx, c, o) => drawFace(ctx, c, { ...o, layout: HUMANOID_FACE_LAYOUT }) },
   skin: { ...PLACEHOLDER_SKIN, draw: drawSkinDesign },
   shape: PLACEHOLDER_SHAPE,
+  shapePresets: PLACEHOLDER_SHAPE_PRESETS,
+  tabs: [
+    { id: 'tab.face', label: 'Face', pages: ['face', 'shape', 'skin'] },
+    { id: 'tab.hair', label: 'Hairstyle', pages: ['hair'] },
+    { id: 'tab.body', label: 'Body', pages: ['body', 'race'] },
+    { id: 'tab.outfit', label: 'Outfit', pages: ['outfit', 'outfits'] },
+    { id: 'tab.armor', label: 'Armor', pages: ['armor'] },
+    { id: 'tab.accessories', label: 'Accessories', pages: ['extras'] },
+    { id: 'tab.look', label: 'Look', pages: ['poses', 'personality', 'stats'] },
+  ],
   poses: PLACEHOLDER_POSES,
   characters: [...PLACEHOLDER_CHARACTERS, aliceChan(`${import.meta.env.BASE_URL}models/alice-chan/card.jpg`)],
   models,
@@ -255,12 +267,20 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     return b;
   };
 
-  const groups = [...new Set(Object.values(info).map((i) => i.group))];
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  status.className = 'sprite-status';
+  const report = (message: string) => (status.textContent = message);
+
   const select = document.createElement('select');
   select.setAttribute('aria-label', 'Animation group');
   select.className = 'cd-roll-select';
-  select.hidden = groups.length < 2;
-  select.append(...groups.map((g) => new Option(g, g)));
+  const listGroups = () => {
+    const groups = [...new Set(Object.values(info).map((i) => i.group))];
+    select.hidden = groups.length < 2;
+    select.replaceChildren(...groups.map((g) => new Option(g, g)));
+  };
+  listGroups();
   const clips = row('Animations');
   const showGroup = () =>
     clips.replaceChildren(
@@ -270,7 +290,17 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     );
   select.onchange = showGroup;
   showGroup();
-  row().append(select, btn('Stop', stop), input, btn('Talk', talk));
+  const addClip = fileButton('Import Mixamo .fbx', '.fbx', async (file) => {
+    const name = await importMixamo(file);
+    listGroups();
+    select.value = 'Imported';
+    showGroup();
+    playClip(name);
+  }, report);
+  addClip.title = 'Pick an animation downloaded from Mixamo as FBX. It plays in every 3D section and in 2D Pixel.';
+  const sound = soundTalk(current, report);
+  row().append(select, btn('Stop', stop), addClip, input, btn('Talk', talk), sound.element);
+  panel.append(status);
 
   function playClip(name: string) {
     renderer.setProps(info[name]?.props ?? []);
@@ -282,10 +312,12 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
   }
   /** Back to standing: the idle clip, or the T-pose while that option is on. */
   function stop() {
+    sound.stop();
     renderer.setProps([]);
     renderer.stop();
   }
   function talk() {
+    sound.stop();
     void current.talk(input.value);
     // Mid-ride or aiming, only the face talks.
     if (renderer.playing === 'idle') void renderer.play('talk');
@@ -295,6 +327,7 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
   // Gone with the 3D view.
   const dispose = renderer.dispose.bind(renderer);
   renderer.dispose = () => {
+    sound.dispose();
     current.stop();
     panel.remove();
     dispose();
@@ -322,13 +355,21 @@ function attachTalkTest(renderer: CharacterRenderer & FaceAnimationTarget): void
     b.onclick = run;
     return b;
   };
-  const talk = () => void current.talk(input.value);
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  status.className = 'sprite-status';
+  const sound = soundTalk(current, (message) => (status.textContent = message));
+  const talk = () => {
+    sound.stop();
+    void current.talk(input.value);
+  };
   input.addEventListener('keydown', (e) => e.key === 'Enter' && talk());
   const reactions = PLACEHOLDER_EXPRESSIONS.filter((e) => e.id !== 'neutral');
-  panel.append(input, btn('Talk', talk), ...reactions.map((e) => btn(e.label, () => void current.react(e.id, 1600))));
+  panel.append(input, btn('Talk', talk), sound.element, status, ...reactions.map((e) => btn(e.label, () => void current.react(e.id, 1600))));
   document.querySelector('.cd-stage-footer')?.append(panel);
   const dispose = renderer.dispose.bind(renderer);
   renderer.dispose = () => {
+    sound.dispose();
     current.stop();
     panel.remove();
     dispose();

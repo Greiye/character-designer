@@ -70,7 +70,8 @@
     "./stage/*": "./dist/stage/*"
   },
   "files": [
-    "dist"
+    "dist",
+    "THIRD_PARTY_LICENSES.md"
   ],
   "scripts": {
     "dev": "vite",

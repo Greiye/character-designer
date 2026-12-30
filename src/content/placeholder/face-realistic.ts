@@ -10,6 +10,7 @@
  * Humanoid head (featureScale 0.5, 0.125 cm per face unit) features are
  * 1.25x life size, which reads better on a low-poly head.
  */
+import type { EyeCarry } from './eyes';
 import type { BrowPose, BrowStyle, EyeKind, EyeStyle, MouthKind } from './face';
 
 export interface RealisticFaceInput {
@@ -26,6 +27,7 @@ export interface RealisticFaceInput {
   brows: [BrowPose, BrowPose];
   mouth: MouthKind;
   eyeStyle: EyeStyle;
+  eyeFit?: EyeCarry;
   browStyle: BrowStyle;
   mouthWidth: number;
   skin: string;
@@ -39,6 +41,16 @@ export interface RealisticFaceInput {
 interface Point {
   x: number;
   y: number;
+}
+
+/** Draws an eye wider or higher around its own middle, as the fine sliders ask. */
+export function fitted(ctx: CanvasRenderingContext2D, x: number, y: number, { eyeFit }: RealisticFaceInput, draw: () => void): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(eyeFit?.wide ?? 1, eyeFit?.high ?? 1);
+  ctx.translate(-x, -y);
+  draw();
+  ctx.restore();
 }
 
 export function drawRealisticFace(ctx: CanvasRenderingContext2D, input: RealisticFaceInput): void {
@@ -84,7 +96,7 @@ export function drawRealisticFace(ctx: CanvasRenderingContext2D, input: Realisti
 
   ([-1, 1] as const).forEach((side, i) => {
     const ex = c + side * input.eyeX * u;
-    if (input.features.has('eyes')) drawEye(ctx, input.eyes[i]!, ex, eyeY, side, input, cm);
+    if (input.features.has('eyes')) fitted(ctx, ex, eyeY, input, () => drawEye(ctx, input.eyes[i]!, ex, eyeY, side, input, cm));
     if (input.features.has('brows')) drawBrow(ctx, input.brows[i]!, ex, input.browY * u, side, input, cm, f);
   });
   ctx.restore();

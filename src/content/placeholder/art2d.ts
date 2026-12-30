@@ -6,6 +6,7 @@
  * - tintable layers are grayscale: white = full tint, grays = shading, dark = lines
  * - full-color layers (eye whites, mouths, glasses) are left untinted
  */
+import { carryEyes } from './eyes';
 import type { CharacterData } from '../../core';
 import type { LayerMove } from '../../renderers/layered2d/types';
 import { Z, type LayerDef, type Layered2DPack, type Part2DAsset } from '../../renderers/layered2d/types';
@@ -167,14 +168,15 @@ const BEARDS: Record<string, Part2DAsset> = {
 function adjust(slot: string, character: CharacterData): LayerMove[] | null {
   const s = withRaceShape(character).shape ?? {};
   const { width: w, height: h } = CANVAS;
-  const pair = (cy: number, dy: number, scale: number): LayerMove[] =>
+  const pair = (cy: number, dy: number, scale: number, wide = 1, high = 1): LayerMove[] =>
     ([-1, 1] as const).map((side) => ({
       area: { x: side < 0 ? 0 : w / 2, y: 0, w: w / 2, h },
       origin: [w / 2 + side * 43, cy],
       offset: [side * 7 * (s.eyeSpacing ?? 0), dy],
-      scale: [scale, scale],
+      scale: [scale * wide, scale * high],
     }));
-  if (slot === 'eyes' && (s.eyeSize || s.eyeSpacing)) return pair(268, 0, 1 + 0.2 * (s.eyeSize ?? 0));
+  const fit = carryEyes(s);
+  if (slot === 'eyes' && (s.eyeSize || s.eyeSpacing || fit.lift || fit.wide !== 1 || fit.high !== 1)) return pair(268, -7 * fit.lift, 1 + 0.2 * (s.eyeSize ?? 0), fit.wide, fit.high);
   if (slot === 'brows' && (s.browHeight || s.eyeSpacing)) return pair(228, -9 * (s.browHeight ?? 0), 1);
   if (slot === 'mouth' && (s.mouthWidth || s.mouthHeight)) {
     return [{ area: { x: 0, y: 0, w, h }, origin: [w / 2, 336], offset: [0, -7 * (s.mouthHeight ?? 0)], scale: [1 + 0.3 * (s.mouthWidth ?? 0), 1] }];
