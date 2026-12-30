@@ -6,6 +6,7 @@
  */
 import type { CharacterData } from '../../core/types';
 import { CX, clothRamp, edges, ellipse, fill, hairRamp, inside, lerp, mix, pen, poly, rgba, spline, stroke, vertical, type Ctx, type Pt, type Ramp, type Shape } from './kit';
+import { BAND, hairFill, hairPaint, hairSides, paintLock, paintShine, type HairPaint } from './paint';
 import { Seen, around, curve, project, wrapAngle, type Surface, type Vec3, type View } from './space';
 
 /** How far hair is pushed right now, in drawing units. */
@@ -16,8 +17,14 @@ export interface HairMotion {
   /** Size of the ripple running through the locks, and its clock. */
   wave: number;
   clock: number;
+  /** The same push for the fringe, which is short and settles sooner. */
+  fringe?: number;
+  /** Up and down, at the tips. */
+  bob?: number;
   /** How far the tips lag behind a turn, in radians around the head. */
   spin: number;
+  /** Soft shading instead of flat tones. */
+  painted?: boolean;
 }
 
 interface Lock {
@@ -264,7 +271,8 @@ interface Placed {
   /** Locks already worked out for this picture. */
   built: Map<Lock, Drawn>;
   tips?: Lock[];
-  push(x: number, y: number, t: number, free: number, phase: number): Pt;
+  push(x: number, y: number, t: number, free: number, phase: number, fringe?: boolean): Pt;
+  paint: HairPaint | null;
 }
 
 /** The hair is drawn in several goes; what they share is worked out once per picture. */
@@ -290,9 +298,11 @@ function place(c: CharacterData, view: View, m: HairMotion): Placed | null {
     },
     spin: m.spin,
     top: covered ? 205 : style.shell === SKULL ? 110 : style.grain === 'curls' ? 33 : 90,
-    push: (x, y, t, free, phase) => {
-      const by = (m.x * t + m.tip * t * t + m.wave * Math.sin(m.clock * 1.9 + phase - t * 1.7) * t * t) * free;
-      return [x + by, y - Math.abs(by) * 0.08 * t];
+    paint: m.painted ? hairPaint(hairRamp(c.tints.hair!).base) : null,
+    push: (x, y, t, free, phase, fringe) => {
+      const own = fringe && m.fringe !== undefined ? m.fringe * (t + t * t) : m.x * t + m.tip * t * t;
+      const by = (own + m.wave * Math.sin(m.clock * 1.9 + phase - t * 1.7) * t * t) * free;
+      return [x + by, y - Math.abs(by) * 0.08 * t + (m.bob ?? 0) * t * t * free];
     },
   };
   placed.set(m, p);
@@ -344,10 +354,11 @@ function shapeLock(p: Placed, lock: Lock): Drawn {
   const turn: number[] = [];
   const lag = (i: number) => -p.spin * (i / n) ** 1.5 * (lock.free ?? 0.5) * (lock.fine ? 0.35 : 1);
   let near = 0;
+  const fringe = !!lock.on && !lock.fine && (lock.free ?? 0.5) < 0.4;
   const put = (v3: Vec3, facing: number, broad: number, i: number) => {
     const [x, y] = project(view, v3);
     const first = lock.on?.[0]?.[0] ?? lock.at![0]![0];
-    line.push(p.push(x, y, i / n, lock.free ?? 0.5, first * 0.03 + lock.w * 0.05));
+    line.push(p.push(x, y, i / n, lock.free ?? 0.5, first * 0.03 + lock.w * 0.05, fringe));
     turn.push(broad);
     near += facing / (n + 1);
   };
@@ -459,8 +470,34 @@ function curlEdge(p: Placed): Pt[] {
   return out;
 }
 
+/** What the painted finish needs to know about the head it is on. */
+interface Soft {
+  paint: HairPaint;
+  sides: CanvasGradient;
+  /** Heights of the bands of light. */
+  bands: number[];
+}
+
+/** Light where a lock passes a band. It lies along the lock, so it swings with it. */
+function shineOn(ctx: Ctx, d: Drawn, soft: Soft): void {
+  const n = d.line.length;
+  const seed = (d.lock.on?.[0]?.[0] ?? d.lock.at![0]![0]) + d.lock.w;
+  for (const y of soft.bands) {
+    const i = d.line.findIndex(([, py], k) => k > 1 && py >= y + 9 * Math.sin(seed * 1.7));
+    if (i < 2 || i > n - 4) continue;
+    const step = Math.max(2, Math.hypot(d.line[i + 1]![0] - d.line[i]![0], d.line[i + 1]![1] - d.line[i]![1]));
+    const w = Math.hypot(d.right[i]![0] - d.left[i]![0], d.right[i]![1] - d.left[i]![1]);
+    paintShine(ctx, soft.paint, (u, v) => {
+      const k = Math.min(n - 1.001, Math.max(0, i + v / step));
+      const [j, t] = [Math.floor(k), k % 1];
+      const at = (e: Pt[], c: 0 | 1) => lerp(e[j]![c], e[j + 1]![c], t);
+      return [lerp(at(d.left, 0), at(d.right, 0), u), lerp(at(d.left, 1), at(d.right, 1), u)];
+    }, seed, Math.min(1, w / 34));
+  }
+}
+
 /** Locks share one outline: all lines first, all fills over them, then strands. Roots melt into the hair under them. */
-function drawLocks(ctx: Ctx, drawn: Drawn[], r: Ramp, paint: string | CanvasGradient, tone: 'near' | 'far', color = r, fade = 0.06): void {
+function drawLocks(ctx: Ctx, drawn: Drawn[], r: Ramp, paint: string | CanvasGradient, tone: 'near' | 'far', color = r, fade = 0.06, soft: Soft | null = null): void {
   // A lock passing the edge of the head fades over to the other side.
   const seen = (d: Drawn) => (tone === 'far' ? 1 : Math.min(1, Math.max(0, (d.near + 0.04) / fade), Math.max(0, d.long * 5 - 2.4)));
   const each = (draw: (d: Drawn) => void) => {
@@ -481,6 +518,12 @@ function drawLocks(ctx: Ctx, drawn: Drawn[], r: Ramp, paint: string | CanvasGrad
     fill(ctx, d.shape, paint);
     const n = d.line.length;
     if (d.lock.w < 12) return;
+    if (soft) {
+      paintLock(ctx, soft.paint, d, d.shape);
+      // The hem's ends get this together with the shell.
+      if (d.lock.on && !d.lock.fine) fill(ctx, d.shape, soft.sides);
+      if (!d.lock.spike) shineOn(ctx, d, soft);
+    }
     // Shadow side, widening toward the tip.
     const from = Math.floor(n * 0.5);
     const strip: Pt[] = [];
@@ -490,7 +533,7 @@ function drawLocks(ctx: Ctx, drawn: Drawn[], r: Ramp, paint: string | CanvasGrad
       const [mx, my] = d.line[i]!;
       strip.push([ex + (mx - ex) * k * 0.7, ey + (my - ey) * k * 0.7]);
     }
-    fill(ctx, poly([...d.right.slice(from), ...strip.reverse()]), color.shade);
+    if (!soft) fill(ctx, poly([...d.right.slice(from), ...strip.reverse()]), color.shade);
     const side = (e: Pt[], a: number, width: number) => pen(ctx, [e[Math.floor(n * a)]!, e[Math.floor(n * (a + 1) * 0.5)]!, e[n - 1]!], width, color.line);
     side(d.right, 0.3, 1.9);
     side(d.left, 0.46, 1.6);
@@ -498,7 +541,7 @@ function drawLocks(ctx: Ctx, drawn: Drawn[], r: Ramp, paint: string | CanvasGrad
 }
 
 /** Lines, shadows and light that run down the shell on the near side. */
-function drawStrands(ctx: Ctx, p: Placed, r: Ramp): void {
+function drawStrands(ctx: Ctx, p: Placed, r: Ramp, soft: Soft | null): void {
   const { seen, style, top } = p;
   const { yaw } = seen.view;
   const part = (style.part ?? 0) * RAD;
@@ -518,6 +561,18 @@ function drawStrands(ctx: Ctx, p: Placed, r: Ramp): void {
     const points = down(a, y0, y1, drift);
     if (points) pen(ctx, points, width, color, taper);
   };
+  if (soft) {
+    fill(ctx, (q) => q.rect(-200, 0, 1300, 1000), soft.sides);
+    for (const [k, y] of soft.bands.entries()) for (let i = 0; i < 30; i++) {
+      const [a, b] = [i * 12 * RAD, (i * 12 + 11 + 2.5 * Math.sin(i * 2.9)) * RAD].map((v) => wrapAngle(v + yaw)) as [number, number];
+      if (Math.max(Math.abs(a), Math.abs(b)) > 1.42 || a > b || y > p.hem(a - yaw) - 20) continue;
+      const mid = y + 8 * Math.sin(i * 4.3 + k);
+      paintShine(ctx, soft.paint, (u, v) => {
+        const [x, py] = seen.at(lerp(a, b, u), mid + v);
+        return p.push(x, py, loose(mid + v), 0.9, 0);
+      }, i + k * 7, 0.55 + 0.45 * Math.cos((a + b) / 2));
+    }
+  }
   for (let i = 0; i < 24; i++) {
     const a = wrapAngle((i * 15 + 6 * Math.sin(i * 3.3)) * RAD);
     const wild = Math.sin(i * 12.7) * 0.5 + 0.5;
@@ -528,7 +583,7 @@ function drawStrands(ctx: Ctx, p: Placed, r: Ramp): void {
       line(a, from, Math.min(end - 6, from + 60 + 70 * wild), 1.8, rgba(r.line, 0.75));
       // Soft light, broken by strands.
       const y = 176 + 22 * wild;
-      for (const o of [0.05, 0.11, 0.16]) if (i % 4 && y < end) line(a + o + 0.03 * wild, y + o * 160 * (wild - 0.3), y + 20 + 40 * wild + o * 120 * (wild - 0.5), 3.4, rgba(r.light, 0.62));
+      if (!soft) for (const o of [0.05, 0.11, 0.16]) if (i % 4 && y < end) line(a + o + 0.03 * wild, y + o * 160 * (wild - 0.3), y + 20 + 40 * wild + o * 120 * (wild - 0.5), 3.4, rgba(r.light, 0.62));
     }
     if (end < 340) continue;
     const y0 = 270 + 130 * wild;
@@ -538,7 +593,7 @@ function drawStrands(ctx: Ctx, p: Placed, r: Ramp): void {
       const y1 = lerp(300, end, 0.35 + 0.3 * wild);
       const left = down(a, y1, end + 90, -3);
       const right = down(a, y1, end + 90, 5);
-      if (left && right) fill(ctx, poly([...left, ...right.reverse()]), r.shade);
+      if (left && right) fill(ctx, poly([...left, ...right.reverse()]), soft ? rgba(soft.paint.under, 0.28) : r.shade);
     }
   }
 }
@@ -561,6 +616,17 @@ function drawStrays(ctx: Ctx, p: Placed, r: Ramp): void {
     const d = build(p, { on: [[deg, y0, 0], [deg, lerp(y0, end, 0.4), off], [deg, lerp(y0, end, 0.8), off * 0.9], [deg, end, off * 0.3]], w: 4, free: 1 });
     pen(ctx, [d.line[0]!, d.line[7]!, d.line[15]!, d.line[22]!], 1.7, rgba(r.deep, 0.9));
   }
+}
+
+function softOf(ctx: Ctx, p: Placed): Soft | null {
+  if (!p.paint || p.style.grain) return null;
+  const row = p.seen.row(300);
+  const end = p.hem(Math.PI);
+  return {
+    paint: p.paint,
+    sides: hairSides(ctx, p.paint, p.seen.at(row.l, 300)[0], p.seen.at(row.r, 300)[0]),
+    bands: end > 560 || p.style.locks.some((l) => l.at && !l.spike) ? [BAND, lerp(BAND, Math.max(end, 640), 0.72)] : [BAND],
+  };
 }
 
 /** The far side: hair behind the face and body. */
@@ -588,13 +654,14 @@ function farHair(ctx: Ctx, c: CharacterData, m: HairMotion, view: View): void {
     for (const [x, y] of curlEdge(p)) stroke(ctx, ellipse(x, y, 19, 19), r.line, 3.8);
     for (const [x, y] of curlEdge(p)) fill(ctx, ellipse(x, y, 19, 19), r.shade);
   }
-  const inner = mix(r.shade, r.deep, 0.12);
+  const inner = p.paint ? mix(p.paint.under, r.shade, 0.35) : mix(r.shade, r.deep, 0.12);
   stroke(ctx, mass, r.line, 3.6);
   for (const d of rest) stroke(ctx, d.shape, r.line, 3.6);
   drawLocks(ctx, rest, r, inner, 'far', { ...r, shade: inner });
   fill(ctx, mass, inner);
   // Tails and spikes stand clear of the head, in the light.
-  drawLocks(ctx, tails, r, vertical(ctx, 40, 760, [[0, r.base], [0.7, r.base], [1, r.shade]]), 'far');
+  const soft = softOf(ctx, p);
+  drawLocks(ctx, tails, r, soft ? hairFill(ctx, soft.paint, 700) : vertical(ctx, 40, 760, [[0, r.base], [0.7, r.base], [1, r.shade]]), 'far', r, 0.06, soft);
 }
 
 /** Shadow the hair throws on the face. Call it clipped to the face. */
@@ -623,7 +690,8 @@ function nearHair(ctx: Ctx, c: CharacterData, m: HairMotion, view: View, ears: (
   const covered = hatCovers(c);
   const { grain } = p.style;
   const end = Math.max(420, p.hem(Math.PI));
-  const paint = vertical(ctx, 95, end + 40, [[0, mix(r.base, r.light, 0.35)], [0.25, r.base], [0.7, r.base], [1, mix(r.base, r.shade, 0.45)]]);
+  const soft = softOf(ctx, p);
+  const paint = soft ? hairFill(ctx, soft.paint, end) : vertical(ctx, 95, end + 40, [[0, mix(r.base, r.light, 0.35)], [0.25, r.base], [0.7, r.base], [1, mix(r.base, r.shade, 0.45)]]);
   const near = (l: Lock) => {
     const d = build(p, l);
     return d.near > (l.at ? 0.02 : -0.04) ? [d] : [];
@@ -641,17 +709,17 @@ function nearHair(ctx: Ctx, c: CharacterData, m: HairMotion, view: View, ears: (
   if (!(grain === 'curls' && !covered)) stroke(ctx, shell, r.line, 3.6);
   for (const d of locks) if (d.lock.on && d.lock.w > 12 && d.near > 0.1) stroke(ctx, d.shape, r.line, 3.6);
   for (const d of tips) if (d.near > -0.03) stroke(ctx, d.shape, r.line, 3.6);
-  drawLocks(ctx, tips, r, paint, 'near', r, 0.01);
+  drawLocks(ctx, tips, r, paint, 'near', r, 0.01, soft);
   fill(ctx, shell, paint);
   inside(ctx, (q) => { shell(q); for (const d of tips) d.shape(q); }, () => {
     if (grain === 'curls') drawCurls(ctx, p, r);
     else if (grain === 'stubble') drawStubble(ctx, p, r);
-    else drawStrands(ctx, p, r);
+    else drawStrands(ctx, p, r, soft);
   });
   ears(!!p.style.tuck);
   if (grain) return;
   locks.sort((a, b) => Number(!!a.lock.on) - Number(!!b.lock.on) || (a.lock.at && b.lock.at ? a.near - b.near : 0));
-  drawLocks(ctx, locks, r, paint, 'near');
+  drawLocks(ctx, locks, r, paint, 'near', r, 0.06, soft);
   if (!covered) drawPart(ctx, p, r);
   drawStrays(ctx, p, r);
 }

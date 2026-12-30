@@ -16,7 +16,7 @@ type Row =
   | { type: 'scenes'; key: 'scene' }
   | { type: 'elements'; key: 'elements' }
   | { type: 'color'; key: 'background'; label: string }
-  | { type: 'choice'; key: 'quality' | 'textureStyle' | 'filter'; label: string; choices: [string, string][] };
+  | { type: 'choice'; key: 'quality' | 'textureStyle' | 'filter' | 'portraitFinish'; label: string; choices: [string, string][] };
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const degrees = (v: number) => `${Math.round(v)}°`;
@@ -57,6 +57,9 @@ const GROUPS: { label: string; rows: Row[] }[] = [
   { label: 'Show', rows: [{ type: 'slots', key: 'hidden' }] },
   { label: 'Textures', rows: [
     { type: 'choice', key: 'textureStyle', label: 'Texture style', choices: [['flat', 'Flat'], ['gradient', 'Gradient'], ['patterned', 'Patterned'], ['painted', 'Hand-painted']] },
+  ] },
+  { label: 'Shading', rows: [
+    { type: 'choice', key: 'portraitFinish', label: 'Shading', choices: [['painted', 'Painted'], ['cel', 'Cel']] },
   ] },
   { label: 'Detail', rows: [
     { type: 'toggle', key: 'fabricDetail', label: 'Fabric weave and seams' },

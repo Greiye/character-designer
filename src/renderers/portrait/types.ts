@@ -1,4 +1,5 @@
 import type { Viseme } from '../../core/animator';
+import type { PortraitFinish } from '../../core/options';
 import type { CharacterData, PartId, SlotId } from '../../core/types';
 
 /** Radians the head turns on the shoulders at `turn` 1. */
@@ -26,6 +27,20 @@ export interface PortraitFrame<Pose = unknown> {
   hair: number;
   hairTip: number;
   wave: number;
+  /** Sideways push on the fringe (without it, the fringe moves like the rest), and hair tips up and down. */
+  fringe?: number;
+  bob?: number;
+  /** Lean of the whole bust in radians, and how far the shoulders turned after the head. */
+  sway?: number;
+  follow?: number;
+  /** What still swings after the lids moved, about -1 to 1: the iris (squashed when positive) and the lash ends (down when positive). */
+  iris?: number;
+  lash?: number;
+  /** Lights on the eyes, off their place, in the art's units. */
+  sparkX?: number;
+  sparkY?: number;
+  /** Soft shading (default) or flat cel tones. */
+  finish?: PortraitFinish;
   /** How far the tips lag behind a turn, in radians around the head. */
   spin?: number;
   /** Seconds, for the ripple. */

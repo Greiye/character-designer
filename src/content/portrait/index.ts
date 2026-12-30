@@ -6,7 +6,7 @@ import type { CharacterData } from '../../core/types';
 import { OPTION_SHOTS } from '../placeholder/icons';
 import { TURN, type PortraitArt, type PortraitCrop, type PortraitFrame } from '../../renderers/portrait/types';
 import { raceOf, withRaceShape } from '../placeholder/races';
-import { bodyLook, drawBody, drawNape } from './body';
+import { HEM, bodyLook, drawBody, drawNape } from './body';
 import { drawArmor, drawBackItem, drawTop } from './clothes';
 import { drawEarrings, drawGlasses, drawHat, drawNeckwear } from './extras';
 import { castHair, drawHairBack, drawHairFront, drawHairTies } from './hair';
@@ -27,10 +27,17 @@ const PIVOT = 540;
 export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFrame<FacePose>): void {
   const c = withRaceShape(character);
   const body = bodyLook(c);
-  const hair = { x: f.hair, tip: f.hairTip, wave: f.wave, clock: f.clock, spin: f.spin ?? 0 };
+  const painted = f.finish !== 'cel';
+  const hair = { x: f.hair, tip: f.hairTip, fringe: f.fringe, bob: f.bob, wave: f.wave, clock: f.clock, spin: f.spin ?? 0, painted };
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+  if (f.sway) {
+    // The whole bust leans from below the picture.
+    ctx.translate(CX, HEM);
+    ctx.rotate(f.sway);
+    ctx.translate(-CX, -HEM);
+  }
 
   const part = (draw: () => void) => {
     ctx.save();
@@ -52,7 +59,8 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
   const trunk = (draw: () => void) => part(() => { breathing(); draw(); });
 
   const yaw = f.yaw ?? 0;
-  const at = viewAt(yaw);
+  // The shoulders follow the head a little.
+  const at = viewAt(yaw + (f.follow ?? 0));
   const view = viewAt(yaw + f.turn * TURN, f.pitch ?? 0);
   const packBehind = at.cos > -0.15;
 
@@ -63,7 +71,7 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
     drawHairBack(ctx, c, hair, view);
   });
   trunk(() => {
-    drawBody(ctx, c, body, at);
+    drawBody(ctx, c, body, at, painted);
     drawTop(ctx, c, body, at);
     drawArmor(ctx, c, body, at);
     drawNeckwear(ctx, c, body, hair, at);
@@ -72,19 +80,19 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
     drawEars(ctx, c, view, false);
     drawEarrings(ctx, c, hair, view, false);
     const seen = seeHead(c, body, view);
-    drawHead(ctx, seen, c, (color) => castHair(ctx, c, hair, view, color));
+    drawHead(ctx, seen, c, (color) => castHair(ctx, c, hair, view, color), painted ? body : undefined);
     drawFaceDetails(ctx, c, body, view);
     drawBeard(ctx, c, body, view);
     const face = onto(ctx, seen, 'front');
     const flat = onto(ctx, seeFace(c, body, view), 'front');
     drawBlush(face, c, f.face.blush * (1 - 0.7 * Math.min(1, body.masc)));
-    drawNose(face, c, body);
-    drawMouth(face, c, body, f.face);
+    drawNose(face, c, body, painted);
+    drawMouth(face, c, body, f.face, painted);
     drawRacePieces(ctx, c, view, false, true);
     // The far eye ends at the edge of the face.
     const edge = seeHead(c, body, view, Math.round(9 * Math.max(0, view.cos) ** 8));
     if (view.cos > -0.2) inside(ctx, poly(edge.outline(118, 520)), () => {
-      drawEyes(flat, c, body, { face: f.face, blink: f.blink, lookX: f.lookX, lookY: f.lookY });
+      drawEyes(flat, c, body, { face: f.face, blink: f.blink, lookX: f.lookX, lookY: f.lookY, painted, iris: f.iris, lash: f.lash, sparkX: f.sparkX, sparkY: f.sparkY });
       drawBrows(flat, c, body, f.face);
     });
     drawGlasses(ctx, c, body, view);

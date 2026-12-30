@@ -5,6 +5,10 @@ import type { CharacterData, SlotDef, SlotId } from './types';
 export const TEXTURE_STYLES = ['flat', 'gradient', 'patterned', 'painted'] as const;
 export type TextureStyle = (typeof TEXTURE_STYLES)[number];
 
+/** How portraits are shaded: soft and glowing, or in flat tones. */
+export const PORTRAIT_FINISHES = ['painted', 'cel'] as const;
+export type PortraitFinish = (typeof PORTRAIT_FINISHES)[number];
+
 /** How the 3D looks are drawn: `none` is each look's own light. */
 export const CHARACTER_FILTERS = ['none', 'flat', 'cel', 'comic', 'sketch', 'pixel'] as const;
 export type CharacterFilter = (typeof CHARACTER_FILTERS)[number];
@@ -50,6 +54,7 @@ export interface ViewOptions {
   skinDetail: boolean;
   shadows: boolean;
   textureStyle: TextureStyle;
+  portraitFinish: PortraitFinish;
   filter: CharacterFilter;
   /** Thickness of the ink lines of the cel, comic, sketch and pixel filters: 0 is none, 1 as designed. */
   outline: number;
@@ -79,7 +84,7 @@ export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
   bodyPhysics: true, bodySoftness: 1,
   wind: false, windStrength: 0.5, windDirection: 45,
   hidden: [],
-  fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat',
+  fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat', portraitFinish: 'painted',
   filter: 'none', outline: 1,
   brightness: 1, lightAngle: 0,
   rotate: false, rotateSpeed: 1, zoom: 1,
@@ -118,6 +123,8 @@ export function mergeViewOptions(base: Readonly<ViewOptions>, changes: unknown):
       if (value === 'low' || value === 'medium' || value === 'high') next.quality = value;
     } else if (key === 'textureStyle') {
       if ((TEXTURE_STYLES as readonly unknown[]).includes(value)) next.textureStyle = value;
+    } else if (key === 'portraitFinish') {
+      if ((PORTRAIT_FINISHES as readonly unknown[]).includes(value)) next.portraitFinish = value;
     } else if (key === 'filter') {
       if ((CHARACTER_FILTERS as readonly unknown[]).includes(value)) next.filter = value;
     } else if (key in VIEW_OPTION_RANGES) {

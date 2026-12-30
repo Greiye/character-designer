@@ -5,6 +5,7 @@ import { raceOf, racePieces } from '../placeholder/races';
 import type { BodyLook } from './body';
 import { CX, INK, clothRamp, hairRamp, ellipse, fill, inside, lerp, luma, mix, pen, poly, rgba, skinRamp, spline, stroke, vertical, edges, type Ctx, type Pt, type Shape } from './kit';
 import { multiply } from '../../core/color';
+import { cheekShade, ownLips, paintFace, paintIris, paintLash, paintNose, paintSparkles } from './paint';
 import { Seen, curve, onto, project, remember, type Surface, type Vec3, type View } from './space';
 
 export const EYE_Y = 350;
@@ -217,24 +218,26 @@ export function drawRacePieces(ctx: Ctx, c: CharacterData, view: View, top: bool
 }
 
 /** Skin of the head with its soft shading. `cast` draws the hair's shadow, clipped to the face. */
-export function drawHead(ctx: Ctx, seen: Seen, c: CharacterData, cast: (color: string) => void): void {
+export function drawHead(ctx: Ctx, seen: Seen, c: CharacterData, cast: (color: string) => void, painted?: BodyLook): void {
   const skin = skinRamp(c.tints.skin!);
   const { chin } = seen.surface as Surface & { chin: number };
   const face = poly(seen.outline(118, chin + 3, 5));
   fill(ctx, face, skin.base);
   inside(ctx, face, () => {
-    cast(skin.shade);
     const front = onto(ctx, seen, 'front');
+    if (painted) paintFace(front, c, painted);
+    cast(skin.shade);
     // Far side of the cheeks and the underside of the jaw.
-    for (const s of [-1, 1]) {
+    const steps = painted ? [13, 9, 5, 1, -3, -7, -11] : [0];
+    for (const s of [-1, 1]) for (const o of steps) {
       fill(front, (p) => {
         p.moveTo(CX + s * 160, 300);
-        p.lineTo(CX + s * 104, 330);
-        p.bezierCurveTo(CX + s * 102, 400, CX + s * 74, 446, CX + s * 22, 492);
+        p.lineTo(CX + s * (104 - o), 330);
+        p.bezierCurveTo(CX + s * (102 - o), 400 - o, CX + s * (74 - o), 446 - o, CX + s * 22, 492 - o * 0.8);
         p.lineTo(CX + s * 20, 520);
         p.lineTo(CX + s * 160, 520);
         p.closePath();
-      }, rgba(skin.shade, 0.7));
+      }, painted ? rgba(cheekShade(c), 0.135) : rgba(skin.shade, 0.7));
     }
   });
   stroke(ctx, face, skin.line, 2);
@@ -294,6 +297,12 @@ export interface EyeState {
   /** Where the eyes look, -1 to 1. */
   lookX: number;
   lookY: number;
+  painted?: boolean;
+  /** How far iris, lashes and lights are still swinging after the lids moved (see `PortraitFrame`). */
+  iris?: number;
+  lash?: number;
+  sparkX?: number;
+  sparkY?: number;
 }
 
 export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeState): void {
@@ -302,6 +311,7 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
   const color = c.tints.eyes!;
   const size = 1 + 0.18 * slider(c, 'eyeSize');
   const { face } = state;
+  const { painted, iris: jump = 0, lash: flick = 0, sparkX = 0, sparkY = 0 } = state;
   const { eyeshadow, eyeliner } = c.skin?.makeup ?? {};
   const liner = eyeliner?.strength ?? 0;
   const ink = eyeliner ? mix(INK, eyeliner.color, 0.3 + 0.7 * liner) : INK;
@@ -341,16 +351,19 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
       }, rgba(eyeshadow.color, (alpha + 0.12) * eyeshadow.strength));
     }
     if (open > 0.06) {
-      fill(ctx, eye, '#fdfbff');
+      fill(ctx, eye, painted ? vertical(ctx, EYE_Y - up, EYE_Y + down, [[0, '#d8cade'], [0.55, '#fdfbff'], [1, '#fdfbff']]) : '#fdfbff');
       inside(ctx, eye, () => {
-        const r = 18.5 * size * face.iris;
-        const ry = r * 1.32;
+        // A blink squashes the iris for a moment, and it springs back.
+        const r = (painted ? 20 : 18.5) * size * face.iris * (1 + 0.1 * jump);
+        const ry = (r * 1.32 * (1 - 0.16 * jump)) / (1 + 0.1 * jump);
         const ix = cx + state.lookX * 7 - s * 1.5;
-        const iy = EYE_Y - 1 + state.lookY * 4 + (look.up < 20 ? 3 : 0);
+        const iy = EYE_Y - 1 + state.lookY * 4 + (look.up < 20 ? 3 : 0) + jump * 1.5;
+        const stone = { x: ix, y: iy, r, ry, color, shakeX: sparkX, shakeY: sparkY };
         const dark = mix(multiply(color, '#5b5a72'), INK, 0.25);
         const iris = ellipse(ix, iy, r, ry);
-        fill(ctx, iris, vertical(ctx, iy - ry, iy + ry, [[0, dark], [0.36, multiply(color, '#a9a8bd')], [0.62, color], [1, mix(color, '#fffff2', 0.62)]]));
-        inside(ctx, iris, () => {
+        if (painted) paintIris(ctx, stone);
+        else fill(ctx, iris, vertical(ctx, iy - ry, iy + ry, [[0, dark], [0.36, multiply(color, '#a9a8bd')], [0.62, color], [1, mix(color, '#fffff2', 0.62)]]));
+        if (!painted) inside(ctx, iris, () => {
           // A pale crescent below, a darker band across, then the pupil.
           fill(ctx, ellipse(ix, iy + ry * 0.8, r * 0.78, ry * 0.42), rgba(mix(color, '#fffff0', 0.75), 0.7));
           fill(ctx, ellipse(ix, iy + ry * 0.12, r * 0.74, ry * 0.3), rgba(multiply(color, '#8f93ab'), 0.55));
@@ -365,8 +378,9 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
         ctx.lineTo(outer[0], outer[1] - 60);
         ctx.fillStyle = 'rgba(70,58,92,0.22)';
         ctx.fill();
-        fill(ctx, ellipse(ix - r * 0.34, iy - ry * 0.4, r * 0.34, ry * 0.25, 0.25), '#ffffff');
-        fill(ctx, ellipse(ix + r * 0.4, iy + ry * 0.42, r * 0.15, ry * 0.13), 'rgba(255,255,255,0.92)');
+        if (painted) return paintSparkles(ctx, stone);
+        fill(ctx, ellipse(ix - r * 0.34 + sparkX, iy - ry * 0.4 + sparkY, r * 0.34, ry * 0.25, 0.25), '#ffffff');
+        fill(ctx, ellipse(ix + r * 0.4 + sparkX, iy + ry * 0.42 + sparkY, r * 0.15, ry * 0.13), 'rgba(255,255,255,0.92)');
       });
       // Lower lashes, only toward the outer corner.
       pen(ctx, [at(w * 0.9, 1), at(w * 0.55, down * 0.9), at(-w * 0.1, down * 1.08)], 1.9 + 1.8 * liner, eyeliner ? mix(skin.line, eyeliner.color, 0.4 + 0.6 * liner) : skin.line);
@@ -383,12 +397,14 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
       over.push([x, y - lash * (0.22 + 0.78 * t ** 0.8) * (t > 0.96 ? 0.8 : 1)]);
     }
     const wing = 13 * (1 - 0.75 * body.masc) + 8 * liner;
-    const drop = joy > 0.5 ? 5 : -3;
+    // The ends of the lashes overshoot when the lid stops.
+    const drop = (joy > 0.5 ? 5 : -3) + flick * 7;
     fill(ctx, poly([...under, [outer[0] + s * wing, outer[1] + drop - 3 - 4 * liner], ...over.reverse()]), ink);
+    if (painted) paintLash(ctx, [3, 6, 9, 12].map((i): Pt => [under[i]![0], (under[i]![1] + over[16 - i]![1]) / 2 - 0.5]), lash * 0.28, color);
     if (body.masc < 0.5 && open > 0.3) {
       // Two loose lashes above the wing.
-      pen(ctx, [[outer[0] - s * 5, outer[1] - 5], [outer[0] + s * 5, outer[1] - 9], [outer[0] + s * 13, outer[1] - 15]], 3.4, INK, 'end');
-      pen(ctx, [[outer[0] - s * 13, outer[1] - 11], [outer[0] - s * 5, outer[1] - 17], [outer[0] + s * 1, outer[1] - 24]], 2.8, INK, 'end');
+      pen(ctx, [[outer[0] - s * 5, outer[1] - 5], [outer[0] + s * 5, outer[1] - 9 + flick * 4], [outer[0] + s * 13, outer[1] - 15 + flick * 9]], 3.4, INK, 'end');
+      pen(ctx, [[outer[0] - s * 13, outer[1] - 11], [outer[0] - s * 5, outer[1] - 17 + flick * 4], [outer[0] + s * 1, outer[1] - 24 + flick * 9]], 2.8, INK, 'end');
     }
     // Crease above the lid.
     if (open > 0.25) {
@@ -418,10 +434,11 @@ export function drawBrows(ctx: Ctx, c: CharacterData, body: BodyLook, face: Face
   }
 }
 
-export function drawNose(ctx: Ctx, c: CharacterData, body: BodyLook): void {
+export function drawNose(ctx: Ctx, c: CharacterData, body: BodyLook, painted = false): void {
   const skin = skinRamp(c.tints.skin!);
   const y = 407 + 6 * slider(c, 'noseLength');
   const m = Math.min(1, body.masc);
+  if (painted) paintNose(ctx, c, body, y);
   pen(ctx, [[CX + 1, y - 15 - 16 * m], [CX, y - 7], [CX + 1, y]], 2 + 0.8 * m, rgba(skin.line, 0.85));
   fill(ctx, poly([[CX + 3, y - 8], [CX + 11 + 4 * m, y + 5], [CX, y + 7]]), rgba(skin.shade, 0.9));
   if (m > 0.4) for (const s of [-1, 1]) pen(ctx, [[CX + s * 6, y + 7], [CX + s * 11, y + 6], [CX + s * 14, y + 1]], 2, rgba(skin.line, 0.55));
@@ -441,14 +458,14 @@ export function drawBlush(ctx: Ctx, c: CharacterData, amount: number): void {
   }
 }
 
-export function drawMouth(ctx: Ctx, c: CharacterData, body: BodyLook, face: FacePose): void {
+export function drawMouth(ctx: Ctx, c: CharacterData, body: BodyLook, face: FacePose, painted = false): void {
   const skin = skinRamp(c.tints.skin!);
   const w = face.mouthW * (1 + 0.28 * slider(c, 'mouthWidth') + 0.12 * body.masc);
   const y = MOUTH_Y + 3 * body.masc - 7 * slider(c, 'mouthHeight');
   const left: Pt = [CX - w, y - face.curve * 5 + face.skew * 4];
   const right: Pt = [CX + w, y - face.curve * 5 - face.skew * 5];
   const mid = y + face.curve * 5;
-  const lipstick = c.skin?.makeup?.lipstick;
+  const lipstick = c.skin?.makeup?.lipstick ?? (painted ? ownLips(c, body) : undefined);
   const plain = mix(multiply(skin.base, '#8f3f45'), INK, 0.25);
   const line = lipstick ? mix(plain, mix(lipstick.color, INK, 0.55), lipstick.strength) : plain;
   const lips = lipstick && rgba(lipstick.color, 0.2 + 0.75 * lipstick.strength);
