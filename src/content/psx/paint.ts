@@ -15,9 +15,14 @@ export const PSX_MAN_LAYOUT: FaceLayout = { ...HUMANOID_FACE_LAYOUT, eyeX: 23, b
 /** Painted features instead of outlines, a little narrower set than on the Humanoid. */
 export const PSX_FACE_LAYOUT: FaceLayout = { ...HUMANOID_FACE_LAYOUT, eyeX: 23, browY: 89, mouthY: 160, featureScale: 0.55, style: 'realistic' };
 
-function face(ctx: CanvasRenderingContext2D, c: PsxColors, { figure, hair, beard }: Outfit): void {
+/** Large eyes, set lower and wider, over a small mouth. */
+export const animeLayout = (own: FaceLayout): FaceLayout => ({ ...own, eyeX: 26, eyeY: own.eyeY + 3, browY: own.browY - 1, mouthY: own.mouthY + 2, featureScale: 0.78, style: 'anime' });
+
+function face(ctx: CanvasRenderingContext2D, c: PsxColors, { figure, hair, beard, anime }: Outfit): void {
   const b = new Brush(ctx, BODY.face, 1);
   const man = figure === 'man';
+  /** How strong the planes of the face are. */
+  const k = anime ? 0.3 : 1;
   const [mid, y] = [b.w / 2, (cm: number) => (FACE_TOP - cm) * FACE_SCALE];
   const shadow = mix(flush(c.skin, 0.3), '#3a1a24', 0.5);
   b.darkTone = '#4a1c20';
@@ -26,17 +31,17 @@ function face(ctx: CanvasRenderingContext2D, c: PsxColors, { figure, hair, beard
   // Shadow of the fringe, then the planes of the face.
   if (hair) b.shade([[0, -0.5], [0.16, -0.3], [0.33, 0]]);
   for (const s of [-1, 1]) {
-    b.spot(mid + s * 66, y(165), 34, 60, shadow, 0.36); // side of the face
-    b.spot(mid + s * 108, y(168), 46, 130, shadow, 0.5); // toward the ear
-    b.spot(mid + s * 31, y(165.4), 20, 12, flush(c.skin, 0.6), man ? 0.12 : 0.26); // cheeks
-    b.spot(mid + s * 40, y(160.6), 24, 13, shadow, 0.35); // under the cheekbone
+    b.spot(mid + s * 66, y(165), 34, 60, shadow, 0.36 * k); // side of the face
+    b.spot(mid + s * 108, y(168), 46, 130, shadow, 0.5 * k); // toward the ear
+    b.spot(mid + s * 31, y(165.4), 20, 12, flush(c.skin, 0.6), (man ? 0.12 : 0.26) * k); // cheeks
+    b.spot(mid + s * 40, y(160.6), 24, 13, shadow, 0.35 * k); // under the cheekbone
     b.spot(mid + s * 23, y(166.6), 15, 7, light(c.skin, 0.6), 0.5);
-    b.spot(mid + s * 9, y(167), 6, 17, shadow, 0.28); // beside the nose
+    b.spot(mid + s * 9, y(167), 6, 17, shadow, 0.28 * k); // beside the nose
   }
   b.spot(mid, y(174.6), 30, 14, light(c.skin, 0.6), 0.4);
   b.spot(mid, y(168), 4, 22, light(c.skin, 0.8), 0.55);
   b.spot(mid, y(159.2), 10, 6, light(c.skin, 0.6), 0.45);
-  b.spot(mid, y(160.4), 11, 3.5, shadow, 0.4);
+  b.spot(mid, y(160.4), 11, 3.5, shadow, 0.4 * k);
   if (man) {
     // A stronger brow and cheekbones.
     for (const s of [-1, 1]) b.spot(mid + s * 24, y(170.6), 20, 8, shadow, 0.3).spot(mid + s * 46, y(162), 16, 22, shadow, 0.3);
@@ -113,6 +118,10 @@ export function placeFace(ctx: CanvasRenderingContext2D, drawn: CanvasImageSourc
 
 /** Hair that is turning gray, in streaks. */
 const GRAYING = ['hair.halfup'];
+/** Hair whose ends are cut unevenly. */
+const UNEVEN = [...GRAYING, 'hair.sidetails'];
+/** Finer strands, for smooth hair. */
+const SMOOTH = ['hair.sidetails'];
 
 export function paintHair(ctx: CanvasRenderingContext2D, colors: PsxColors, id = ''): void {
   ctx.clearRect(0, 0, HAIR_SIZE, HAIR_SIZE);
@@ -136,7 +145,7 @@ export function paintHair(ctx: CanvasRenderingContext2D, colors: PsxColors, id =
   tail.lightTone = warm;
   tail.box(0, 0, tail.w, tail.h, dark(base, 0.12)).strokes(base, 300, 44, Math.PI / 2, undefined, 0.5);
   tail.shade([[0, -0.5], [0.16, 0], [0.32, 0.32], [0.5, 0], [0.7, 0.14], [1, -0.3]]);
-  for (const x of [6, 31, 47, 78, 99]) tail.fold([x, 8], [x + 7, 70], [x - 4, 146], 4 + (x % 3) * 2, 0.4);
+  for (const x of [6, 31, 47, 78, 99]) tail.fold([x, 8], [x + 7, 70], [x - 4, 146], 4 + (x % 3) * 2, SMOOTH.includes(id) ? 0.16 : 0.4);
   if (gray) {
     // Lighter toward the ends, which are cut unevenly.
     tail.shade([[0, 0], [1, 0]]);
@@ -146,7 +155,7 @@ export function paintHair(ctx: CanvasRenderingContext2D, colors: PsxColors, id =
     for (const x of [104, 92, 60, 24]) tail.line([[x, 10], [x + 3, 70], [x - 1, 140]], x > 100 ? 7 : 2, gray, 0.75);
   }
   tail.done();
-  if (gray) {
+  if (UNEVEN.includes(id)) {
     const [tx, ty, tw, th] = HAIR.tail;
     for (let x = 0; x < tw; x += 14) {
       ctx.save();

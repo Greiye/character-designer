@@ -3,45 +3,15 @@
  * body, so any garment fits any character. Each one stops at the edges that
  * `wear.ts` gives its shape.
  */
+import { cardigan, loafers, paintBow, paintPleats } from '../alice/psx';
 import { Brush, dark, light, mix } from './brush';
+import { ROUND_ARM, ROUND_LEG, creases, onArm, onLeg, onTorso, ribs, torsoLine, within, type Points } from './cloth';
 import { flush, type PsxColors } from './colors';
 import { paintApron, paintHorns, paintPatches } from './gear';
 import { BODY, armY, legY, skirtRegion, torsoY } from './regions';
 import type { Outfit } from './wear';
 
 type Draw = (ctx: CanvasRenderingContext2D, c: PsxColors, o: Outfit) => void;
-
-/** Brushes for a garment's part of the torso, arm and leg. */
-const onTorso = (ctx: CanvasRenderingContext2D, hem: number, seed: number) => new Brush(ctx, BODY.torso, seed, [0, torsoY(hem)]);
-const onArm = (ctx: CanvasRenderingContext2D, cuff: number, seed: number) => new Brush(ctx, BODY.arm, seed, [0, armY(cuff)]);
-const onLeg = (ctx: CanvasRenderingContext2D, from: number, to: number, seed: number) => new Brush(ctx, BODY.leg, seed, [legY(from), legY(to)]);
-
-/** Light on a round limb: the top of the arm, or the front of the leg, is at the left and right edges. */
-const ROUND_ARM = [[0, 0.2], [0.25, 0.03], [0.5, -0.42], [0.75, -0.05], [1, 0.2]] as const;
-const ROUND_LEG = [[0, 0.1], [0.25, 0], [0.5, -0.36], [0.78, -0.3], [1, 0.1]] as const;
-
-/** Ribbed knit. */
-function ribs(b: Brush, x: number, y: number, w: number, h: number, color: string): void {
-  b.box(x, y, w, h, dark(color, 0.12));
-  for (let i = x + 2; i < x + w; i += 5) b.line([[i, y], [i, y + h]], 1.6, dark(color, 0.6), 0.75).line([[i + 1.8, y], [i + 1.8, y + h]], 1, light(color, 0.4), 0.4);
-  b.line([[x, y], [x + w, y]], 1.6, dark(color, 0.75), 0.8);
-}
-
-type Points = readonly (readonly [number, number])[];
-
-/** Paints only inside an outline: necklines, armholes and leg openings. */
-function within(b: Brush, points: Points, draw: () => void): void {
-  const { ctx } = b;
-  ctx.save();
-  ctx.beginPath();
-  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.clip();
-  draw();
-  ctx.restore();
-}
-/** The same, in the torso strip's pixels across and centimeters up. */
-const torsoLine = (...points: [x: number, cm: number][]) => points.map(([x, cm]) => [x, torsoY(cm)] as const);
 
 const SWIM_TOPS = ['top.bikini', 'top.swimsuit'];
 const SWIM_BOTTOMS = ['bottom.briefs', 'bottom.sarong'];
@@ -455,6 +425,7 @@ const TOPS: Record<string, Draw> = {
     a.box(0, 0, a.w, armY(1), cloth).strokes(cloth, 60, 7, 0.4, [0, 0, a.w, armY(1)], 0.25).line([[0, armY(1)], [a.w, armY(1)]], 3, dark(cloth, 0.75));
     a.shade(ROUND_ARM, true).done();
   },
+  'top.cardigan': cardigan,
   'top.none': () => {},
 };
 
@@ -494,13 +465,6 @@ function tailored(ctx: CanvasRenderingContext2D, c: PsxColors, o: { hem: number;
   for (const [at, k] of [[19, 0.3], [24, 0.45], [28, 0.4], [40, 0.22]] as const) a.fold([6, armY(at)], [a.w / 2, armY(at + 2.2)], [a.w - 6, armY(at - 1)], 7, k);
   a.box(0, armY(47.4), a.w, 40, c.outfitSecondary).line([[0, armY(47.4)], [a.w, armY(47.4)]], 2, dark(cloth, 0.65), 0.9);
   a.shade(ROUND_ARM, true).done();
-}
-
-/** Folds every loose top has: under the arm, toward the waist and on the back. */
-function creases(b: Brush): void {
-  b.spot(46, torsoY(130), 40, 24, '#fff0d2', 0.16).spot(46, torsoY(119), 46, 11, '#170f1e', 0.24).spot(128, torsoY(126), 26, 74, '#170f1e', 0.45);
-  b.fold([104, torsoY(134)], [84, torsoY(126)], [60, torsoY(119)], 7, 0.4).fold([116, torsoY(118)], [92, torsoY(108)], [62, torsoY(102)], 8, 0.45);
-  b.fold([148, torsoY(134)], [162, torsoY(120)], [196, torsoY(110)], 7, 0.4).fold([138, torsoY(111)], [172, torsoY(102)], [220, torsoY(98)], 8, 0.45);
 }
 
 /** A print of small leaves. */
@@ -543,10 +507,10 @@ function hips(ctx: CanvasRenderingContext2D, color: string, straps: string | nul
 }
 
 /** What is seen of the legs when a skirt swings. */
-function underSkirt(ctx: CanvasRenderingContext2D, c: PsxColors, cuff: number): void {
+function underSkirt(ctx: CanvasRenderingContext2D, c: PsxColors, cuff: number, shade = 0.4): void {
   hips(ctx, c.pants, null);
   const l = onLeg(ctx, 100, cuff, 64);
-  l.box(0, 0, l.w, l.h, dark(c.pants, 0.4)).done();
+  l.box(0, 0, l.w, l.h, dark(c.pants, shade)).done();
 }
 
 const BOTTOMS: Record<string, Draw> = {
@@ -646,6 +610,7 @@ const BOTTOMS: Record<string, Draw> = {
   'bottom.pencil': (ctx, c) => underSkirt(ctx, c, 60),
   'bottom.gown': (ctx, c) => underSkirt(ctx, c, 46),
   'bottom.skirt': (ctx, c) => underSkirt(ctx, c, 60),
+  'bottom.pleated': (ctx, c) => underSkirt(ctx, c, 68, 0.12),
   'bottom.trunks': (ctx, c) => {
     const cloth = c.pants;
     hips(ctx, cloth, null);
@@ -758,6 +723,7 @@ const SHOES: Record<string, Draw> = {
     const s = new Brush(ctx, BODY.sole, 90);
     s.box(0, 0, s.w, s.h, dark(boot, 0.8)).line([[0, 46], [s.w, 46]], 3, dark(boot, 0.95)).done();
   },
+  'shoes.loafers': loafers,
   'shoes.sandals': (ctx, c) => {
     const strap = c.shoes;
     const l = onLeg(ctx, 14, 7, 69);
@@ -889,7 +855,7 @@ const COLLARS: Record<NonNullable<Outfit['collar']>, Draw> = {
   },
   stand: (ctx, c, o) => {
     const h = new Brush(ctx, BODY.scarf, 37);
-    const cloth = o.top!.id === 'top.tuxedo' ? c.accent : o.top!.id === 'top.padded' || o.top!.id === 'top.vest' ? c.outfitSecondary : c.outfitPrimary;
+    const cloth = o.top!.id === 'top.tuxedo' ? c.accent : o.top!.id === 'top.padded' || o.top!.id === 'top.vest' || o.bow ? c.outfitSecondary : c.outfitPrimary;
     h.box(0, 0, h.w, h.h, cloth).strokes(cloth, 90, 16, 0.1).shade([[0, 0.2], [0.4, 0], [1, -0.35]]);
     h.line([[0, 10], [h.w, 10]], 1.6, dark(cloth, 0.6), 0.8).line([[0, 40], [h.w, 40]], 1.6, dark(cloth, 0.6), 0.6).line([[2, 0], [2, h.h]], 3, dark(cloth, 0.65), 0.9);
     h.done();
@@ -922,9 +888,11 @@ export const paintClothes: Draw = (ctx, c, o) => {
   }
   if (o.gloves) gloves(ctx, c, o);
   if (o.top) TOPS[o.top.id]!(ctx, c, o);
-  if (o.skirt) (o.skirt === 'long' || o.skirt === 'tails' ? skirt : plainSkirt)(ctx, c, o);
+  if (o.skirt === 'pleated') paintPleats(ctx, c, skirtRegion(o.apron));
+  else if (o.skirt) (o.skirt === 'long' || o.skirt === 'tails' ? skirt : plainSkirt)(ctx, c, o);
   if (o.collar) COLLARS[o.collar](ctx, c, o);
   if (o.hair === 'hair.swept') ribbon(ctx, c, o);
+  if (o.bow) paintBow(ctx, c);
   if (o.skirt === 'tails') pouch(ctx, c, o);
   else if (o.bottom?.id === 'bottom.patched' || o.top?.id === 'top.vest') paintPatches(ctx, c);
   if (o.apron) paintApron(ctx, c, o);

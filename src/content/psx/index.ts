@@ -25,7 +25,7 @@ import { shapingOf } from '../lowpoly/figure';
 import { PSX_TINTS, psxColors } from './colors';
 import { figureOf } from './figures';
 import { SHAPE_SLOTS, psxModel } from './model';
-import { PSX_FACE_LAYOUT, PSX_MAN_LAYOUT, paintBody, paintHair, paintScalp, placeFace } from './paint';
+import { PSX_FACE_LAYOUT, PSX_MAN_LAYOUT, animeLayout, paintBody, paintHair, paintScalp, placeFace } from './paint';
 import { BODY_SIZE, HAIR_SIZE } from './regions';
 import { PSX_HAIR } from './hair';
 import { PSX_CLOTHES, outfitOf } from './wear';
@@ -240,7 +240,11 @@ export const psxPack: ThreePack = {
   tPoseAnimation: 'tPose',
   face: {
     size: 512,
-    draw: (ctx, character, options) => drawFace(ctx, character, { ...options, layout: figureOf(character.parts.body) === 'man' ? PSX_MAN_LAYOUT : PSX_FACE_LAYOUT, features: ['eyes', 'brows', 'mouth'] }),
+    draw: (ctx, character, options) => {
+      const own = figureOf(character.parts.body) === 'man' ? PSX_MAN_LAYOUT : PSX_FACE_LAYOUT;
+      const anime = character.parts.eyes === 'eyes.anime';
+      drawFace(ctx, anime ? { ...character, parts: { ...character.parts, eyes: 'eyes.wide' } } : character, { ...options, layout: anime ? animeLayout(own) : own, features: ['eyes', 'brows', 'mouth'] });
+    },
   },
   texture: {
     size: BODY_SIZE,

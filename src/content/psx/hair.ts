@@ -1,11 +1,10 @@
 /** Hairstyles: a cap over the skull, flat locks with drawn tips, and tails on spring bones. */
+import { sidetails } from '../alice/psx';
 import type { Figure } from './figures';
 import { chain, type Joint, type PsxMesh, type Vec3, type Vertex, type Weights } from './mesh';
+import { bangs, curtain, still, strands, type Style } from './locks';
 import { HAIR } from './regions';
 import { ON_HEAD, add, cap, lock, spot } from './shapes';
-
-type Style = (m: PsxMesh, joints: Joint[]) => void;
-const still = () => ON_HEAD;
 
 const fringe: Style = (m) => {
   // The fringe is swept to her left, from a parting on the right.
@@ -13,16 +12,6 @@ const fringe: Style = (m) => {
   lock(m, 1, [[1.2, 180, 8], [4, 175.4, 10], [6.4, 170, 8.8]], [5, 5.4, 3.6], [0.84, 0.3, -0.45], still);
   lock(m, 2, [[-2.4, 179.8, 8], [-4.3, 175.4, 9.8], [-5.9, 171, 9]], [4.6, 5, 3], [0.88, -0.24, 0.42], still);
   lock(m, 3, [[-1.9, 180.1, 8.2], [-1.7, 176, 11], [-2.3, 172.8, 11.5]], [3.4, 3.4, 2.4], [1, 0, 0], still);
-};
-
-const strands: Style = (m, joints) => {
-  // Long strands in front of the ears.
-  for (const side of [1, -1] as const) {
-    const path: Vec3[] = [[6.7 * side, 175.6, 5.6], [7.7 * side, 169, 5.6], [7.1 * side, 161, 6], [5.9 * side, 153, 7.2]];
-    const [a, b] = chain(joints, side > 0 ? 'strandL' : 'strandR', 'head', path.slice(1), { stiffness: 22, drag: 0.3, gravity: 0.25, maxAngle: 0.5 });
-    const w: Weights[] = [ON_HEAD, ON_HEAD, [[a!, 0.6], [b!, 0.4]], [[b!, 1]]];
-    lock(m, side > 0 ? 1 : 2, path, [3.4, 3.9, 3.2, 2.2], [0.45 * side, 0, -0.94], (i) => w[i]!);
-  }
 };
 
 const ponytail: Style = (m, joints) => {
@@ -46,27 +35,6 @@ const ponytail: Style = (m, joints) => {
     }),
   );
 };
-
-/** Straight fringe over the brows. */
-const bangs: Style = (m) => {
-  lock(m, 0, [[0, 181, 7.6], [0, 176.4, 11.2], [0, 172, 11.6]], [6, 6.6, 6], [1, 0, 0], still);
-  for (const s of [1, -1]) lock(m, s > 0 ? 1 : 2, [[3.4 * s, 180.6, 7.4], [4.6 * s, 175.8, 10], [5.4 * s, 170.8, 9.6]], [5, 5.8, 5], [0.84, 0, -0.54 * s], still);
-};
-
-/** Hair falling around the back of the head, from in front of the ears. Rows: height, half width, depth behind, where the edge is (0.5 the side of the head, 1 the middle of the back). */
-function curtain(m: PsxMesh, rows: readonly (readonly [y: number, w: number, back: number, from: number])[], w: (row: number) => Weights): void {
-  m.both(() =>
-    m.loft(
-      rows.map(([y, wide, back, from], r) =>
-        Array.from({ length: 5 }, (_, i): Vertex => {
-          const a = (from + (1 - from) * (i / 4)) * Math.PI;
-          const c = Math.cos(a);
-          return { p: [Math.sin(a) * wide, y, 0.4 + c * (c > 0 ? 9 : back)], t: spot(HAIR.tail, i / 4, 0.1 + (0.86 * r) / (rows.length - 1)), w: w(r) };
-        }),
-      ),
-    ),
-  );
-}
 
 const STYLES: Record<string, Style> = {
   'hair.crop': (m) => {
@@ -147,6 +115,7 @@ const STYLES: Record<string, Style> = {
     // The end of the knot, two crossed cards.
     for (const x of [0.75, -0.75]) lock(m, 0, [[0, 178.4, -6], [0.4, 184, -10], [-0.6, 186.6, -14.6]], [4.4, 5.8, 4.4], [x, 0.5, 0.4], still);
   },
+  'hair.sidetails': sidetails,
   'hair.swept': (m, joints) => {
     fringe(m, joints);
     strands(m, joints);

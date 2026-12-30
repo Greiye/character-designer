@@ -1,3 +1,4 @@
+import { ALICE_PARTS, SCHOOL, SCHOOL_TINTS } from '../alice/character';
 import { BODY_GROUPS, BODY_PARTS, DEFAULT_BODY } from './bodies';
 import type { PieceDef, RegistryDef } from '../../core/types';
 
@@ -224,6 +225,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'legs.tassets', slot: 'legs', label: 'Hip guards', standIn: null, pieces: leftRight('tassets', 'Hip guards') },
     { id: 'back.pack', slot: 'back', label: 'Backpack', pieces: [{ id: 'back.pack', label: 'Backpack', base: true }] },
 
+    ...ALICE_PARTS,
     ...BODY_PARTS,
 
     // Ids from v1's single accessory slot are kept so old files still load.
@@ -326,6 +328,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'streetwear', label: 'Streetwear', category: 'outfit', parts: clothes('top.hoodie', 'bottom.cargo'), tints: { outfitPrimary: '#6d7a8c', outfitSecondary: '#ffffff', pants: '#3a4150', shoes: '#e6e1d3' } },
     { id: 'turtleneck', label: 'Turtleneck', category: 'outfit', parts: clothes('top.sweater', 'bottom.fitted'), tints: { outfitPrimary: '#e6e1d3', outfitSecondary: '#c9a227', pants: '#3a4150', shoes: '#6b4423' } },
     { id: 'summer', label: 'Shirt and skirt', category: 'outfit', parts: clothes('top.shirt', 'bottom.skirt'), tints: { outfitPrimary: '#dfe4ea', outfitSecondary: '#1f4e79', pants: '#2d4a6b', shoes: '#6b4423' } },
+    { id: 'school', label: 'School uniform', category: 'outfit', parts: SCHOOL, tints: SCHOOL_TINTS },
     { id: 'dress-summer', label: 'Summer dress', category: 'outfit', ...dress('top.camisole', 'bottom.fullSkirt', '#7a6bb0', '#d8d2c0') },
     { id: 'dress-midi', label: 'Halter dress', category: 'outfit', ...dress('top.halter', 'bottom.pencil', '#1f6f78', '#2b2220') },
     { id: 'dress-gown', label: 'Evening gown', category: 'outfit', ...dress('top.halter', 'bottom.gown', '#8b1e2d', '#1a1a1a') },

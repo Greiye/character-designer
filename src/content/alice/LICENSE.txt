@@ -1,0 +1,18 @@
+The files in this folder are not CC0 like the maker's other character art.
+
+They draw a low-poly and a PSX version of "Alice Chan (Uniform ver)" 1.0.2
+by edisonlee55: her hairstyle, cardigan with bow, pleated skirt and loafers,
+her colors, and the character made from them.
+
+Original:  https://hub.vroid.com/en/characters/8722809851642259362/models/3746498118724430196
+Author:    edisonlee55, https://twitter.com/edisonlee55
+Changes:   redrawn from scratch in code for far fewer triangles, with a longer
+           skirt. No mesh, texture or other file of the original is included.
+
+License:   Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0), like
+           the original:
+           https://creativecommons.org/licenses/by-sa/4.0/
+
+If you share these parts, or a character that wears them, credit edisonlee55,
+say what you changed, and keep them under CC BY-SA. In the registry they carry
+the tag `cc-by-sa`, so tools can tell them from the CC0 parts.
