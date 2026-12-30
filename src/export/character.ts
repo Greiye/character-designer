@@ -65,6 +65,7 @@ function toon(surfaces: readonly Surface[]): Surface[] {
     if (!made.has(key)) {
       const own = material.clone();
       own.name = tone === 'hair' ? 'hair' : material.name;
+      if (own instanceof THREE.MeshStandardMaterial) Object.assign(own, { roughnessMap: null, metalnessMap: null, roughness: 1, metalness: 0 }); // toon light has no gloss
       own.userData = { toon: { ...(TOON[tone ?? ''] ?? TOON.cloth!), ...(ink ? { ink } : {}) } satisfies ToonLook };
       made.set(key, own);
     }

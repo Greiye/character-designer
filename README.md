@@ -10,7 +10,7 @@ A "create your character" editor built as a module. One character profile shows 
 - **Anime look** (`src/content/anime`): the stylized bodies and clothes with an anime head, layered hair and soft two-tone shading. No asset files of its own.
 - **Portrait look** (`src/renderers/portrait`, `src/content/portrait`): a visual-novel style bust drawn live on a canvas. It breathes, blinks, talks, and its hair sways. See [Portraits](#portraits).
 - **PSX look** (`src/content/psx`): low-poly characters in the style of late-1990s games, at most 1,357 triangles in any outfit (an apron and horns add up to 140 more). A female and a male body share one 512 px texture layout, and the hair has a 256 px texture; everything is painted in code. Tops, bottoms, shoes, gloves, scarf, hair and beard can be swapped freely: `wear.ts` says how far each garment stands off the body and where it ends, `clothes.ts` paints it (swimwear is painted only), `hair.ts` holds the hairstyles. `gear.ts` holds the apron, sewn-on patches and horns. The Wayfarer set is the original heroine's outfit; the built-in character Kazka uses them. Races change size and skin here, with pointed ears and curled horns where they have them; tusks, cat ears, tails, armor, hats, glasses and jewelry don't show in this view yet.
-- **Model view** (`src/content/vrm`): shows imported VRM avatars, such as the built-in Alice Chan. See [Imported models](#imported-models-vrm).
+- **Imported models** (`src/content/vrm`): shows imported VRM avatars, such as the built-in Alice Chan. See [Imported models](#imported-models-vrm).
 - **Backgrounds and props** (`src/content/stage`, assets in `public/stage`): nine places to stand in and things to put around the character, for every view.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes, low-poly three.js characters, canvas-drawn face decals and stats, so everything runs before real art exists.
@@ -27,7 +27,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in the stylized look; **Anime**, **Low poly**, **PSX**, **Portrait** and **2D** switch the view of the same character (drag to orbit; in **Portrait** too, dragging sideways turns the figure all the way round, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
+The demo opens in the stylized look; the list on the left (**3D Stylized**, **3D Anime/Vroid**, **3D Low Poly**, **3D Pixel** for the PSX look, **2D Vector Portrait Live2D** and **2D Pixel** for the sprites) switches the view of the same character (drag to orbit; in the portrait too, dragging sideways turns the figure all the way round, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -299,10 +299,10 @@ A 2D part that is out of frame on the character (shoes on a bust) has empty `lay
 
 ## Imported models (VRM)
 
-**Characters → Load from a file…** also takes `.vrm` files, VRM 0.x and 1.0, e.g. from VRoid Studio or VRoid Hub. The avatar becomes a character with a `model`, and opens in the **Model** view, which only shows up for such characters. The maker's clips, poses, props, expressions, talking, blinking, filters and backgrounds work on it, and its hair and clothes swing as the file says and can be pulled. Files people add stay in their browser (IndexedDB).
+**Characters → Load from a file…** also takes `.vrm` files, VRM 0.x and 1.0, e.g. from VRoid Studio or VRoid Hub. The avatar becomes a character with a `model`, and opens under **3D Anime/Vroid**, where it takes the place of the maker's anime figure (`replaces` in the demo's renderer list). The maker's clips, poses, props, expressions, talking, blinking, filters and backgrounds work on it, and its hair and clothes swing as the file says and can be pulled. Files people add stay in their browser (IndexedDB).
 
 - **Not from the maker:** the avatar has its own body, hair, clothes and colors. The tabs for those only change what the other views draw.
-- **Credit:** the line under the preview names the author and license from the file. The Model view shows it for every avatar.
+- **Credit:** the line under the preview names the author and license from the file. It shows for every avatar.
 - **Built in:** Alice Chan by [edisonlee55](https://github.com/edisonlee55/AliceChan), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), unchanged, in `public/models/alice-chan`. That folder has its own license: credit the author, and share changed versions of the model or pictures of it under the same license. It is not in the library build. To ship another avatar, give `vrmFiles` its address and add a preset with its `model` id.
 - **How it works:** `file.ts` reads both VRM versions into one description. `model.ts` bakes the meshes onto a new skeleton: T-pose, facing +z, the maker's bone names, no rotation in any bone at rest. So `retarget.ts` fits every clip as it does for the maker's own bodies. `loadVrm(data)` returns that as a `VrmModel` with no renderer in it, for exporters and games.
 - **Left out:** expressions that change colors or textures, eyes that follow a target, and swinging chest bones. The motorbike and horse are built for taller bodies, so a small avatar's hands stop short of the handlebars.
@@ -372,7 +372,7 @@ Any piece goes with any other. Armor is looks only, like stats.
 
 ## 2D sprites
 
-The **2D** view draws the low-poly character as sprites facing eight ways, so every part, color, expression, face paint, weapon, mount and clip works in 2D without drawing anything by hand. Drag, or press the arrow keys, to turn it. **Save sprite sheet** downloads a .zip with a PNG and a JSON file.
+The **2D Pixel** view draws the low-poly character as sprites facing eight ways, so every part, color, expression, face paint, weapon, mount and clip works in 2D without drawing anything by hand. Drag, or press the arrow keys, to turn it. **Save sprite sheet** downloads a .zip with a PNG and a JSON file.
 
 - **Styles:** `pixel` (hard pixels, one-pixel outline) and `smooth` (soft edges, ink lines). `size` is the height of an average character in pixels. The camera looks from the side, three-quarter or top-down.
 - **Sheet:** each clip is a block with a row per direction, `S SW W NW N NE E SE` (`S` faces the viewer, `W` the left of the screen), and a column per frame. Clips have their own frame size; `origin` is where the feet are.
@@ -449,12 +449,12 @@ const { files } = await exportCharacter(registry, pack, character, { clips: ['id
 files['kori.glb']; // Uint8Array
 ```
 
-**Stylized, Anime, Low poly, PSX, Model: a GLB.** three.js, Godot, Unreal and Blender read it as it is, Unity with its glTFast package.
+**The 3D views: a GLB.** three.js, Godot, Unreal and Blender read it as it is, Unity with its glTFast package.
 
 - **Skeleton:** the 17 VRM-named bones all looks share, unturned in the bind pose, 1 unit = 1 meter, facing +Z. So turning the bones of one character turns another the same way; only the height of the hips differs. Imported models keep all bones of their own.
 - **Animations** are glTF animations with the maker's names. `extras` (in three.js `clip.userData`) says `loop`, `next`, `hold` and `props`. They stay in place; move the character yourself.
-- **Expressions** are morph targets: `happy`, `laugh`…, plus `blink`, `mouthClosed`, `mouthA`, `mouthE`, `mouthO` for talking. The resting face is the character's own. In Low poly, PSX and Anime faces are drawn, not bent, so an expression swaps triangles: switch it between 0 and 1, one at a time.
-- **Swinging hair** has bones of its own in Low poly, PSX and Model. Their `extras.spring`, and `springColliders` on the root, are what `SpringBones` of `renderer-three` reads. Without it the hair just follows the head.
+- **Expressions** are morph targets: `happy`, `laugh`…, plus `blink`, `mouthClosed`, `mouthA`, `mouthE`, `mouthO` for talking. The resting face is the character's own. In 3D Low Poly, 3D Pixel and 3D Anime/Vroid faces are drawn, not bent, so an expression swaps triangles: switch it between 0 and 1, one at a time.
+- **Swinging hair** has bones of its own in 3D Low Poly, 3D Pixel and imported models. Their `extras.spring`, and `springColliders` on the root, are what `SpringBones` of `renderer-three` reads. Without it the hair just follows the head.
 - **Textures:** shaders are baked into ordinary textures. Clothes and armor share one, `textureSize` pixels at most.
 - **Triangles:** `detail` moves surfaces by at most about 1 mm (`balanced`) or 4 mm (`light`), and leaves faces alone.
 - **Weapons, seats and mounts** are files in `props/`. Parent one to the bone in its `extras.bone` with no offset, or to the character's root where that is `null`. The bow, lantern, horse and motorbike have clips of the same names; play both together.
@@ -465,13 +465,13 @@ files['kori.glb']; // Uint8Array
 
 - stands in a T-pose with straight legs (`src/export/tpose.ts`) and has no animations: apps bring their own;
 - has VRM's expressions, made from the maker's: `happy`/`joy` is Laugh, `relaxed`/`fun` is Happy, `ih` and `ou` are `ee` and `oh` again, less open where faces bend. Smug, Wink, Shout and Sleepy come along under their own names. Each eye blinks by itself;
-- has spring bones for long hair in every look, and bones for eyeballs in Stylized (`src/export/strands.ts`);
-- keeps the Anime look's two-tone light and ink lines, as MToon materials;
+- has spring bones for long hair in every look, and bones for eyeballs in 3D Stylized (`src/export/strands.ts`);
+- keeps the 3D Anime/Vroid look's two-tone light and ink lines, as MToon materials;
 - says who may use it. `sharing: 'me'` (the default) allows nobody but the author, `'anyone'` everybody who names them. Parts under CC BY-SA decide this themselves, and their makers are named.
 
 An imported model is handed out as the file it came from (`format: 'vrm'`), unchanged.
 
-**Portrait: PNGs**, every expression open, blinking and with four mouths, transparent and lined up; `portraits.json` lists them. **2D: a sprite sheet** with JSON, see [2D sprites](#2d-sprites).
+**2D Vector Portrait: PNGs**, every expression open, blinking and with four mouths, transparent and lined up; `portraits.json` lists them. **2D Pixel: a sprite sheet** with JSON, see [2D sprites](#2d-sprites).
 
 **Credit:** parts and models whose license asks for it carry a `credit`. It ends up in `CREDITS.txt`, in the GLB's `asset.copyright` and in its root's `extras`. Both Alices are CC BY-SA 4.0: name edisonlee55, and changed versions keep the license.
 

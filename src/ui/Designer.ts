@@ -44,6 +44,8 @@ export interface RendererOption {
    * is offered while the character is one of them, and opens for them by itself.
    */
   shows?(character: CharacterData): boolean;
+  /** Opens in place of the view with this id, under that view's button, for characters it `shows`. */
+  replaces?: string;
   /** A line over the options while this view is open, e.g. which of them it can't show. */
   note?: string;
   /** Adds an "Export for games" button to this view. Called when it is pressed, with the open renderer. */
@@ -263,10 +265,10 @@ export class Designer {
     this.collapseButton = button('', () => this.setSidebar(this.prefs.collapsed), 'cd-close-up cd-collapse');
     this.collapseButton.append(icon('sidebar'), el('span', { class: 'cd-collapse-label' }, ['Edit']));
     this.collapseButton.setAttribute('aria-controls', 'cd-panel');
-    const bar = el('div', { class: 'cd-stage-bar' }, [this.closeUp, this.optionsButton, this.viewSwitch, this.collapseButton]);
+    const bar = el('div', { class: 'cd-stage-bar' }, [this.closeUp, this.optionsButton, this.collapseButton]);
     this.credit = el('p', { class: 'cd-credit', hidden: '' });
     this.viewNote = el('p', { class: 'cd-dialog-hint cd-view-note', hidden: '' });
-    const stageWrap = el('div', { class: 'cd-stage-wrap' }, [bar, this.stage, this.credit, this.stageFooter, this.panel.element]);
+    const stageWrap = el('div', { class: 'cd-stage-wrap' }, [bar, el('div', { class: 'cd-stage-main' }, [this.viewSwitch, this.stage]), this.credit, this.stageFooter, this.panel.element]);
     this.scanInput = el('input', { type: 'file', accept: 'application/json,.json', hidden: '', 'aria-label': 'Face scan file' });
     this.scanInput.addEventListener('change', () => void this.importScan());
 
@@ -338,12 +340,13 @@ export class Designer {
     this.root.append(stageWrap, panel);
     container.appendChild(this.root);
 
-    for (const option of options.renderers) {
+    const listed = options.renderers.filter((r) => !r.replaces);
+    for (const option of listed) {
       const b = button(option.label, () => void this.useRenderer(option.id), 'cd-view-btn');
       b.dataset.renderer = option.id;
       this.viewSwitch.appendChild(b);
     }
-    if (options.renderers.length < 2) this.viewSwitch.hidden = true;
+    if (listed.length < 2) this.viewSwitch.hidden = true;
 
     const addTab = (label: string, id: string) => {
       const tab = button(label, () => this.showCategory(id), 'cd-tab');
@@ -414,17 +417,23 @@ export class Designer {
     return this.options.renderers.find((r) => r.shows?.(character))?.id;
   }
 
-  /** Offers the views that can show the character, and leaves one that can't. */
+  /** The view to open for `id`: another one may take its place for this character. */
+  private resolveView(id: string): RendererOption | undefined {
+    const character = this.store.get();
+    return this.options.renderers.find((r) => r.replaces === id && r.shows?.(character)) ?? this.options.renderers.find((r) => r.id === id);
+  }
+
+  /** Offers the views that can show the character, and leaves one that can't or that another takes the place of. */
   private syncViews(): void {
     const character = this.store.get();
-    let gone = false;
-    for (const { id, shows } of this.options.renderers) {
-      if (!shows) continue;
-      const fits = shows(character);
-      this.viewSwitch.querySelector<HTMLElement>(`[data-renderer="${id}"]`)!.hidden = !fits;
-      gone ||= !fits && id === this.rendererId;
+    for (const { id, shows, replaces } of this.options.renderers) {
+      if (shows && !replaces) this.viewSwitch.querySelector<HTMLElement>(`[data-renderer="${id}"]`)!.hidden = !shows(character);
     }
-    if (gone) void this.useRenderer(this.generalView.id);
+    const open = this.options.renderers.find((r) => r.id === this.rendererId);
+    if (!open) return;
+    const fits = !open.shows || open.shows(character);
+    const next = fits ? this.resolveView(open.id)! : this.resolveView(open.replaces ?? this.generalView.id)!;
+    if (next !== open) void this.useRenderer(next.id);
   }
 
   /** Who made what is on stage. */
@@ -438,8 +447,9 @@ export class Designer {
 
   /** Switch the preview to another renderer (e.g. '2d' or 'three'). */
   async useRenderer(id: string): Promise<void> {
-    const option = this.options.renderers.find((r) => r.id === id);
-    if (!option || id === this.rendererId) return;
+    const option = this.resolveView(id);
+    if (!option || option.id === this.rendererId) return;
+    id = option.id;
     const previous = this.rendererId;
     this.renderer?.dispose();
     this.renderer = null;
@@ -477,7 +487,7 @@ export class Designer {
       this.icons = null;
       this.drawThumbnails();
       this.setStatus(`Couldn't open the ${option.label} view: ${message(error)}`, true);
-      const next = previous && previous !== id ? previous : this.generalView.id;
+      const next = previous && this.resolveView(previous)?.id !== id ? previous : this.generalView.id;
       if (next === id) return;
       const text = this.status.textContent!;
       await this.useRenderer(next);
@@ -520,7 +530,7 @@ export class Designer {
 
   /** The 2D canvas doesn't fill the stage, so the stage takes the color too. */
   private syncBackground(): void {
-    this.stage.parentElement!.style.background = this.panel.options.background ?? '';
+    this.stage.closest<HTMLElement>('.cd-stage-wrap')!.style.background = this.panel.options.background ?? '';
   }
 
   /** Steps back through every change, Reset, Randomize and imports included. */
@@ -1550,13 +1560,13 @@ export class Designer {
   }
 
   private markView(): void {
-    const { note, gameExport } = this.options.renderers.find((r) => r.id === this.rendererId) ?? {};
+    const { note, replaces, gameExport } = this.options.renderers.find((r) => r.id === this.rendererId) ?? {};
     // Sandboxed frames can't save files.
     this.gameButton.hidden = !gameExport || this.options.download === false;
     this.viewNote.textContent = note ?? '';
     this.viewNote.hidden = !note;
     for (const b of this.viewSwitch.querySelectorAll<HTMLElement>('.cd-view-btn')) {
-      const active = b.dataset.renderer === this.rendererId;
+      const active = b.dataset.renderer === (replaces ?? this.rendererId);
       b.classList.toggle('is-active', active);
       b.setAttribute('aria-pressed', String(active));
     }
