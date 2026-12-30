@@ -59,6 +59,18 @@ interface SoleDef extends Cloth {
   /** Metres it stands out around the foot. */
   wide: number;
 }
+/** Skirts drawn taut from the waist. */
+interface PleatDef extends Cloth {
+  /** Body heights of the top and the hem. */
+  high: number;
+  low: number;
+  rows: number;
+  /** How many pleats, 0 for a plain band. */
+  pleats: number;
+  lift: number;
+  /** Metres it stands out more at the hem. */
+  flare: number;
+}
 /** Small solid shapes at a place on the body: knots and cords. */
 interface KnotDef extends Cloth {
   at: { x: number; y: number; z: number };
@@ -189,7 +201,24 @@ const coatFlap = (s: BodySpot) => min(0.034 - Math.abs(s.y - 0.845 - 0.12 * (s.z
 /** Down to the wrist, where the base ends short. */
 const coatSleeve = ({ x, along }: BodySpot) => [Math.sign(x) * 0.062 * ramp(along, 0.45, 1), 0, 0] as const;
 
+/** Full above the wrist, and gathered into the cuff. */
+const sleeveLift = (s: BodySpot) => 0.005 + 0.007 * ramp(s.along, 0.5, 0.72) - 0.01 * ramp(s.along, 0.76, 0.82);
+/** Closed around the foot, open over the instep. */
+const loafer = (s: BodySpot) => Math.max(min(s.z - 0.112, 0.2 - s.y), 0.068 - 0.1 * linear(s.z, 0.03, 0.1) * 0.12 - s.y);
+
+const PLEATED: Record<string, PleatDef> = {
+  midi: { high: 1.0, low: 0.43, rows: 12, pleats: 26, lift: 0.01, flare: 0.022, tint: 'pants', mat: 'cloth' },
+  midiWaist: { high: 1.006, low: 0.968, rows: 4, pleats: 0, lift: 0.015, flare: 0.001, tint: 'pants', mat: 'cloth', shade: 0.9 },
+  // A sweater over a high waist ends there: a band on the skirt, and the wool falls loose over it.
+  sweaterBand: { high: 1.04, low: 0.972, rows: 6, pleats: 0, lift: 0.021, flare: 0.002, tint: 'outfitPrimary', mat: 'rib', shade: 0.86 },
+};
+
 const CUTS: Record<string, CutDef> = {
+  penny: { from: 'shoes', keep: loafer, lift: 0, tint: 'shoes', mat: 'leather', fine: 2, hides: 0.01, thick: 0.004 },
+  pennyStrap: { from: 'shoes', keep: (s) => min(0.012 - Math.abs(s.z - 0.135), s.y - 0.022), lift: 0.004, tint: 'shoes', mat: 'leather', shade: 1.25, fine: 3, thick: 0.004 },
+  sweaterCuff: { from: 'under', keep: (s) => (s.along >= 0 ? (s.along - 0.805) * 0.5 : -1), lift: 0.0015, push: coatSleeve, tint: 'outfitPrimary', mat: 'rib', shade: 0.82, fine: 2 },
+  sweaterHem: { from: 'under', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 0.89, 0.93 - s.y)), lift: 0.007, tint: 'outfitPrimary', mat: 'rib', shade: 0.88, fine: 1 },
+  sweaterLoose: { from: 'under', keep: (s) => (s.along >= 0 ? (0.82 - s.along) * 0.5 : s.y - 1.0), lift: (s) => (s.along >= 0 ? sleeveLift(s) : 0.005 + 0.028 * ramp(1.17 - s.y, 0, 0.11) * ramp(s.y, 1.0, 1.04)), push: coatSleeve, tint: 'outfitPrimary', mat: 'rib', fine: 1, hides: true },
   coat: { from: 'field', keep: (s) => (s.along >= 0 ? 1 : min(s.y - 0.968, coatFront(s))), lift: 0.004, push: coatSleeve, tint: 'outfitPrimary', mat: 'canvas', fine: 1, thick: 0.006 },
   coatCuff: { from: 'fieldCuff', keep: () => 1, lift: 0.007, push: coatSleeve, tint: 'outfitSecondary', mat: 'leather', fine: 0 },
   coatLapel: { from: 'field', keep: lapel, lift: (s) => 0.009 + 0.006 * linear(Math.abs(s.x) - coatOpen(s.y), 0, 0.07), tint: 'outfitSecondary', mat: 'leather', fine: 2, thick: 0.007 },
@@ -227,7 +256,7 @@ const CUTS: Record<string, CutDef> = {
   shirt: { from: 'field', keep: sleeve(0.4), lift: -0.003, tint: 'outfitPrimary', mat: 'linen', fine: 1, hides: true },
   shirtTrim: { from: 'fieldTrim', keep: () => 1, lift: -0.003, tint: 'outfitPrimary', mat: 'linen', shade: 0.95, fine: 0 },
   shirtCollar: { from: 'fieldCollar', keep: () => 1, lift: -0.003, tint: 'outfitPrimary', mat: 'linen', shade: 0.95, fine: 0 },
-  sweater: { from: 'under', keep: (s) => (s.along >= 0 ? 1 : s.y - 0.895), lift: 0.004, tint: 'outfitPrimary', mat: 'rib', fine: 1, hides: true },
+  sweater: { from: 'under', keep: (s) => (s.along >= 0 ? (0.82 - s.along) * 0.5 : s.y - 0.895), lift: sleeveLift, push: coatSleeve, tint: 'outfitPrimary', mat: 'rib', fine: 1, hides: true },
   sweaterNeck: {
     from: 'drape', keep: (s) => (s.along >= 0 ? -1 : min(s.y - 1.462 - 0.03 * linear(-s.z, -0.05, 0.03), 0.118 - Math.abs(s.x))), tint: 'outfitPrimary', mat: 'rib', shade: 0.96,
     // Stands up along the neck, past the end of the base.
@@ -307,7 +336,7 @@ const SOLES: Record<string, SoleDef> = {
 export const CUT_GARMENTS: readonly string[] = [...Object.keys(CUTS), ...Object.keys(KNOTS), ...Object.keys(GUARDS), ...Object.keys(SOLES)];
 
 /** The asset garment one is cut from, whose cloth it moves like. */
-export const cutFrom = (name: string): string | undefined => CUTS[name]?.from;
+export const cutFrom = (name: string): string | undefined => CUTS[name]?.from ?? (PLEATED[name] && 'skirt');
 
 /** Pairs of [this body, the average one], ascending. */
 const through = (pairs: readonly (readonly [number, number])[], v: number) => {
@@ -653,6 +682,115 @@ function guard(def: GuardDef, spots: readonly BodySpot[], verts: ReadonlySet<num
   return pack(vertices, idx, def);
 }
 
+/** Metres a pleat steps in at the hem. */
+const DEEP = 0.017;
+/**
+ * A pleated skirt, drawn taut around the body: pleats fall in straight lines
+ * from the waistband over the hips, however the body curves in below them.
+ */
+function pleat(def: PleatDef, human: HumanAsset, { at }: Model, sex: Sex): GarmentData {
+  const net = human.raw('skirt.idx');
+  const heights = MEASURES[sex].y.map(([a, b]) => [b, a] as const);
+  const steps = def.pleats ? [0, 0.56, 0.78, 0.86, 0.98] : [0];
+  const count = def.pleats || 72;
+  const rows = Array.from({ length: def.rows }, (_, i) => through(heights, lerp(def.high, def.low, i / (def.rows - 1))));
+  /** Where the net crosses a height, and which of its vertices that hangs on. */
+  type Cross = { x: number; z: number; mix: [number, number][] };
+  const rings = rows.map((y) => {
+    const segments: [Cross, Cross][] = [];
+    for (let t = 0; t < net.length; t += 3) {
+      const ends: Cross[] = [];
+      for (let k = 0; k < 3; k++) {
+        const [a, b] = [net[t + k]!, net[t + ((k + 1) % 3)]!];
+        const [ya, yb] = [at[a * 3 + 1]! - y, at[b * 3 + 1]! - y];
+        if (ya > 0 === yb > 0) continue;
+        const q = ya / (ya - yb);
+        ends.push({ x: lerp(at[a * 3]!, at[b * 3]!, q), z: lerp(at[a * 3 + 2]!, at[b * 3 + 2]!, q), mix: [[a, 1 - q], [b, q]] });
+      }
+      if (ends.length === 2) segments.push([ends[0]!, ends[1]!]);
+    }
+    return segments;
+  });
+  const middle = (() => {
+    const z = rings[0]!.map(([p]) => p.z);
+    return (Math.min(...z) + Math.max(...z)) / 2;
+  })();
+  /** How far out the net is in one direction. */
+  const reach = (ring: [Cross, Cross][], a: number) => {
+    const [dx, dz] = [Math.sin(a), Math.cos(a)];
+    let best: { r: number; mix: Map<number, number> } | undefined;
+    for (const [p, q] of ring) {
+      const [cp, cq] = [p.x * dz - (p.z - middle) * dx, q.x * dz - (q.z - middle) * dx];
+      if (cp > 0 === cq > 0) continue;
+      const t = cp / (cp - cq);
+      const r = lerp(p.x, q.x, t) * dx + (lerp(p.z, q.z, t) - middle) * dz;
+      if (r <= (best?.r ?? 0)) continue;
+      const mix = new Map<number, number>();
+      for (const [end, k] of [[p, 1 - t], [q, t]] as const) for (const [v, w] of end.mix) mix.set(v, (mix.get(v) ?? 0) + w * k);
+      best = { r, mix };
+    }
+    return best!;
+  };
+  // Cloth spans hollows, around the body and down it.
+  const spans = 96;
+  const taut = rings.map((ring) => {
+    const out = Array.from({ length: spans }, (_, i) => reach(ring, (i / spans) * Math.PI * 2).r);
+    return out.map((r, i) => {
+      let wide = r;
+      for (let l = 1; l < spans / 4; l++) for (let k = 1; k < spans / 4; k++) {
+        const [p, q] = [out[(i + spans - l) % spans]!, out[(i + k) % spans]!];
+        const [u, v] = [(l / spans) * Math.PI * 2, (k / spans) * Math.PI * 2];
+        wide = Math.max(wide, (p * q * Math.sin(u + v)) / (p * Math.sin(u) + q * Math.sin(v)));
+      }
+      return wide;
+    });
+  });
+  const fall = (i: number) => {
+    const line = taut.map((row, k) => row[i]! + def.lift + (def.flare + (def.pleats && DEEP)) * (k / (def.rows - 1)));
+    for (let k = 1; k < line.length; k++) line[k] = Math.max(line[k]!, line[k - 1]!);
+    return line.map((r, k) => {
+      for (let u = 0; u < k; u++) for (let d = k + 1; d < line.length; d++) r = Math.max(r, lerp(line[u]!, line[d]!, (k - u) / (d - u)));
+      return r;
+    });
+  };
+  const falls = Array.from({ length: spans }, (_, i) => fall(i));
+  // Pleats are as wide in front as at the sides, measured halfway down.
+  const lengths = [0];
+  const half = Math.floor(def.rows / 2);
+  for (let i = 0; i < spans; i++) {
+    const [p, q] = [falls[i]![half]!, falls[(i + 1) % spans]![half]!];
+    lengths.push(lengths[i]! + Math.sqrt(p * p + q * q - 2 * p * q * Math.cos((Math.PI * 2) / spans)));
+  }
+  const around = lengths[spans]!;
+  const vertices: Vertex[] = [];
+  const idx: number[] = [];
+  const cols = count * steps.length;
+  const width = def.rows + 1;
+  for (let c = 0; c <= cols; c++) {
+    const step = c % steps.length;
+    // A fold in front of the middle, so both sides are alike there.
+    const along = (((Math.floor(c / steps.length) + steps[step]! - (def.pleats ? 0.28 : 0)) / count) * around + around) % around;
+    const i = Math.max(0, lengths.findIndex((l) => l > along) - 1);
+    const share = (along - lengths[i]!) / (lengths[i + 1]! - lengths[i]!);
+    const a = ((i + share) / spans) * Math.PI * 2;
+    const under = def.pleats && (step === 2 || step === 3) ? 1 : 0;
+    for (let k = 0; k <= def.rows; k++) {
+      const row = Math.min(k, def.rows - 1);
+      const down = row / (def.rows - 1);
+      const base = reach(rings[row]!, a);
+      const inside = k === def.rows ? 0.004 : 0;
+      const r = Math.max(base.r + 0.004, lerp(falls[i]![row]!, falls[(i + 1) % spans]![row]!, share) - under * (0.004 + DEEP * down)) - inside;
+      const off = [Math.sin(a) * (r - base.r), 0, Math.cos(a) * (r - base.r)];
+      vertices.push({ mix: base.mix, h: 0, off, uv: [(c / cols) * around, rows[row]!], ao: (step === 3 ? 125 : step === 2 ? 150 : step === 1 ? 225 : 240) * (inside ? 0.7 : 1), seams: [127, 127], keep: Math.min(0.06, rows[row]! - rows[def.rows - 1]!) });
+      if (c < cols && k < def.rows) {
+        const [p, q] = [c * width + k, (c + 1) * width + k];
+        idx.push(p, p + 1, q, q, p + 1, q + 1);
+      }
+    }
+  }
+  return pack(vertices, idx, def);
+}
+
 function tie(def: KnotDef, spots: readonly BodySpot[], verts: ReadonlySet<number>): GarmentData {
   const vertices: Vertex[] = [];
   const idx: number[] = [];
@@ -704,6 +842,7 @@ export class CutGarments {
       const spots = this.spots[sex];
       const skin = () => new Set(this.human.raw('drape.idx'));
       if (CUTS[name]) data = tailor(this.human, CUTS[name], spots, this.model(sex));
+      else if (PLEATED[name]) data = pleat(PLEATED[name], this.human, this.model(sex), sex);
       else if (KNOTS[name]) data = tie(KNOTS[name], spots, skin());
       else if (GUARDS[name]) data = guard(GUARDS[name], spots, skin());
       else if (SOLES[name]) data = sole(SOLES[name], spots, skin(), this.human.floats(`pos.${STANDARD[sex]}`));

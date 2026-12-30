@@ -162,7 +162,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'bottom.skirt', slot: 'bottom', label: 'Skirt' },
     { id: 'bottom.dress', slot: 'bottom', label: 'Dress trousers' },
     { id: 'bottom.fullSkirt', slot: 'bottom', label: 'Full skirt', ...dressy('pants') },
-    { id: 'bottom.midi', slot: 'bottom', label: 'Pleated midi skirt', standIn: 'bottom.fullSkirt' },
+    { id: 'bottom.midi', slot: 'bottom', label: 'Pleated midi skirt' },
     { id: 'bottom.pencil', slot: 'bottom', label: 'Pencil skirt', ...dressy('pants') },
     { id: 'bottom.gown', slot: 'bottom', label: 'Gown skirt', ...dressy('pants') },
     { id: 'bottom.patched', slot: 'bottom', label: 'Patched trousers', standIn: 'bottom.pants' },
@@ -196,7 +196,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'top.none', slot: 'top', label: 'No shirt', ...swimTop, ...BEACH },
 
     { id: 'shoes.basic', slot: 'shoes', label: 'Shoes' },
-    { id: 'shoes.penny', slot: 'shoes', label: 'Penny loafers', standIn: 'shoes.basic' },
+    { id: 'shoes.penny', slot: 'shoes', label: 'Penny loafers' },
     { id: 'shoes.boots', slot: 'shoes', label: 'Combat boots' },
     { id: 'shoes.leather', slot: 'shoes', label: 'Leather boots', standIn: 'shoes.boots' },
     { id: 'shoes.sandals', slot: 'shoes', label: 'Sandals', ...BEACH },
