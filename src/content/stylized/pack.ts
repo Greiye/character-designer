@@ -56,6 +56,7 @@ const HAIR: Record<string, string> = {
   // The asset has no ragged long hair; the anime look draws its own.
   'hair.mane': 'long',
   'hair.tousled': 'spiky',
+  'hair.layered': 'parted',
   'hair.crop': 'parted', 'hair.long': 'long', 'hair.spiky': 'spiky', 'hair.bob': 'bob', 'hair.twintails': 'twintails', 'hair.swept': 'swept', 'hair.buzz': 'buzz', 'hair.afro': 'buzz',
 };
 /** Styles made of loose locks, worn over the close-cut one. */
@@ -218,6 +219,13 @@ const CLOTH: { parts: string[]; net: string; legs?: boolean; point(s: ClothSpot)
     net: 'skirt.idx',
     legs: true,
     point: ({ y, hips }) => ({ slack: 0.12 * ramp(hips - 0.12 - y, 0, 0.35), inward: 0.002 }),
+  },
+  {
+    // The tails of the long coat.
+    parts: ['skirt'],
+    net: 'skirt.idx',
+    legs: true,
+    point: ({ y, hips }) => ({ slack: 0.3 * ramp(hips + 0.02 - y, 0, hips - 0.2), inward: 0.004 + 0.12 * ramp(hips - 0.2 - y, 0, 0.45) }),
   },
   {
     parts: ['robeSkirt'],

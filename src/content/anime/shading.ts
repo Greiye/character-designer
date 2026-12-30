@@ -204,7 +204,9 @@ export function hairMaterial(strands: THREE.Texture, sway: { value: THREE.Vector
       .replace(
         '#include <map_fragment>',
         `vec2 strand = texture2D(map, vMapUv).rg;
-        diffuseColor.rgb *= 0.88 + 0.24 * strand.r;
+        // Broad tones and fine drawn hairs, from dark roots to lighter ends.
+        diffuseColor.rgb *= (0.9 + 0.2 * strand.r) * mix(0.82, 1.1, smoothstep(0.0, 0.9, vMapUv.y));
+        diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(0.40, 0.33, strand.r);
         // The shine is painted: a band at one height of the head, broken up between strands.
         float shine = smoothstep(0.17, 0.12, abs(vRing - 0.6 + (strand.g - 0.5) * 0.3)) * smoothstep(0.42, 0.5, strand.g);
         vec3 bright = min(diffuseColor.rgb * 1.7 + 0.035, mix(diffuseColor.rgb, vec3(1.0), 0.6));
