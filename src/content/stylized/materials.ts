@@ -50,19 +50,23 @@ export function swayingHair<T extends THREE.Material>(material: T, sway: { value
   return material;
 }
 
-/** The vertex shader of swaying, pullable strands. `solid` keeps them out of the head by their normals. */
-export function swayShader(shader: THREE.WebGLProgramParametersWithUniforms, sway: { value: THREE.Vector3 }, pinch: HairPinch, solid: boolean): void {
+/**
+ * The vertex shader of swaying, pullable strands. `solid` keeps them out of the head by their normals.
+ * With `lag`, a later copy of the sway, the ends trail behind and clumps don't all move alike.
+ */
+export function swayShader(shader: THREE.WebGLProgramParametersWithUniforms, sway: { value: THREE.Vector3 }, pinch: HairPinch, solid: boolean, lag?: { value: THREE.Vector3 }): void {
   shader.uniforms.hairSway = sway;
+  if (lag) shader.uniforms.hairLag = lag;
   shader.uniforms.pinchAt = pinch.at;
   shader.uniforms.pinchBy = pinch.by;
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float flex;\nuniform vec3 hairSway, pinchAt, pinchBy;')
+    .replace('#include <common>', '#include <common>\nattribute float flex;\nuniform vec3 hairSway, hairLag, pinchAt, pinchBy;')
     .replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
         vec3 pinchFrom = position - pinchAt;
         float pinched = max(0.0, 1.0 - dot(pinchFrom, pinchFrom) / ${(PINCH_RADIUS ** 2).toFixed(6)});
-        vec3 swayBy = hairSway * flex + pinchBy * pinched * pinched * min(1.0, flex / ${PINCH_FLEX.toFixed(3)});
+        vec3 swayBy = ${lag ? 'mix(hairSway, hairLag, smoothstep(0.01, 0.1, flex)) * (1.0 + 0.3 * sin(position.x * 80.0 + position.z * 60.0))' : 'hairSway'} * flex + pinchBy * pinched * pinched * min(1.0, flex / ${PINCH_FLEX.toFixed(3)});
         transformed += swayBy${solid ? ' - normal * min(0.0, dot(swayBy, normal)) * 0.8' : ''};`,
     );
 }
@@ -302,7 +306,10 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
         `#include <color_fragment>
         float seams = max(groove(vStitch.y, 0.7), groove(vStitch.z, 0.7)) * detail * ${f.stitch.toFixed(2)};
         float hem = groove(vStitch.x - 17.0, 0.5) * detail * ${f.stitch.toFixed(2)};
-        float thread = (texture2D(bumpMap, vBumpMapUv).g - 0.5) * detail * ${f.heather.toFixed(2)};
+        float thread = 0.0;
+        #ifdef USE_BUMPMAP // three.js drops it for wireframes
+          thread = (texture2D(bumpMap, vBumpMapUv).g - 0.5) * detail * ${f.heather.toFixed(2)};
+        #endif
         float worn = smoothstep(4.0, 0.0, vStitch.x) * detail * ${(0.12 * f.stitch).toFixed(3)};
         // Broad brush strokes, and folds that lean warm in the light and cool in the shade.
         float brush = (sin(vShadeUv.x * 23.0 + 2.4 * sin(vShadeUv.y * 17.0)) * sin(vShadeUv.y * 29.0 + 1.9 * sin(vShadeUv.x * 13.0))) * 0.045 * detail;

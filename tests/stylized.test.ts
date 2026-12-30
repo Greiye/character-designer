@@ -191,7 +191,7 @@ describe('clothes', () => {
   });
 
   it('wears any top with any bottom and shoes, never bare', () => {
-    const chest = ['tee', 'padded', 'vestShirt', 'jacket', 'robeTop', 'under', 'field', 'shirt', 'sweater', 'hoodie', 'tank', 'swimBand', 'swimBandTrim', 'bikini', 'suit', 'suitTop', 'camisole', 'halter', 'suitJacket', 'tuxJacket'];
+    const chest = ['tee', 'padded', 'vestShirt', 'jacket', 'robeTop', 'under', 'field', 'shirt', 'sweater', 'hoodie', 'tank', 'swimBand', 'swimBandTrim', 'bikini', 'suit', 'suitTop', 'camisole', 'halter', 'suitJacket', 'tuxJacket', 'coat', 'knit'];
     const hips = ['pants', 'cargo', 'briefs', 'suit', 'trunks', 'denim', 'suitPants', 'pencil', 'gown'];
     for (const body of ['body.average', 'body.female']) {
       for (const { id: top } of registry.partsFor('top').filter((p) => p.standIn === undefined)) {

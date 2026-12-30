@@ -40,6 +40,8 @@ interface CutDef extends Cloth {
   lift: number | ((s: BodySpot) => number);
   /** Metres to move, for shapes the base doesn't have. */
   push?(s: BodySpot): readonly [number, number, number];
+  /** 0 to 1: shading drawn on it. */
+  dark?(s: BodySpot): number;
   /** How often triangles are split for round edges: all of a coarse base, or the ones along the outline. */
   fine?: number;
   /** The skin under it is left out, up to this far inside the edge (meters; true: 7 mm). */
@@ -77,7 +79,11 @@ interface GuardDef extends Cloth {
   low: number;
   high: number;
   lean: number;
+  /** How far it slants forward with the neck, per metre of height. */
+  slant?: number;
   thick: number;
+  /** Lower corners stay on, or only the one at the end. */
+  square?: boolean | 'end';
 }
 
 const min = Math.min;
@@ -152,7 +158,47 @@ const hipPlate = (low: number, high: number) => (s: BodySpot) => (s.along >= 0 ?
 const toWrist = ({ x, along }: BodySpot) => [Math.sign(x) * 0.05 * ramp(along, 0.6, 0.85), 0, 0] as const;
 const PLATE = { from: 'drape', tint: 'armor', mat: 'cracked', thick: 0.012, fine: 3 };
 
+// The long coat. It hangs open: a shaped top, and tails from the waist down in deep folds.
+/** Half the width of the opening. */
+const coatOpen = (y: number) => (y > 1 ? lerp(0.036, 0.06, linear(y, 1.1, 1.46)) : lerp(0.036, 0.085, linear(y, 1, 0.3)));
+const coatFront = ({ x, y, z }: BodySpot) => (z < 0.012 ? 1 : Math.abs(x) - coatOpen(y));
+/** Turns around the tails, 0 is the front. */
+const around = ({ x, z }: BodySpot) => Math.atan2(x, z + 0.02);
+const coatVent = (s: BodySpot) => (s.z > -0.02 ? 1 : Math.abs(s.x) - 0.03 * linear(s.y, 0.72, 0.3) + 0.5 * Math.max(0, s.y - 0.72));
+const coatTail = (s: BodySpot) => min(s.y - 0.3, 1.0 - s.y, coatFront(s), coatVent(s));
+/** 0 in the valleys to 1. The two sides differ. */
+const coatPleat = (s: BodySpot) => {
+  const a = around(s);
+  return Math.abs(Math.sin(a * 4.5 + 0.6 * Math.sin(a * 2 + 1) + 0.6 * linear(s.y, 0.3, 0.9))) ** 0.75;
+};
+/** Folds with sharp valleys that start at the waist and open toward the hem. */
+const coatFolds = (s: BodySpot) => {
+  const a = around(s);
+  const down = linear(s.y, 0.93, 0.32);
+  return 0.017 + 0.05 * down ** 1.15 + down * (0.046 * coatPleat(s) - 0.026);
+};
+/** The valleys are drawn darker, down from the belt. */
+const coatDark = (s: BodySpot) => 1 - 0.55 * (1 - linear(coatPleat(s), 0.05, 0.5)) * linear(s.y, 0.93, 0.7);
+/** A peaked lapel, widest at the chest. */
+const lapel = (s: BodySpot) => {
+  const x = Math.abs(s.x);
+  return s.z < 0.012 || s.along >= 0 ? -1 : min(coatFront(s), coatOpen(s.y) + 0.068 * linear(s.y, 1.1, 1.38) ** 0.8 - x, 1.425 + (x - 0.07) * 0.45 - s.y, 1.448 - s.y, s.y - 1.1);
+};
+const coatFlap = (s: BodySpot) => min(0.034 - Math.abs(s.y - 0.845 - 0.12 * (s.z - 0.02)), 0.062 - Math.abs(s.z - 0.012), Math.abs(s.x) - 0.1);
+
+/** Down to the wrist, where the base ends short. */
+const coatSleeve = ({ x, along }: BodySpot) => [Math.sign(x) * 0.062 * ramp(along, 0.45, 1), 0, 0] as const;
+
 const CUTS: Record<string, CutDef> = {
+  coat: { from: 'field', keep: (s) => (s.along >= 0 ? 1 : min(s.y - 0.968, coatFront(s))), lift: 0.004, push: coatSleeve, tint: 'outfitPrimary', mat: 'canvas', fine: 1, thick: 0.006 },
+  coatCuff: { from: 'fieldCuff', keep: () => 1, lift: 0.007, push: coatSleeve, tint: 'outfitSecondary', mat: 'leather', fine: 0 },
+  coatLapel: { from: 'field', keep: lapel, lift: (s) => 0.009 + 0.006 * linear(Math.abs(s.x) - coatOpen(s.y), 0, 0.07), tint: 'outfitSecondary', mat: 'leather', fine: 2, thick: 0.007 },
+  coatTail: { from: 'skirt', keep: coatTail, lift: coatFolds, dark: coatDark, tint: 'outfitPrimary', mat: 'canvas', fine: 3, thick: 0.007 },
+  coatLining: { from: 'skirt', keep: (s) => coatTail(s) - 0.004, lift: (s) => coatFolds(s) - 0.006, tint: 'accent', mat: 'cloth', shade: 0.8, fine: 3, thick: 0.001 },
+  coatFlap: { from: 'skirt', keep: coatFlap, lift: (s) => coatFolds(s) + 0.005, tint: 'outfitPrimary', mat: 'canvas', shade: 1.08, fine: 3, thick: 0.007 },
+  coatBelt: { from: 'skirt', keep: (s) => min(0.021 - Math.abs(s.y - 0.978), s.z > 0.012 ? Math.abs(s.x) - 0.082 : 1), lift: 0.023, tint: 'outfitSecondary', mat: 'leather', fine: 3, thick: 0.008 },
+  knit: { from: 'under', keep: (s) => (s.along >= 0 ? 0.9 - s.along : s.y - 0.895), lift: 0.001, tint: 'outfitSecondary', mat: 'rib', fine: 1, hides: true },
+
   plateFront: { ...PLATE, keep: frontPlate, lift: 0.024, flat: { side: 1, bend: 2.4 }, weave: 'front', thick: 0.016, fine: 3 },
   plateBack: { ...PLATE, keep: backPlate, lift: 0.024, flat: { side: -1, bend: 1.8 }, weave: 'front', thick: 0.016, fine: 3 },
   plateStrap: { from: 'drape', keep: noArms(({ x, y, z }) => (z < 0 ? -1 : min(y - 1.37, 1.485 - y, 0.012 - Math.abs(Math.abs(x) - 0.078)))), lift: 0.024, tint: 'straps', mat: 'webbing', fine: 3 },
@@ -229,10 +275,14 @@ const CUTS: Record<string, CutDef> = {
   flipStraps: { from: 'drape', keep: foot((s) => min(s.y - 0.012, 0.0075 - Math.abs(s.z - lerp(0.182, 0.085, Math.min(1, Math.abs(across(s) + 0.3) / 0.75) ** 0.85)) * 0.72)), lift: 0.004, tint: 'shoes', mat: 'rubber', fine: 3 },
 };
 
+CUTS.knitBase = { ...CUTS.sweaterNeck!, tint: 'outfitSecondary' };
+
 const cord = (side: number, long: number) => [[0, 0, 0, 0.0028, 0.0028], [side * 0.008, -0.02, 0.004, 0.0028, 0.0028], [side * 0.012, -long, 0.002, 0.0028, 0.0028], [side * 0.012, -long - 0.008, 0.002, 0.004, 0.004]] as const;
 const lump = (r: number) => [[-r, 0, 0, r * 0.35, r * 0.35], [-r * 0.6, 0, 0, r * 0.75, r * 0.7], [0, 0, 0, r * 0.95, r * 0.8], [r * 0.6, 0, 0, r * 0.75, r * 0.7], [r, 0, 0, r * 0.35, r * 0.35]] as const;
 const end = (side: number, x: number, y: number, wide: number) => [[0, 0, 0, wide * 0.4, 0.004], [side * x * 0.45, y * 0.4, 0.007, wide * 0.9, 0.004], [side * x, y, 0.003, wide, 0.0025]] as const;
 const KNOTS: Record<string, KnotDef> = {
+  coatButton0: { at: { x: 0.085, y: 1.1, z: 0.1 }, lift: 0.027, tint: 'accent', mat: 'metal', both: true, tubes: [[[0, -0.0095, 0, 0.004, 0.003], [0, -0.006, 0, 0.0095, 0.004], [0, 0.006, 0, 0.0095, 0.004], [0, 0.0095, 0, 0.004, 0.003]]] },
+  coatButton1: { at: { x: 0.08, y: 1.03, z: 0.1 }, lift: 0.027, tint: 'accent', mat: 'metal', both: true, tubes: [[[0, -0.0095, 0, 0.004, 0.003], [0, -0.006, 0, 0.0095, 0.004], [0, 0.006, 0, 0.0095, 0.004], [0, 0.0095, 0, 0.004, 0.003]]] },
   plateClasp: { at: { x: 0.078, y: 1.362, z: 0.12 }, lift: 0.05, tint: 'straps', mat: 'metal', both: true, tubes: [[[0, -0.014, 0, 0.011, 0.002], [0, -0.012, 0, 0.0135, 0.004], [0, 0.012, 0, 0.0135, 0.004], [0, 0.014, 0, 0.011, 0.002]]] },
   trunksCord: { at: { x: 0, y: 0.95, z: 0.13 }, lift: 0.011, tint: 'outfitSecondary', mat: 'webbing', tubes: [lump(0.007), cord(1, 0.075), cord(-1, 0.085)] },
   waistcoatButton: { at: { x: 0.012, y: 1.06, z: 0.13 }, lift: 0.02, tint: 'straps', mat: 'leather', tubes: [lump(0.0075), ...[0.055, -0.055, -0.11].map((dy) => lump(0.0075).map(([x, y, z, w, t]) => [x, y + dy, z, w, t] as const))] },
@@ -242,6 +292,10 @@ const KNOTS: Record<string, KnotDef> = {
 };
 
 const GUARDS: Record<string, GuardDef> = {
+  knitNeck: { at: { x: 0, y: 1.46, z: 0.004 }, from: -0.012, to: 0.512, radius: 0.07, low: -0.035, high: 0.055, lean: -0.008, thick: 0.007, square: true, tint: 'outfitSecondary', mat: 'rib' },
+  // The same around the thicker neck of the stylized look.
+  knitThroat: { at: { x: 0, y: 1.46, z: -0.018 }, from: -0.012, to: 0.512, radius: 0.079, low: -0.035, high: 0.05, lean: 0, slant: 0.42, thick: 0.007, square: true, tint: 'outfitSecondary', mat: 'rib' },
+  coatCollar: { at: { x: 0, y: 1.45, z: -0.02 }, from: 0.1, to: 0.512, radius: 0.088, low: -0.035, high: 0.075, lean: 0.03, thick: 0.007, square: 'end', tint: 'outfitPrimary', mat: 'canvas' },
   collarGuard: { at: { x: 0.12, y: 1.45, z: 0 }, from: 0.15, to: 0.36, radius: 0.13, low: -0.01, high: 0.108, lean: 0.016, thick: 0.009, tint: 'armor', mat: 'cracked' },
 };
 
@@ -502,7 +556,7 @@ function tailor(human: HumanAsset, def: CutDef, spots: readonly BodySpot[], mode
     const [x, y, z] = flat ? [0, 0, flat.side * (depth - curve(vertex))] : (def.push?.(spot) ?? [0, 0, 0]);
     const lift = typeof def.lift === 'number' ? def.lift : def.lift(spot);
     const uv = def.weave ? weaveAt(def.weave, spot, modeled(vertex)) : vertex.uv;
-    return { ...vertex, uv, h: vertex.h + lift, off: [vertex.off[0]! + x, vertex.off[1]! + y, vertex.off[2]! + z], keep: Math.min(Math.max(0, vertex.keep), own[v]!) };
+    return { ...vertex, uv, ao: vertex.ao * (def.dark?.(spot) ?? 1), h: vertex.h + lift, off: [vertex.off[0]! + x, vertex.off[1]! + y, vertex.off[2]! + z], keep: Math.min(Math.max(0, vertex.keep), own[v]!) };
   });
   const idx = out.map((v) => at.get(v)!);
   // The edge folds in, so the cloth has a thickness.
@@ -578,14 +632,14 @@ function guard(def: GuardDef, spots: readonly BodySpot[], verts: ReadonlySet<num
     const add = (t: number, up: number, out: number, ao: number) => {
       const a = lerp(def.from, def.to, t) * Math.PI * 2;
       const r = def.radius + out + def.lean * linear(up, def.low, def.high);
-      const [x, y, z] = [Math.sin(a) * r * side, def.at.y + up, Math.cos(a) * r];
+      const [x, y, z] = [Math.sin(a) * r * side, def.at.y + up, def.at.z + Math.cos(a) * r + (def.slant ?? 0) * (up - def.low)];
       return vertices.push({ mix: new Map([[near, 1]]), h: 0, off: [x - spot.x, y - spot.y, z - spot.z], uv: [a * def.radius, y], ao, seams: [127, 127], keep: 0.06 }) - 1;
     };
     // Lower corners are cut off. Rings run up the outside, over the edge and down the inside.
-    const low = (t: number) => def.low + 0.03 * Math.max(0, Math.abs(t * 2 - 1) - 0.6) / 0.4;
+    const low = (t: number) => def.low + (def.square === true || (def.square && t > 0.5) ? 0 : 0.03) * Math.max(0, Math.abs(t * 2 - 1) - 0.6) / 0.4;
     const rows = Array.from({ length: cols + 1 }, (_, i) => {
       const t = i / cols;
-      const end = i === 0 || i === cols ? 0.4 : 1;
+      const end = def.square !== true && (i === 0 || (i === cols && !def.square)) ? 0.4 : 1;
       return [[low(t), 0, 150], [low(t) + bevel, def.thick * end, 225], [def.high - bevel, def.thick * end, 245], [def.high, 0, 255], [def.high - bevel, -0.003, 190], [low(t), -0.003, 120]].map(([up, out, ao]) => add(t, up!, out!, ao!));
     });
     const face = (a: number, b: number, c: number) => (side === 1 ? idx.push(a, b, c) : idx.push(a, c, b));

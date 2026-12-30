@@ -42,6 +42,20 @@ const STYLES: Record<string, Barber> = {
     // The top is brushed up and back in three thick waves.
     for (const [a, w] of [[0.07, 3], [-0.07, 3], [0, 3.4]] as const) lock(s, b, [[a, 176.6, 1.4, w * 0.8, 1.6], [a, 179.6, 2.4, w, 2.3], [a + 0.5, 179.4, 2.1, w, 2], [a + 0.5, 175, 1.4, 0, 0]], { shade: a ? 0.94 : 1 });
   },
+  // Broad clumps falling forward from the crown, longer and shorter in turn; the ears show.
+  'hair.layered': (s, b, hat) => {
+    cap(s, b, { back: 161, grow: hat ? 0.7 : 1.5 });
+    bangs(s, b, [[-0.15, -0.185, 164.4, 2.3], [-0.09, -0.125, 169.4, 2.6], [-0.02, -0.055, 166.4, 2.8], [0.04, 0.02, 170.6, 2.4], [0.1, 0.085, 166.8, 2.6], [0.15, 0.18, 165, 2.3]], hat);
+    if (hat) return;
+    const fall = [[0.24, 170.4, 0.9], [0.32, 164, 0.96], [0.41, 160.6, 0.9], [0.5, 158.8, 0.97]] as const;
+    for (const side of [1, -1]) for (const [a, tip, shade] of fall) {
+      if (a === 0.5 && side < 0) continue;
+      lock(s, b, [[side * (a - 0.06), 179, 1.7, 2.6, 1.5], [side * (a - 0.02), 175.4, 2.6, 3.5, 2], [side * a, 169.4, 2.3, 3, 1.7], [side * (a + 0.02), tip, 1.1, 0, 0]], { shade });
+    }
+    // The crown.
+    for (const [a, turn, w] of [[0.02, -0.07, 3.2], [0.12, 0.17, 3], [-0.12, -0.2, 3], [0.36, 0.38, 3.2], [-0.36, -0.4, 3.2]] as const) lock(s, b, [[a, 180.6, 1.4, w * 0.7, 1.4], [lerp(a, turn, 0.5), 179.6, 2.7, w, 2], [turn, 176, 3.2, w * 0.8, 1.7], [turn * 1.1, 171.6, 2.6, 0, 0]], { shade: 1.02 });
+    spike(s, [-0.2, 1, -0.5], 4.6, 1.7, 0.95);
+  },
   'hair.spiky': (s, b, hat) => {
     cap(s, b, { back: 161, grow: hat ? 0.7 : 1.4 });
     bangs(s, b, [[-0.12, -0.17, 169.6, 2.7], [-0.03, -0.075, 170.6, 2.6], [0.05, 0.03, 169.8, 2.8], [0.13, 0.17, 169.4, 2.6]], hat);
