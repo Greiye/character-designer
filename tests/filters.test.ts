@@ -46,6 +46,8 @@ describe('character filters', () => {
       expect(uniforms.charFilter!.value).toBe(1);
       filters.set('sketch', 1, 1);
       expect(uniforms.charFilter!.value).toBe(4); // switches without a new shader
+      filters.set('wash', 1, 1);
+      expect(uniforms.charFilter!.value).toBe(5);
       filters.set('flat', 1, 1);
     }
   });

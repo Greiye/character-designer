@@ -4,9 +4,11 @@
  * centimeters (see `head.ts`).
  */
 import * as THREE from 'three';
-import { onSkull } from './head';
+import { onSkull, placeOn, type HeadFrame } from './head';
 
 const TURN = Math.PI / 180;
+/** How far hair stands off the head. */
+const VOLUME = 1.2;
 
 interface Lock {
   /** Degrees round the head at the root and the tip: 0 in front, 90 the left ear. */
@@ -40,6 +42,8 @@ class Hair {
   readonly color: number[] = [];
   readonly ring: number[] = [];
   readonly index: number[] = [];
+  /** Closes the back of every lock, for the line around it. */
+  readonly backs: number[] = [];
   private seed = 11;
 
   constructor(readonly hat: boolean) {}
@@ -54,11 +58,11 @@ class Hair {
 
   /** Under a hat hair lies flat; below its rim it is free again. */
   private lift(down: number, off: number): number {
-    return this.hat ? off * Math.min(1, Math.max(0.06, (down - 0.95) / 0.22)) : off;
+    return this.hat ? off * Math.min(1, Math.max(0.06, (down - 0.95) / 0.22)) : off * VOLUME;
   }
 
   lock(l: Lock): void {
-    const steps = Math.ceil(Math.abs(l.tip - l.root) * 7) + 5;
+    const steps = Math.ceil(Math.abs(l.tip - l.root) * 7) + 7;
     const path = Array.from({ length: steps + 1 }, (_, i) => {
       const t = i / steps;
       const turn = l.from + (l.to - l.from) * t ** 1.25 + (l.bow ?? 0) * Math.sin(Math.PI * t);
@@ -121,6 +125,8 @@ class Hair {
         const b = a + across + 1;
         this.index.push(a, a + 1, b, a + 1, b + 1, b);
       }
+      const [l, r, w] = [start + i * (across + 1), start + i * (across + 1) + across, across + 1];
+      this.backs.push(l, l + w, r, r, l + w, r + w);
     }
   }
 
@@ -133,8 +139,9 @@ class Hair {
         const turn = (k / cols) * Math.PI * 2;
         const f = Math.cos(turn);
         const edge = f > 0 ? side + (front - side) * Math.min(1, f * 1.5) : side + (back - side) * Math.min(1, -f * 1.6);
-        const down = (edge * r) / rows;
-        const { p, n } = onSkull(turn, down, r === rows ? 0 : 0.85, 1);
+        // A ragged hairline over the forehead.
+        const down = ((edge - (f > 0.35 && k % 2 ? 0.07 : 0)) * r) / rows;
+        const { p, n } = onSkull(turn, down, r === rows ? 0 : this.hat ? 0.25 : 0.85, 1);
         this.position.push(p.x, p.y, p.z);
         this.normal.push(n.x, n.y, n.z);
         this.uv.push((k / cols) * 3, r / rows);
@@ -192,13 +199,13 @@ class Hair {
     }));
   }
 
-  /** A stray hair standing up from the crown. */
-  cowlick(): void {
+  /** A lock standing up from the crown, along three points measured from its root. */
+  cowlick([a, b, c]: readonly (readonly [number, number, number])[] = [[0.6, 3.6, 0.8], [-2.2, 4.6, 1.6], [-5, 2.6, 2.2]], width = 0.62, out: readonly [number, number, number] = [0.1, 0.5, 0.85]): void {
     if (this.hat) return;
     const root = onSkull(0, 0, 0.6, 0).p;
-    const curve = new THREE.CubicBezierCurve3(root, root.clone().add(new THREE.Vector3(0.6, 3.6, 0.8)), root.clone().add(new THREE.Vector3(-2.2, 4.6, 1.6)), root.clone().add(new THREE.Vector3(-5, 2.6, 2.2)));
-    const points = curve.getPoints(12);
-    this.ribbon(points, points.map(() => new THREE.Vector3(0.1, 0.5, 0.85)), 0.62, 1.02, 0.4, null);
+    const curve = new THREE.CubicBezierCurve3(root, ...([a, b, c].map((v) => root.clone().add(new THREE.Vector3(...v!))) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]));
+    const points = curve.getPoints(14);
+    this.ribbon(points, points.map(() => new THREE.Vector3(...out)), width, 1.02, 0.4, null);
   }
 }
 
@@ -209,7 +216,7 @@ function layers(h: Hair, reach: number, flare: number): void {
   h.row(15, 56, (a, i) => ({ from: a, to: h.about(a, 7), root: 0.1, tip: h.about(reach - 0.5, 0.07), width: 2.5, off: [1.1, 2.25 + (i % 2) * 0.4, h.about(1.3 + flare, 0.8)], bow: h.about(0, 6), hug: 1, shade: 1 }));
 }
 
-const SHAG = [[-70, 1.6, 1.6, 2], [70, 1.58, 1.6, -2], [-58, 1.52, 1.5, 4], [58, 1.5, 1.5, -4], [-44, 1.42, 1.7, 3], [43, 1.4, 1.7, -4], [-29, 1.3, 1.7, 4], [30, 1.27, 1.7, -3], [-15, 1.3, 1.6, 3], [17, 1.2, 1.5, -4], [3, 1.48, 1.7, -5]] as const;
+const SHAG = [[-70, 1.6, 1.6, 2], [70, 1.58, 1.6, -2], [-58, 1.52, 1.5, 4], [58, 1.5, 1.5, -4], [-44, 1.42, 1.7, 3], [43, 1.4, 1.7, -4], [-29, 1.3, 1.7, 4], [30, 1.27, 1.7, -3], [-15, 1.3, 1.6, 3], [17, 1.2, 1.5, -4], [3, 1.42, 1.7, -5]] as const;
 const FRINGE = [[-70, 1.6, 1.7], [70, 1.6, 1.7], [-57, 1.42, 1.6], [57, 1.42, 1.6], [-43, 1.24, 1.8], [43, 1.25, 1.8], [-29, 1.21, 1.9], [30, 1.2, 1.9], [-15, 1.23, 1.9], [15, 1.21, 1.9], [0, 1.24, 1.9]] as const;
 
 /** Long hair: straight sheets from the crown, over the shoulder blades. */
@@ -241,6 +248,29 @@ const STYLES: Record<string, (h: Hair) => void> = {
       }
     }
     h.bangs(SHAG.map(([a, t, w, b]) => [a * 1.05, t + 0.02, w * 1.1, b] as const), 1.25);
+  },
+  // Thick, curved clumps out of a whorl on the crown: flicked tips, bangs into the eyes, a tapered nape.
+  'hair.tousled': (h) => {
+    h.cap(0.98, 1.15, 1.62);
+    const turn = (i: number) => (i % 2 ? 1 : -1);
+    h.row(13, 96, (a, i) => ({ from: a, to: h.about(a, 5), root: 0.95, tip: h.about(2 - 0.12 * (i % 2), 0.05), width: 1.9, off: [0.6, 1.2, h.about(1.2, 0.4)], bow: h.about(0, 6), hug: 0.75, shade: 0.74 + (i % 2) * 0.05, belly: 0.35 }));
+    h.row(15, 74, (a, i) => ({ from: a - turn(i) * 5, to: a + turn(i) * 6, root: 0.5, tip: h.about(1.68 - 0.1 * (i % 3), 0.05), width: 2.4, off: [0.9, 2.5, h.about(4, 0.7)], bow: turn(i) * h.about(9, 3), hug: 0.7, shade: 0.84 + (i % 2) * 0.06, belly: 0.4 }));
+    h.row(13, 62, (a, i) => ({ from: a + turn(i) * 6, to: a - turn(i) * 8, root: 0.2, tip: h.about(1.34 - 0.16 * (i % 2), 0.05), width: 3, off: [1.1, 3.6, h.about(5.6, 0.8)], bow: -turn(i) * h.about(13, 3), hug: 0.4, shade: 0.93 + (i % 2) * 0.05, belly: 0.42 }));
+    h.row(9, 48, (a, i) => ({ from: a - turn(i) * 8, to: a + turn(i) * 12, root: 0.04, tip: h.about(0.98 - 0.14 * (i % 2), 0.05), width: 3, off: [1, 4, h.about(6, 0.7)], bow: turn(i) * h.about(18, 4), hug: 0.3, shade: 0.98 + (i % 2) * 0.03, belly: 0.42 }));
+    // In front of the ears, down the cheeks.
+    for (const s of [1, -1]) for (const [a, tip, width, off, bow] of [[78, 1.6, 1.8, 2.2, 5], [66, 1.5, 1.8, 2.2, -6]] as const) {
+      h.lock({ from: s * a * 0.85, to: s * a, root: 0.25, tip, width, off: [1, 2.9, off], bow: s * bow, hug: 0.9, shade: 0.9, belly: 0.5 });
+    }
+    // No forehead shows between the bangs.
+    for (let a = -54; a <= 54; a += 12) h.lock({ from: a, to: a + 3, root: 0.5, tip: h.about(1.1, 0.04), width: 1.7, off: [0.9, 1.1, 0.7], hug: 1, shade: 0.8, belly: 0.5 });
+    h.bangs([[-55, 1.42, 2, 8], [56, 1.44, 2, -7], [-40, 1.27, 2.1, -7], [42, 1.32, 2.1, 7], [-25, 1.35, 2.2, 9], [27, 1.23, 2, -8], [-11, 1.26, 2, 8], [14, 1.33, 2, 8], [1, 1.4, 2.2, -9]], 1.5);
+    // The shorter layer over them.
+    for (const [a, tip, width, bow, off] of [[-44, 1.12, 2.4, -20, 4.8], [-12, 1.08, 2.4, 20, 3.6], [22, 1.04, 2.4, -16, 3.4], [46, 1.1, 2.4, 20, 4.8]] as const) {
+      h.lock({ from: a * 0.6, to: a, root: 0.05, tip, width, off: [1, 3.4, off], bow, hug: 0.6, shade: 1, belly: 0.45 });
+    }
+    h.cowlick([[0.4, 5.6, 0.6], [-3.4, 7.8, 1], [-7.4, 6.2, 1.4]], 1.25);
+    h.cowlick([[-0.6, 3.6, 2.6], [-2.6, 5.4, 6.4], [-5.6, 2.2, 10.4]], 1.3, [0.75, 0.6, 0.1]);
+    h.cowlick([[1, 2.8, -1.4], [4, 4.2, -4.6], [7, 0.4, -8]], 1.2, [0.6, 0.7, 0.2]);
   },
   // Long, ragged and never combed: spikes on top, layers of loose points down to the shoulder blades.
   'hair.mane': (h) => {
@@ -346,7 +376,7 @@ function beardLocks(h: Hair): void {
 }
 
 /** The mesh of a hairstyle, or of the full beard. `null` when the part has none. */
-export function hairGeometry(part: string, hat: boolean, frame: { chin: number; z: number }): THREE.BufferGeometry | null {
+export function hairGeometry(part: string, hat: boolean, frame: Pick<HeadFrame, 'chin' | 'z' | 'size'>): THREE.BufferGeometry | null {
   const h = new Hair(hat);
   if (part === 'beard.full') beardLocks(h);
   else if (STYLES[part]) STYLES[part](h);
@@ -357,10 +387,8 @@ export function hairGeometry(part: string, hat: boolean, frame: { chin: number; 
     const y = h.position[i * 3 + 1]!;
     // Meters of hair that hang free.
     flex[i] = (0.5 * Math.min(28, Math.max(0, 14 - y))) / 100;
-    h.position[i * 3] = h.position[i * 3]! / 100;
-    h.position[i * 3 + 1] = y / 100 + frame.chin;
-    h.position[i * 3 + 2] = h.position[i * 3 + 2]! / 100 + frame.z;
   }
+  placeOn(frame, h.position);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(h.position, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(h.normal, 3));
@@ -369,5 +397,14 @@ export function hairGeometry(part: string, hat: boolean, frame: { chin: number; 
   g.setAttribute('ring', new THREE.Float32BufferAttribute(h.ring, 1));
   g.setAttribute('flex', new THREE.BufferAttribute(flex, 1));
   g.setIndex(h.index);
+  g.userData.ink = [...h.index, ...h.backs];
+  return g;
+}
+
+/** The same points with the triangles for the line around the shape: locks closed at the back, a head without the inside of its ears. */
+export function inkGeometry(shape: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(shape.attributes)) g.setAttribute(name, attribute);
+  g.setIndex(shape.userData.ink as number[]);
   return g;
 }

@@ -6,7 +6,7 @@ export const TEXTURE_STYLES = ['flat', 'gradient', 'patterned', 'painted'] as co
 export type TextureStyle = (typeof TEXTURE_STYLES)[number];
 
 /** How the 3D looks are drawn: `none` is each look's own light. */
-export const CHARACTER_FILTERS = ['none', 'flat', 'cel', 'comic', 'sketch', 'pixel'] as const;
+export const CHARACTER_FILTERS = ['none', 'flat', 'cel', 'comic', 'sketch', 'wash', 'pixel'] as const;
 export type CharacterFilter = (typeof CHARACTER_FILTERS)[number];
 
 /**
