@@ -89,8 +89,8 @@ void main() {
     vec2 recede = - vec2( abs( r.z ) < abs( l.z ) ? r.z : l.z, abs( u.z ) < abs( d.z ) ? u.z : d.z ) / texel;
     vec2 one = toward * wide / lens;
     vec2 two = vec2( - toward.x, 0.25 * toward.y ) * wide * 0.55 / lens;
-    float edge = smoothstep( 0.03, 0.09, distanceAt( vUv + one ) - z - 1.5 * max( 0.0, dot( recede, one ) ) );
-    float other = smoothstep( 0.03, 0.09, distanceAt( vUv + two ) - z - 1.5 * max( 0.0, dot( recede, two ) ) );
+    float edge = smoothstep( 0.12, 0.26, distanceAt( vUv + one ) - z - 1.5 * max( 0.0, dot( recede, one ) ) );
+    float other = smoothstep( 0.12, 0.26, distanceAt( vUv + two ) - z - 1.5 * max( 0.0, dot( recede, two ) ) );
     // Not on the scenery.
     float grazing = ( 1.0 - 0.55 * smoothstep( 0.2, 0.9, normal.z ) ) * smoothstep( 8.0, 6.5, z );
     rgb += edge * grazing * ( rgb * 1.1 + 0.10 ) * vec3( 0.92, 1.0, 1.16 );

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PartRegistry, checkCoverage, createCharacter } from '../src/core';
 import { PLACEHOLDER_EXPRESSIONS, placeholderRegistry } from '../src/content/placeholder';
 import { FACE_ATLAS, atlasKey, faceCells } from '../src/content/anime/face';
+import { creaseAttribute, creases, paintFolds } from '../src/content/anime/folds';
 import { ANIME_HAIR, hairGeometry, inkGeometry } from '../src/content/anime/hair';
 import { EYE_X, EYE_Y, headGeometry, onSkull } from '../src/content/anime/head';
 import { animePhysique, belowHead, headFrame, shadeAnime, slimBody } from '../src/content/anime/look';
@@ -82,6 +83,34 @@ describe('anime light', () => {
     const shader = { vertexShader, fragmentShader, uniforms: {} };
     material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
     for (const piece of ['float lamp = 0.0;', 'lamp = 1.0;\ngetPointLightInfo(', 'lamp = 0.0;\ngetDirectionalLightInfo(', 'if (lamp > 0.5) lit *=']) expect(shader.fragmentShader).toContain(piece);
+  });
+});
+
+describe('drawn folds', () => {
+  it('are for cloth that creases, not for plates and leather', () => {
+    expect(creases('field', 'canvas')).toBe('top');
+    expect(creases('pants', 'cloth')).toBe('bottom');
+    expect(creases('field', 'leather')).toBeUndefined();
+    expect(creases('chest', 'plate')).toBeUndefined();
+  });
+
+  it('are measured on the trunk or on the arm, never between the two', () => {
+    const spots = [{ x: 0.1, y: 1.2, z: 0.05, along: -1 }, { x: 0.4, y: 1.3, z: 0, along: 0.5 }];
+    // One vertex mostly on the trunk, one mostly on the arm.
+    const crease = creaseAttribute([0, 1, 0, 0, 1, 0, 1, 1], [200, 55, 0, 0, 200, 55, 0, 0], spots, [0, 0, 0.03, 0.04]);
+    expect(Array.from(crease.array).map((v) => +v.toFixed(3))).toEqual([0.1, 1.2, 0.05, 0, 0.5, 0.04, 0.03, 1]);
+  });
+
+  it('keep what the material already does', () => {
+    const material = new THREE.MeshStandardMaterial();
+    let before = 0;
+    material.onBeforeCompile = () => void before++;
+    paintFolds(material, 'bottom');
+    const shader = { vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader, uniforms: {} };
+    material.onBeforeCompile(shader as never, null as never);
+    expect(before).toBe(1);
+    expect(shader.vertexShader).toContain('vCrease = crease;');
+    expect(shader.fragmentShader).toContain('legFolds(onBody)');
   });
 });
 

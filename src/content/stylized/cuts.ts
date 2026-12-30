@@ -348,6 +348,12 @@ const GUARDS: Record<string, GuardDef> = {
   collarGuard: { at: { x: 0.12, y: 1.45, z: 0 }, from: 0.15, to: 0.36, radius: 0.13, low: -0.01, high: 0.108, lean: 0.016, thick: 0.009, tint: 'armor', mat: 'cracked' },
 };
 
+/** The neck of the female bodies is slimmer and stands further forward of the outlines, see `MEASURES`. */
+const onFemale = (def: GuardDef): GuardDef => ({ ...def, at: { ...def.at, y: def.at.y + 0.016, z: def.at.z + 0.042 }, radius: def.radius * 0.87, high: def.high - 0.008 });
+
+GUARDS.sweaterRoll = { ...GUARDS.knitNeck!, tint: 'outfitPrimary' };
+GUARDS.sweaterThroat = { ...GUARDS.knitThroat!, tint: 'outfitPrimary' };
+
 const SOLES: Record<string, SoleDef> = {
   sandalSole: { thick: 0.013, wide: 0.006, tint: 'shoes', mat: 'leather', shade: 0.62 },
 };
@@ -754,7 +760,7 @@ export class CutGarments {
       const skin = () => new Set(this.human.raw('drape.idx'));
       if (CUTS[name]) data = tailor(this.human, CUTS[name], spots, this.model(sex));
       else if (KNOTS[name]) data = tie(KNOTS[name], spots, skin());
-      else if (GUARDS[name]) data = guard(GUARDS[name], spots, skin());
+      else if (GUARDS[name]) data = guard(sex === 'f' && /^(knit|sweater|coat)/.test(name) ? onFemale(GUARDS[name]) : GUARDS[name], spots, skin());
       else if (SOLES[name]) data = sole(SOLES[name], spots, skin(), this.human.floats(`pos.${STANDARD[sex]}`));
       else return null;
       this.made.set(key, data);
