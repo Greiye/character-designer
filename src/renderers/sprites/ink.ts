@@ -12,8 +12,11 @@ import * as THREE from 'three';
 export const SPRITE_STYLES = ['pixel', 'smooth'] as const;
 export type SpriteStyle = (typeof SPRITE_STYLES)[number];
 
+/** `plate` is for tracing: one sample per pixel, hard edges, lines as wide as asked. */
+export type InkStyle = SpriteStyle | 'plate';
+
 /** Samples across one sprite pixel. */
-export const SAMPLES: Record<SpriteStyle, number> = { pixel: 4, smooth: 3 };
+export const SAMPLES: Record<InkStyle, number> = { pixel: 4, smooth: 3, plate: 1 };
 
 /** Widest ink line, in samples. */
 const MAX_RADIUS = 5;
@@ -149,7 +152,7 @@ export class InkPress {
   private readonly ambient = new THREE.AmbientLight(0xffffff, Math.PI);
   private readonly sun = new THREE.DirectionalLight(0xffffff, Math.PI);
   private targets: { key: string; color: THREE.WebGLRenderTarget; lit: THREE.WebGLRenderTarget; cell: THREE.WebGLRenderTarget; inked: THREE.WebGLRenderTarget; printed: THREE.WebGLRenderTarget } | null = null;
-  private passes: { style: SpriteStyle; gather: THREE.ShaderMaterial; ink: THREE.ShaderMaterial; print: THREE.ShaderMaterial } | null = null;
+  private passes: { style: InkStyle; gather: THREE.ShaderMaterial; ink: THREE.ShaderMaterial; print: THREE.ShaderMaterial } | null = null;
 
   constructor() {
     this.gl = new THREE.WebGLRenderer({ antialias: false, alpha: true });
@@ -163,7 +166,7 @@ export class InkPress {
    * character to the light, in world space; `line` is the ink line's width in
    * sprite pixels (0 for none; `pixel` always draws one pixel).
    */
-  async draw(scene: THREE.Scene, camera: THREE.OrthographicCamera, size: CellSize, style: SpriteStyle, line: number, light: THREE.Vector3): Promise<Uint8Array> {
+  async draw(scene: THREE.Scene, camera: THREE.OrthographicCamera, size: CellSize, style: InkStyle, line: number, light: THREE.Vector3): Promise<Uint8Array> {
     const { gl } = this;
     const targets = this.prepare(size, style);
     const { gather, ink, print } = this.passes!;
@@ -188,7 +191,7 @@ export class InkPress {
     ink.uniforms.tCell!.value = targets.cell.texture;
     (ink.uniforms.size!.value as THREE.Vector2).set(targets.cell.width, targets.cell.height);
     ink.uniforms.outline!.value = line ? 1 : 0;
-    ink.uniforms.radius!.value = style === 'pixel' ? 1 : Math.min(MAX_RADIUS, line * SAMPLES.smooth);
+    ink.uniforms.radius!.value = style === 'pixel' ? 1 : Math.min(MAX_RADIUS, line * SAMPLES[style]);
     this.run(ink, targets.inked);
     print.uniforms.tCell!.value = targets.inked.texture;
     this.run(print, targets.printed);
@@ -204,7 +207,7 @@ export class InkPress {
     this.gl.render(this.quad, this.flat);
   }
 
-  private prepare(size: CellSize, style: SpriteStyle) {
+  private prepare(size: CellSize, style: InkStyle) {
     const n = SAMPLES[style];
     const gatherBy = style === 'pixel' ? n : 1;
     const printBy = style === 'pixel' ? 1 : n;

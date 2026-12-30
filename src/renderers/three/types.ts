@@ -222,6 +222,8 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
     /** Framing for `focus('head')`. */
     head?: { position: [number, number, number]; target: [number, number, number] };
   };
+  /** The slot a mesh of the body belongs to, by its name, where a pack builds clothes into the body's own group. `head` for the face. */
+  slotOf?(mesh: string, character: CharacterData): string | undefined;
   /** How to picture the options of each slot, for icons in this look's own style. */
   icons?: Record<SlotId, IconShot>;
   /** Attach points for accessories, and for games to hang their own things on. */

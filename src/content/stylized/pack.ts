@@ -52,7 +52,7 @@ import type { FaceFit } from '../skin/face';
 import { SkinLayer } from '../skin/layer';
 import { bareSkin, paintSkin } from './skin';
 import { FEMALE_SOFT_BODIES, SoftCage } from './soft';
-import { WORN_PARTS, WORN_SLOTS, dress, ramp, showsSkin, type BodySpot, type Outfit } from './wear';
+import { WORN_PARTS, WORN_SLOTS, dress, garmentSlot, ramp, showsSkin, type BodySpot, type Outfit } from './wear';
 
 /** Hair and beard parts, and the models they wear. */
 const HAIR: Record<string, string> = {
@@ -1586,6 +1586,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       head: options.anime ? { position: [0.16, 1.69, 1.28], target: [0, 1.655, 0.03] } : { position: [0.16, 1.62, 1.12], target: [0, 1.585, 0.03] },
     },
     standardMaterials: true,
+    slotOf: (mesh, character) => (/^(g|q)\./.test(mesh) ? (garmentSlot(mesh.replace(/^g\./, ''), character.parts) ?? 'top') : /^face/.test(mesh) ? 'head' : /^(hair|brows|beard|lashes)/.exec(mesh)?.[1]),
     icons: OPTION_SHOTS,
     anchors,
     idleAnimation: 'idle',
