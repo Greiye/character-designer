@@ -49,6 +49,12 @@ export interface VrmToon {
   shadeMap?: number;
   emissive?: number[];
   emissiveMap?: number;
+  normalMap?: number;
+  normalScale: number;
+  /** Light along the silhouette. The multiply texture dims it and, in VRM 1.0, the matcap. */
+  rim?: { color: number[]; power: number; lift: number; map?: number };
+  /** Picture of a lit ball, added by which way the surface faces the viewer. */
+  matcap?: { map: number; color: number[] };
   /** N·L below `from` is shaded, above `to` lit. */
   from: number;
   to: number;
@@ -205,6 +211,10 @@ function readV0(json: Json, vrm: Json): VrmInfo {
       shadeMap: t._ShadeTexture,
       emissive: v._EmissionColor,
       emissiveMap: t._EmissionMap,
+      normalMap: t._BumpMap,
+      normalScale: f._BumpScale ?? 1,
+      rim: rimOf(v._RimColor, f._RimFresnelPower ?? 1, f._RimLift ?? 0, t._RimTexture),
+      ...(t._SphereAdd !== undefined ? { matcap: { map: t._SphereAdd, color: [1, 1, 1] } } : {}),
       from: shift,
       to: 1 + (shift - 1) * (f._ShadeToony ?? 0.9),
       alpha: mode >= 2 ? 'BLEND' : mode === 1 ? 'MASK' : 'OPAQUE',
@@ -221,6 +231,10 @@ function readV0(json: Json, vrm: Json): VrmInfo {
     credit: creditOf(title, text(meta.author), link(meta.reference) ?? link(meta.contactInformation), license, licenseUrl ?? link(meta.otherLicenseUrl)),
   };
 }
+
+/** Kept when black too if it has a texture, since that also dims the matcap. */
+const rimOf = (color: number[] = [0, 0, 0], power: number, lift: number, map?: number): VrmToon['rim'] =>
+  color[0]! + color[1]! + color[2]! > 0 || map !== undefined ? { color, power, lift, map } : undefined;
 
 // ---------------------------------------------------------------- VRM 1.0
 
@@ -294,6 +308,10 @@ function readV1(json: Json, ext: Json): VrmInfo {
       shadeMap: m.shadeMultiplyTexture?.index,
       emissive: material.emissiveFactor,
       emissiveMap: material.emissiveTexture?.index,
+      normalMap: material.normalTexture?.index,
+      normalScale: material.normalTexture?.scale ?? 1,
+      rim: rimOf(m.parametricRimColorFactor, m.parametricRimFresnelPowerFactor ?? 5, m.parametricRimLiftFactor ?? 0, m.rimMultiplyTexture?.index),
+      ...(m.matcapTexture ? { matcap: { map: m.matcapTexture.index as number, color: m.matcapFactor ?? [1, 1, 1] } } : {}),
       from: toony - 1 - shift,
       to: 1 - toony - shift,
       alpha: material.alphaMode ?? 'OPAQUE',

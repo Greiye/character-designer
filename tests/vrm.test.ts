@@ -143,6 +143,10 @@ describe('reading VRM files', () => {
     expect(Object.keys(info.presets).sort()).toEqual(['aa', 'angry', 'blink', 'blinkLeft', 'blinkRight', 'ee', 'happy', 'ih', 'oh', 'ou', 'relaxed', 'sad', 'surprised']);
     expect(info.presets.happy!.map((b) => b.part)).toEqual([undefined, 'eyes', 'mouth']);
     expect(info.toons.every(Boolean)).toBe(true);
+    // Hair relief, a rim light and a sheen are part of her look.
+    for (const toon of info.toons) expect(toon!.normalMap).toBeGreaterThanOrEqual(0);
+    expect(info.toons.filter((t) => t!.rim)).toHaveLength(9);
+    expect(info.toons.filter((t) => t!.matcap)).toHaveLength(15);
   });
 
   it('reads VRM 1.0, and only links to https addresses', () => {

@@ -330,6 +330,7 @@ export class ThreeRenderer implements CharacterRenderer {
     } else this.camera.lookAt(target);
     this.following = 0.4;
     this.followPose(0);
+    this.springs.reset(); // hair swings by how the camera sees it move, and this was a jump
     this.requestFrame();
   }
 

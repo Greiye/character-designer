@@ -304,7 +304,7 @@ A 2D part that is out of frame on the character (shoes on a bust) has empty `lay
 - **Credit:** the line under the preview names the author and license from the file. The Model view shows it for every avatar.
 - **Built in:** Alice Chan by [edisonlee55](https://github.com/edisonlee55/AliceChan), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), unchanged, in `public/models/alice-chan`. That folder has its own license: credit the author, and share changed versions of the model or pictures of it under the same license. It is not in the library build. To ship another avatar, give `vrmFiles` its address and add a preset with its `model` id.
 - **How it works:** `file.ts` reads both VRM versions into one description. `model.ts` bakes the meshes onto a new skeleton: T-pose, facing +z, the maker's bone names, no rotation in any bone at rest. So `retarget.ts` fits every clip as it does for the maker's own bodies. `loadVrm(data)` returns that as a `VrmModel` with no renderer in it, for exporters and games.
-- **Left out:** normal maps, rim light and matcaps of the toon material, expressions that change colors or textures, eyes that follow a target, and swinging chest bones. The motorbike and horse are built for taller bodies, so a small avatar's hands stop short of the handlebars.
+- **Left out:** expressions that change colors or textures, eyes that follow a target, and swinging chest bones. The motorbike and horse are built for taller bodies, so a small avatar's hands stop short of the handlebars.
 
 ```ts
 import { vrmFiles, vrmPack } from '@greiye/character-designer/content/vrm';

@@ -38,20 +38,47 @@ export function toonMaterial(def: VrmToon, texture: GetTexture, base: THREE.Text
     opacity: def.alpha === 'BLEND' ? (def.color?.[3] ?? 1) : 1,
     depthWrite: def.depthWrite,
   });
+  // The files have no tangents, and glTF's green points up: three.js wants it turned then, as its own loader does.
+  material.normalMap = texture(def.normalMap);
+  material.normalScale.set(def.normalScale, -def.normalScale);
+  const { rim, matcap } = def;
+  const rimMap = texture(rim?.map, true);
+  const ball = texture(matcap?.map, true);
   const uniforms = {
+    rimColor: { value: color(rim?.color, def.srgb, 0) },
+    rimShape: { value: new THREE.Vector2(Math.max(rim?.power ?? 1, 1e-5), rim?.lift ?? 0) },
+    rimMap: { value: rimMap },
+    matcapColor: { value: color(matcap?.color, def.srgb) },
+    matcapMap: { value: ball },
     toonShade: { value: color(def.shade, def.srgb) },
     toonShadeMap: { value: texture(def.shadeMap, true) },
     toonEdge: { value: new THREE.Vector2(def.from, def.to) },
   };
   const mapped = !!map && !!uniforms.toonShadeMap.value;
+  const dimmed = !!map && !!rimMap;
+  const edge = rim || ball
+    ? /* glsl */ `#include <emissivemap_fragment>
+{
+  vec3 toView = normalize( vViewPosition );
+  vec3 shine = rimColor * pow( saturate( 1.0 - dot( normal, toView ) + rimShape.y ), rimShape.x );
+  ${ball ? `vec3 ballX = normalize( vec3( toView.z, 0.0, - toView.x ) );
+  shine += matcapColor * texture2D( matcapMap, vec2( dot( ballX, normal ), - dot( cross( toView, ballX ), normal ) ) * 0.5 + 0.5 ).rgb;` : ''}
+  ${dimmed ? 'shine *= texture2D( rimMap, vMapUv ).rgb;' : ''}
+  #ifdef CHAR_FILTER
+    if ( charFilter > 1 ) shine = vec3( 0.0 ); // filters draw their own
+  #endif
+  totalEmissiveRadiance += shine;
+}`
+    : '#include <emissivemap_fragment>';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 toonShade;\nuniform sampler2D toonShadeMap;\nuniform vec2 toonEdge;\nvec3 toonShaded;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 toonShade;\nuniform sampler2D toonShadeMap;\nuniform vec2 toonEdge;\nuniform vec3 rimColor;\nuniform vec2 rimShape;\nuniform sampler2D rimMap;\nuniform vec3 matcapColor;\nuniform sampler2D matcapMap;\nvec3 toonShaded;')
       .replace('#include <map_fragment>', `#include <map_fragment>\ntoonShaded = toonShade${mapped ? ' * texture2D( toonShadeMap, vMapUv ).rgb' : ''};`)
+      .replace('#include <emissivemap_fragment>', edge)
       .replace('#include <lights_lambert_pars_fragment>', TOON_LIGHT);
   };
-  material.customProgramCacheKey = () => `vrm-toon:${mapped}`;
+  material.customProgramCacheKey = () => `vrm-toon:${[mapped, dimmed, !!rim, !!ball]}`;
   return material;
 }
 
