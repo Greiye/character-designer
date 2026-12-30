@@ -1,5 +1,5 @@
 /**
- * The low-poly anime look: a doll of about 300 triangles with everything else
+ * The low-poly anime look: a doll of about 350 triangles with everything else
  * painted on. Large eyes, hair in clumps, clothes with hard cel shadows, no
  * light, a thin dark outline. It wears what the PSX look wears, on the same
  * texture layout and the same bones.

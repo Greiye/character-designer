@@ -130,12 +130,17 @@ export function head(m: PsxMesh, face: FaceTable, ears: Vec3 | null, bare: boole
       ),
     axis,
   );
-  // Behind the cheek and under the jaw to the neck, under the hair.
-  const back = [2, 3, 4].map((r): [Vec3, Vec3] => {
+  // Behind the cheek and around the nape, under the hair: without it the face shows from inside.
+  const back = [2, 3, 4].map((r): Vec3[] => {
     const [y, w, , side] = face[r]!;
-    return [[w, y + JAW[r]!, side], [w * 0.88, y + JAW[r]! + 1, side - 7]];
+    const [narrow, deep] = r < 4 ? [0.8, 7] : [0.62, 5.4]; // the top stays inside the hair
+    return [[w, y + JAW[r]!, side], [w * narrow, y + JAW[r]! + 1, side - deep], [0, y + JAW[r]! + 1, side - 8.4]];
   });
-  m.both(() => m.loft([[[3.2, 158, 1.4], [3.2, 158, -3]] as [Vec3, Vec3], ...back].map((row, r) => row.map((p, i): Vertex => ({ p, t: [axis + 80 + 26 * i, r ? (FACE_TOP - p[1]) * FACE_SCALE : 231], w: ON_HEAD })))), axis);
+  const behind = [[[3.2, 158, 1.4], [3.2, 158, -3], [0, 158, -4]] as Vec3[], ...back].map((row, r) => row.map((p, i): Vertex => ({ p, t: [axis + 80 + 26 * Math.min(i, 1), r ? (FACE_TOP - p[1]) * FACE_SCALE : 231], w: ON_HEAD })));
+  m.both(() => {
+    m.loft(behind.map((row) => row.slice(0, 2)));
+    m.loft(behind.slice(0, 3).map((row) => row.slice(1)));
+  }, axis);
   if (!bare && !ears) return;
   const ear = (p: Vec3, u: number): Vertex => ({ p, t: [axis + EAR_X + u, (FACE_TOP - Math.min(170.4, p[1])) * FACE_SCALE], w: ON_HEAD });
   const tip: Vec3 = ears ? add([9, 169.4, -1.6], ears) : [9.7, 170, -2.4];
