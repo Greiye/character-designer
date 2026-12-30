@@ -9,6 +9,7 @@ const INK: Partial<Record<CharacterFilter, number>> = { cel: 1.5, comic: 2.4, sk
 const PIXEL_SIZE = 4;
 
 const FRAGMENT_PARS = /* glsl */ `
+#define CHAR_FILTER
 uniform int charFilter;
 uniform float charFilterScale;
 uniform float charFilterBrightness;

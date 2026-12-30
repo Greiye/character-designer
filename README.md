@@ -10,6 +10,7 @@ A "create your character" editor built as a module. One character profile shows 
 - **Anime look** (`src/content/anime`): the stylized bodies and clothes with an anime head, layered hair and soft two-tone shading. No asset files of its own.
 - **Portrait look** (`src/renderers/portrait`, `src/content/portrait`): a visual-novel style bust drawn live on a canvas. It breathes, blinks, talks, and its hair sways. See [Portraits](#portraits).
 - **PSX look** (`src/content/psx`): low-poly characters in the style of late-1990s games, at most 1,357 triangles in any outfit (an apron and horns add up to 140 more). A female and a male body share one 512 px texture layout, and the hair has a 256 px texture; everything is painted in code. Tops, bottoms, shoes, gloves, scarf, hair and beard can be swapped freely: `wear.ts` says how far each garment stands off the body and where it ends, `clothes.ts` paints it (swimwear is painted only), `hair.ts` holds the hairstyles. `gear.ts` holds the apron, sewn-on patches and horns. The Wayfarer set is the original heroine's outfit; the built-in character Kazka uses them. Races change size and skin here, with pointed ears and curled horns where they have them; tusks, cat ears, tails, armor, hats, glasses and jewelry don't show in this view yet.
+- **Model view** (`src/content/vrm`): shows imported VRM avatars, such as the built-in Alice Chan. See [Imported models](#imported-models-vrm).
 - **Backgrounds and props** (`src/content/stage`, assets in `public/stage`): nine places to stand in and things to put around the character, for every view.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes, low-poly three.js characters, canvas-drawn face decals and stats, so everything runs before real art exists.
@@ -53,6 +54,7 @@ Entry points:
 | `@greiye/character-designer/content/psx` | PSX 3D pack |
 | `@greiye/character-designer/content/stylized` | stylized 3D pack, face scan reader and store |
 | `@greiye/character-designer/stylized/*` | its asset files (about 19 MB), to serve from your own site |
+| `@greiye/character-designer/content/vrm` | imported VRM avatars (`vrmPack`, `vrmFiles`, `loadVrm`) |
 | `@greiye/character-designer/content/stage` | backgrounds, props and scenery |
 | `@greiye/character-designer/stage/*` | their models and pictures (about 5 MB), to serve from your own site |
 
@@ -191,6 +193,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
 - `shape` (v3) holds the face and [body](#body-types-and-proportions) sliders, `-1` to `1`; sliders at 0 are left out.
 - `skin` is optional: tattoos, scars, freckles, moles and makeup, see [Skin details and makeup](#skin-details-and-makeup). Files without it load as before.
 - `likeness` (v3) names the face scan the stylized look wears: `{ "id": "me", "name": "Me" }`. The scan itself is never in the file.
+- `model` is optional and names an imported model: `{ "id": "alice-chan", "name": "Alice Chan" }`. The model file is never in the JSON.
 - `check` (v2) is a checksum of everything else, written on export. `importCharacter` returns `integrity: 'ok' | 'modified' | 'unsealed'`. A `modified` file was hand-edited after export: it **still loads**, and the designer shows an "Edited outside the designer" tag. Anyone can recompute the checksum, so treat it as a tamper hint between friends, not security.
 - v1 and v2 files load and upgrade. The old single `accessory` slot moves to its new area slot (a part saved under a slot the registry no longer has follows the part to its new slot).
 - Changing the format: bump `CHARACTER_VERSION` and add a step to `migrations` in `src/core/schema.ts`. Old files then upgrade on import.
@@ -289,9 +292,27 @@ A 2D part that is out of frame on the character (shoes on a bust) has empty `lay
 
 **Characters**, next to the name, opens a window to load a character that ships with the maker, one saved in this browser, or a file. Loading replaces the character being edited; **Undo** brings it back.
 
-- **Built in:** `PLACEHOLDER_CHARACTERS` in `src/content/placeholder/characters.ts`, now Alice (low poly), Kori, Red Armor and Kazka. To add one, make it in the maker, press **Export JSON** and paste the file's contents as the `character` of a new entry, with an `id`, a `name` and a line of `description`. `view` opens it in the look that draws it best. `tests/characters.test.ts` checks that every part and color exists. Loading makes a copy with an id of its own, so edits never change the built-in one. A game does the same with `createFromPreset(registry, preset).character`.
+- **Built in:** `PLACEHOLDER_CHARACTERS` in `src/content/placeholder/characters.ts`, now Alice (low poly), Kori, Red Armor and Kazka. Alice Chan is `aliceChan()` there, apart from the list because a page has to serve her model file. To add one, make it in the maker, press **Export JSON** and paste the file's contents as the `character` of a new entry, with an `id`, a `name` and a line of `description`. `view` opens it in the look that draws it best. `tests/characters.test.ts` checks that every part and color exists. Loading makes a copy with an id of its own, so edits never change the built-in one. A game does the same with `createFromPreset(registry, preset).character`.
 - **Saved:** kept in `localStorage` under `<storageKey>:characters`, a list of the same JSON that Export writes. Saving again updates the entry with the character's id; **Save as new** makes a copy. They stay in that browser: to move one, export it. With `storageKey: null` only the built-in ones are offered.
 - Pass your own list to the designer as `characters`.
+
+## Imported models (VRM)
+
+**Characters → Load from a file…** also takes `.vrm` files, VRM 0.x and 1.0, e.g. from VRoid Studio or VRoid Hub. The avatar becomes a character with a `model`, and opens in the **Model** view, which only shows up for such characters. The maker's clips, poses, props, expressions, talking, blinking, filters and backgrounds work on it, and its hair and clothes swing as the file says and can be pulled. Files people add stay in their browser (IndexedDB).
+
+- **Not from the maker:** the avatar has its own body, hair, clothes and colors. The tabs for those only change what the other views draw.
+- **Credit:** the line under the preview names the author and license from the file. The Model view shows it for every avatar.
+- **Built in:** Alice Chan by [edisonlee55](https://github.com/edisonlee55/AliceChan), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), unchanged, in `public/models/alice-chan`. That folder has its own license: credit the author, and share changed versions of the model or pictures of it under the same license. It is not in the library build. To ship another avatar, give `vrmFiles` its address and add a preset with its `model` id.
+- **How it works:** `file.ts` reads both VRM versions into one description. `model.ts` bakes the meshes onto a new skeleton: T-pose, facing +z, the maker's bone names, no rotation in any bone at rest. So `retarget.ts` fits every clip as it does for the maker's own bodies. `loadVrm(data)` returns that as a `VrmModel` with no renderer in it, for exporters and games.
+- **Left out:** expressions that change colors or textures, eyes that follow a target, and swinging chest bones. The motorbike and horse are built for taller bodies, so a small avatar's hands stop short of the handlebars.
+
+```ts
+import { vrmFiles, vrmPack } from '@greiye/character-designer/content/vrm';
+
+const files = vrmFiles({ 'alice-chan': '/models/alice-chan.vrm' });
+const view = new ThreeRenderer(registry, vrmPack(files));
+await view.render({ ...character, model: { id: 'alice-chan', name: 'Alice Chan' } });
+```
 
 ## Outfits, poses and the sidebar
 
