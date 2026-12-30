@@ -230,7 +230,7 @@ export function hairMaterial(strands: THREE.Texture, sway: { value: THREE.Vector
         diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(0.40, 0.33, strand.r);
         // The shine is painted: a band at one height of the head, broken up between strands.
         float shine = smoothstep(0.17, 0.12, abs(vRing - 0.6 + (strand.g - 0.5) * 0.3)) * smoothstep(0.42, 0.5, strand.g);
-        vec3 bright = min(diffuseColor.rgb * 1.7 + 0.035, mix(diffuseColor.rgb, vec3(1.0), 0.6));
+        vec3 bright = min(diffuseColor.rgb * 1.8 + vec3(0.035, 0.045, 0.075), mix(diffuseColor.rgb, vec3(1.0), 0.6));
         diffuseColor.rgb = mix(diffuseColor.rgb, bright, shine * 0.65);`,
       );
   };
