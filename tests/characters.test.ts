@@ -159,4 +159,31 @@ describe('Characters window', () => {
     expect(tab().hidden).toBe(true);
     expect(opened).toEqual(['stylized', 'model', 'stylized']);
   });
+
+  it('opens a view in place of another, under its button, for the characters it is for', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const opened: string[] = [];
+    const renderer = (id: string) => ({ id, label: id, create: () => (opened.push(id), { kind: id, mount() {}, async render() {}, dispose() {} } as unknown as CharacterRenderer) });
+    const designer = new Designer(document.getElementById('app')!, {
+      registry, storageKey: null,
+      renderers: [renderer('stylized'), renderer('anime'), { ...renderer('model'), shows: (c) => !!c.model, replaces: 'anime' }],
+    });
+    const wait = () => new Promise((r) => setTimeout(r, 20));
+    const active = () => $('.cd-view-btn.is-active').dataset.renderer;
+    expect([...document.querySelectorAll<HTMLElement>('.cd-view-btn')].map((b) => b.dataset.renderer)).toEqual(['stylized', 'anime']);
+    await designer.useRenderer('anime');
+    designer.store.set({ ...designer.store.get(), model: { id: 'file-1', name: 'Robin' } });
+    await wait();
+    expect(opened.at(-1)).toBe('model');
+    expect(active()).toBe('anime');
+    await designer.useRenderer('stylized');
+    expect(active()).toBe('stylized');
+    $('[data-renderer="anime"]').click();
+    await wait();
+    expect(opened.at(-1)).toBe('model');
+    designer.store.randomize(1);
+    await wait();
+    expect(opened.at(-1)).toBe('anime');
+    expect(active()).toBe('anime');
+  });
 });
