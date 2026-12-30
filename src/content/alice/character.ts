@@ -22,7 +22,7 @@ export const SCHOOL_TINTS = { outfitPrimary: '#d3d4da', outfitSecondary: '#fffff
 export const ALICE: PresetDef = {
   id: 'alice-lowpoly',
   name: 'Alice (low poly)',
-  description: 'For PSX and Low poly. After Alice Chan by edisonlee55, CC BY-SA',
+  description: 'For 3D Pixel and 3D Low Poly. After Alice Chan by edisonlee55, CC BY-SA',
   view: 'psx',
   character: {
     parts: {
