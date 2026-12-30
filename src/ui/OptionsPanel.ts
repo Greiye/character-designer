@@ -16,7 +16,7 @@ type Row =
   | { type: 'scenes'; key: 'scene' }
   | { type: 'elements'; key: 'elements' }
   | { type: 'color'; key: 'background'; label: string }
-  | { type: 'choice'; key: 'quality' | 'textureStyle' | 'filter' | 'portraitFinish'; label: string; choices: [string, string][] };
+  | { type: 'choice'; key: 'quality' | 'textureStyle' | 'filter' | 'wireframe' | 'portraitFinish'; label: string; choices: [string, string][] };
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const degrees = (v: number) => `${Math.round(v)}°`;
@@ -29,6 +29,9 @@ const GROUPS: { label: string; rows: Row[] }[] = [
   { label: 'Filter', rows: [
     { type: 'choice', key: 'filter', label: 'Filter', choices: [['none', 'None'], ['flat', 'Flat'], ['cel', 'Cel shaded'], ['comic', 'Comic'], ['sketch', 'Sketch'], ['wash', 'Ink wash'], ['pixel', 'Pixel']] },
     { type: 'slider', key: 'outline', label: 'Outline', needs: (v) => v.filter !== 'none' && v.filter !== 'flat', show: percent },
+  ] },
+  { label: 'Wireframe', rows: [
+    { type: 'choice', key: 'wireframe', label: 'Wireframe', choices: [['off', 'Off'], ['over', 'On the model'], ['clay', 'Clay'], ['lines', 'See-through']] },
   ] },
   { label: 'Motion', rows: [
     { type: 'toggle', key: 'idle', label: 'Idle movement' },
@@ -67,6 +70,7 @@ const GROUPS: { label: string; rows: Row[] }[] = [
     { type: 'toggle', key: 'shadows', label: 'Shadows' },
   ] },
   { label: 'Lighting', rows: [
+    { type: 'toggle', key: 'cinematic', label: 'Cinematic light' },
     { type: 'slider', key: 'brightness', label: 'Brightness', show: percent },
     { type: 'slider', key: 'lightAngle', label: 'Light direction', show: degrees },
   ] },

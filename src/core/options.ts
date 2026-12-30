@@ -13,6 +13,10 @@ export type PortraitFinish = (typeof PORTRAIT_FINISHES)[number];
 export const CHARACTER_FILTERS = ['none', 'flat', 'cel', 'comic', 'sketch', 'wash', 'pixel'] as const;
 export type CharacterFilter = (typeof CHARACTER_FILTERS)[number];
 
+/** The mesh itself: lines `over` the look, over plain `clay`, or `lines` alone, seen through. */
+export const WIREFRAMES = ['off', 'over', 'clay', 'lines'] as const;
+export type Wireframe = (typeof WIREFRAMES)[number];
+
 /**
  * How a character is shown, as opposed to what it is: motion, physics, wind,
  * light, camera and quality. Belongs to the viewer (a browser, a game's
@@ -58,6 +62,9 @@ export interface ViewOptions {
   filter: CharacterFilter;
   /** Thickness of the ink lines of the cel, comic, sketch and pixel filters: 0 is none, 1 as designed. */
   outline: number;
+  wireframe: Wireframe;
+  /** Rim light, soft shade where surfaces meet, glow and color grading, in views that have them. Filters and wireframes go without. */
+  cinematic: boolean;
   /** 1 is normal. */
   brightness: number;
   /** Turns the lights around the character, in degrees. */
@@ -85,7 +92,7 @@ export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
   wind: false, windStrength: 0.5, windDirection: 45,
   hidden: [],
   fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat', portraitFinish: 'cel',
-  filter: 'none', outline: 1,
+  filter: 'none', outline: 1, wireframe: 'off', cinematic: true,
   brightness: 1, lightAngle: 0,
   rotate: false, rotateSpeed: 1, zoom: 1,
   scene: null, elements: [], background: null, quality: 'high',
@@ -127,6 +134,8 @@ export function mergeViewOptions(base: Readonly<ViewOptions>, changes: unknown):
       if ((PORTRAIT_FINISHES as readonly unknown[]).includes(value)) next.portraitFinish = value;
     } else if (key === 'filter') {
       if ((CHARACTER_FILTERS as readonly unknown[]).includes(value)) next.filter = value;
+    } else if (key === 'wireframe') {
+      if ((WIREFRAMES as readonly unknown[]).includes(value)) next.wireframe = value;
     } else if (key in VIEW_OPTION_RANGES) {
       const [min, max] = VIEW_OPTION_RANGES[key as keyof typeof VIEW_OPTION_RANGES];
       if (typeof value === 'number' && Number.isFinite(value)) next[key] = Math.min(max, Math.max(min, value));

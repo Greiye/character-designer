@@ -99,6 +99,15 @@ const SCENES: SceneDef[] = [
     fade: [5, 18],
   },
   {
+    // Dark, with a warm and a cold light from behind: for portraits.
+    id: 'spotlight', label: 'Stage lights',
+    sky: { top: '#0a0c13', horizon: '#2a3144' },
+    floor: { color: '#2a3144', unlit: true, shadow: 0.55 },
+    fade: [4, 14],
+    light: { color: '#fff4e8', key: 1.15, fill: 0.86 },
+    lamps: [{ at: [-1.1, 1.8, -1.9], color: '#ff7a4a', strength: 7 }, { at: [1.1, 2, -1.9], color: '#4f9dff', strength: 8 }],
+  },
+  {
     id: 'sunset', label: 'Sunset',
     sky: { top: '#3d4f94', horizon: '#ffb27a', clouds: 0.35 },
     floor: { color: '#c98d5e', patches: '#a8683f' },

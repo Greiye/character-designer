@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VIEW_OPTIONS, PartRegistry, applySet, createCharacter, hideableSlots, mergeViewOptions, withHidden } from '../src/core';
+import { DEFAULT_VIEW_OPTIONS, PartRegistry, WIREFRAMES, applySet, createCharacter, hideableSlots, mergeViewOptions, withHidden } from '../src/core';
 import { placeholderRegistry } from '../src/content/placeholder';
 
 const registry = new PartRegistry(placeholderRegistry);
@@ -18,6 +18,12 @@ describe('view options', () => {
     const next = mergeViewOptions(DEFAULT_VIEW_OPTIONS, { filter: 'cel', outline: 9 });
     expect([next.filter, next.outline]).toEqual(['cel', 2]);
     expect(mergeViewOptions(next, { filter: 'sepia' }).filter).toBe('cel');
+  });
+
+  it('takes known wireframes only', () => {
+    for (const wireframe of WIREFRAMES) expect(mergeViewOptions(DEFAULT_VIEW_OPTIONS, { wireframe }).wireframe).toBe(wireframe);
+    expect(mergeViewOptions(DEFAULT_VIEW_OPTIONS, { wireframe: 'x' as never }).wireframe).toBe('off');
+    expect(mergeViewOptions(DEFAULT_VIEW_OPTIONS, { cinematic: 1 as never }).cinematic).toBe(DEFAULT_VIEW_OPTIONS.cinematic);
   });
 
   it('hides hair, gloves, armor and extras, never the body, face or clothes that must be worn', () => {

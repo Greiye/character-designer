@@ -3,7 +3,7 @@ import type { PartId } from '../../core/types';
 import { HEM, armpit, torso, type BodyLook } from './body';
 import { CX, fill, inside, pen, poly, rgba, stroke, type Ctx, type Ramp, type Shape } from './kit';
 import { OUT, X, backCollar, button, garment, piece, tint, type Draw, type Garment } from './sewing';
-import { bareArmed, both, sleeveless, sleevelessEdges, swimBand, type Side } from './summer';
+import { bareArmed, SUMMER_TOPS, both, sleeveless, sleevelessEdges, swimBand, type Side } from './summer';
 
 /** Folds from the bust to the waist. */
 function gathers(ctx: Ctx, b: BodyLook, r: Ramp): void {
@@ -145,9 +145,46 @@ const tuxedo = (side: Side): Draw => (ctx, c, b) => {
   piece(ctx, poly([[CX - 10, 604], [CX + 10, 604], [CX + 10, 630], [CX - 10, 630]]), bow);
 };
 
+/** A long coat hanging open over a turtleneck, its collar up. */
+const coat = (side: Side): Draw => (ctx, c, b) => {
+  const r = tint(c, 'outfitPrimary');
+  const leather = tint(c, 'outfitSecondary');
+  const n = b.neck;
+  if (side === 'back') {
+    garment(ctx, b, torso(b, n + 8, 560), r, 0, 'back');
+    pen(ctx, [[CX, 600], [CX + 2, 780], [CX, HEM]], 2.8, r.line);
+    piece(ctx, poly([[CX - OUT, 918], [CX + OUT, 918], [CX + OUT, 962], [CX - OUT, 962]]), leather);
+    return backCollar(ctx, b, r, 30, 476);
+  }
+  SUMMER_TOPS['top.sweater']!.front(ctx, { ...c, tints: { ...c.tints, outfitPrimary: c.tints.outfitSecondary! } }, b);
+  const front: Shape = (p) => {
+    for (const s of [-1, 1]) {
+      p.moveTo(X(s, n + 12), 530);
+      p.lineTo(X(s, OUT), 530);
+      p.lineTo(X(s, OUT), HEM);
+      p.lineTo(X(s, 46), HEM);
+      p.bezierCurveTo(X(s, 48), 850, X(s, n + 18), 700, X(s, n + 12), 530);
+      p.closePath();
+    }
+  };
+  garment(ctx, b, front, r);
+  for (const s of [-1, 1]) {
+    const lapel = poly([[X(s, n + 8), 556], [X(s, n + 62), 590], [X(s, n + 104), 612], [X(s, n + 72), 740], [X(s, 50), 900], [X(s, n), 740]]);
+    piece(ctx, lapel, leather, () => {
+      fill(ctx, poly([[X(s, n + 8), 556], [X(s, n + 34), 690], [X(s, 50), 900], [X(s, 20), 720]]), leather.shade);
+      pen(ctx, [[X(s, n + 80), 628], [X(s, n + 56), 726], [X(s, 66), 840]], 6, leather.light);
+    });
+    button(ctx, X(s, 78), 916, tint(c, 'accent'), 9);
+    button(ctx, X(s, 74), 972, tint(c, 'accent'), 9);
+    const collar = poly([[X(s, n + 20), 452], [X(s, n + 52), 470], [X(s, n + 60), 566], [X(s, n + 34), 616], [X(s, n + 4), 566]]);
+    piece(ctx, collar, r, () => fill(ctx, poly([[X(s, n + 20), 452], [X(s, n + 30), 540], [X(s, n + 34), 616], [X(s, n - 8), 566]]), r.shade));
+  }
+};
+
 export const FORMAL_TOPS: Record<PartId, Garment> = {
   'top.camisole': both(3, camisole),
   'top.halter': both(3, halter),
   'top.suit': both(8, suit, false),
   'top.tuxedo': both(8, tuxedo, false),
+  'top.coat': both(10, coat, false),
 };

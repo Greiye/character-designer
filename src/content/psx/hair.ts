@@ -46,6 +46,19 @@ const STYLES: Record<string, Style> = {
     // Sideburns.
     for (const s of [1, -1]) lock(m, 1, [[7.5 * s, 174, 2.4], [7.9 * s, 169, 1.8], [7.5 * s, 164.6, 1.8]], [4, 3.6, 2.6], [0.2 * s, 0, -0.98], still);
   },
+  // Clumps fall forward from the crown, longer and shorter in turn.
+  'hair.layered': (m) => {
+    lock(m, 0, [[-1, 183, 5.6], [-4.4, 179.6, 10.4], [-7, 173, 9.6], [-8, 166.6, 7]], [5, 6, 4.6, 1.6], [0.85, -0.1, 0.5], still);
+    lock(m, 1, [[0, 183.4, 6], [-1.6, 179.6, 12], [-3.4, 173.6, 12.6], [-4, 168.8, 11.8]], [5, 6, 4.4, 1.4], [0.98, 0, 0.1], still);
+    lock(m, 3, [[1, 183.4, 6], [1.8, 180, 12], [0.6, 174.6, 13], [-0.4, 170.4, 12.4]], [5, 5.4, 3.8, 1.2], [1, 0.05, 0], still);
+    lock(m, 2, [[1.4, 183, 5.8], [4.6, 179.6, 11], [5, 173, 11.8], [4.4, 168, 11]], [5, 5.8, 4.4, 1.4], [0.92, 0, -0.35], still);
+    lock(m, 0, [[2, 182.8, 4.6], [6.8, 178.6, 8.4], [8.2, 172, 7.8], [8, 166, 5.8]], [5, 6, 4.6, 1.6], [0.7, 0.1, -0.7], still);
+    for (const s of [1, -1]) {
+      lock(m, 1, [[5 * s, 181.6, -1], [9.2 * s, 176, -1.6], [9.6 * s, 170.4, -2]], [6, 7, 3], [0, 0.1, -1], still);
+      lock(m, 2, [[4 * s, 181, -5.6], [7.6 * s, 174.6, -8.6], [7.4 * s, 166.4, -8.4], [6 * s, 160.6, -7.4]], [6, 7, 5.4, 2], [0.7 * s, 0, -0.7], still);
+    }
+    lock(m, 3, [[0, 181.8, -7], [0, 174.6, -11.4], [0.4, 166, -10.8], [0, 160, -9]], [6.4, 7.4, 6, 2.4], [-1, 0, 0], still);
+  },
   // Only the cap: see SIZE.
   'hair.buzz': () => {},
   'hair.afro': () => {},
@@ -124,7 +137,7 @@ const STYLES: Record<string, Style> = {
 };
 /** How far the cap stands off the skull, where it isn't the usual. */
 const SIZE: Record<string, Vec3> = { 'hair.buzz': [1, 0.95, 0.96], 'hair.halfup': [1.04, 1, 1.03], 'hair.afro': [1.62, 1.34, 1.48] };
-const SHORT = ['hair.crop', 'hair.buzz', 'hair.spiky'];
+const SHORT = ['hair.crop', 'hair.layered', 'hair.buzz', 'hair.spiky'];
 export const PSX_HAIR: readonly string[] = Object.keys(STYLES);
 
 /** Without a hairstyle the cap is the bare scalp. */

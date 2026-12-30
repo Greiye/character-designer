@@ -11,7 +11,7 @@ A "create your character" editor built as a module. One character profile shows 
 - **Portrait look** (`src/renderers/portrait`, `src/content/portrait`): a visual-novel style bust drawn live on a canvas. It breathes, blinks, talks, and its hair sways. See [Portraits](#portraits).
 - **PSX look** (`src/content/psx`): low-poly characters in the style of late-1990s games, at most 1,357 triangles in any outfit (an apron and horns add up to 140 more). A female and a male body share one 512 px texture layout, and the hair has a 256 px texture; everything is painted in code. Tops, bottoms, shoes, gloves, scarf, hair and beard can be swapped freely: `wear.ts` says how far each garment stands off the body and where it ends, `clothes.ts` paints it (swimwear is painted only), `hair.ts` holds the hairstyles. `gear.ts` holds the apron, sewn-on patches and horns. The Wayfarer set is the original heroine's outfit; the built-in character Kazka uses them. Races change size and skin here, with pointed ears and curled horns where they have them; tusks, cat ears, tails, armor, hats, glasses and jewelry don't show in this view yet.
 - **Imported models** (`src/content/vrm`): shows imported VRM avatars, such as the built-in Alice Chan. See [Imported models](#imported-models-vrm).
-- **Backgrounds and props** (`src/content/stage`, assets in `public/stage`): nine places to stand in and things to put around the character, for every view.
+- **Backgrounds and props** (`src/content/stage`, assets in `public/stage`): ten places to stand in and things to put around the character, for every view.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
 - **Placeholder content** (`src/content/placeholder`): original SVG shapes, low-poly three.js characters, canvas-drawn face decals and stats, so everything runs before real art exists.
 
@@ -112,6 +112,8 @@ designer.setViewOptions({ hidden: ['hat'] });
 ```ts
 renderer.setOptions({ filter: 'cel', outline: 1.5 });
 ```
+
+**Wireframe** (`wireframe`, in every 3D look) shows the mesh: `over` (lines on the model), `clay` (lines on plain clay) or `lines` (see-through).
 
 They work on whatever materials a pack uses (`src/renderers/three/filters.ts`), so new looks and parts get them for free; unlit materials keep their color. A game that draws `renderer.object` in its own scene can use the shading without the lines and pixels: `const f = new CharacterFilters(); f.set('cel', 1, 1);` then `f.prepare(renderer.object)` after each `render(character)`.
 
@@ -514,6 +516,8 @@ const view = new ThreeRenderer(registry, stylizedPack(assets, { anime: {} }));
 ```
 
 - **Same bodies, clothes, armor, clips and bones** as the stylized look, in anime proportions: about seven heads tall, with long legs, narrow shoulders and slim limbs (`animePhysique` in `look.ts`). Builds and sliders work on top. `src/content/anime` adds the rest, all made in code: `head.ts` (head, ears, neck), `face.ts` (features), `hair.ts` (every hairstyle as layered, tapering locks) and `shading.ts` (flat ambient light and one soft step to shadow).
+- **Light:** `shading.ts` draws where the shadow falls on the face instead of computing it from the shape, and lamps behind the character only catch its edges. **Options > Cinematic light** adds rim light, contact shade, glow and grading in a few passes over the picture (`src/renderers/three/cinematic.ts`; off on low quality). The **Stage lights** background is made for it.
+- **Movement:** changed features fade over instead of jumping, the ends of the hair trail behind, and the eyes follow the mouse (**Look at the mouse**; games call `pack.look(root, point)`). All of it runs while the renderer draws frames; stills show the end state.
 - **Drawn line:** the head and every lock of hair have a thin dark outline, a larger copy of the mesh seen from inside (`inkMaterial`). It follows the skin and hair colors.
 - **Expressions come from a texture atlas.** `FACE_ATLAS` is a 4 x 9 sheet of 512 x 256 cells: six lid positions per eye, ten mouths, and a brow for each expression. An expression, a blink or a viseme only changes which cells the shader reads (`faceCells`), so nothing is redrawn while a character talks.
 - **Your own sheet:** `stylizedPack(assets, { anime: { faceAtlas: 'my-face.png' } })` takes a transparent PNG in the same layout. `FACE_ATLAS.names` lists the cells row by row; `drawFaceAtlas(canvas, character)` draws the built-in sheet to start from. A sheet of your own keeps its own colors.
@@ -579,7 +583,7 @@ Chunky, flat-shaded people in the spirit of Quaternius' modular characters, gene
 - **Proportions** slider (`shape.proportions`): -1 is lifelike, 0 the look's own slightly big head, hands and feet, 1 cartoonish.
 - **Your own part:** draw it into the `Sculpt` in `Figure.sculpt` (`figure.ts`) and bind its id as `{ kind: 'merged' }`; or bind it as `gltf` or `procedural`, which keeps it a separate mesh.
 - **Your own skinned armor:** put `userData.wornBones` (bone names in the order of the mesh's `skinIndex`) on a skinned mesh made in the body's bind pose, and the renderer hangs it on the body's skeleton.
-- **Budgets** are in `tests/lowpoly.test.ts` and `tests/armor.test.ts`: under 2,500 triangles for a bare body, 3,600 for each full armor set, 8,000 for any random outfit.
+- **Budgets** are in `tests/lowpoly.test.ts` and `tests/armor.test.ts`: under 2,500 triangles for a bare body, 3,600 for each full armor set, 9,000 for any random outfit.
 - **Female body** (`src/content/humanoid/female.ts`): the same surfaces reshaped; the female builds start from it. `WIDTH`, `DEPTH`, `CHEST` and `GLUTE` set the shape.
 - **Face animation:** `FaceAnimator` (core) drives any renderer with `setFaceState`/`setExpression`: `talk(text)` flaps the lips through visemes made from the text, it blinks on its own, and `react('angry', ms)` shows an expression for a moment (hit, attack...). `LipSync` plays a recording and gives the mouth shape for each moment: `new LipSync((v) => face.mouth(v)).play(arrayBuffer)`. The low-poly look rewrites a few dozen triangles for it, so this is cheap. The maker's 3D view has a test panel that plays every clip by group, with its weapon or seat and some face reactions.
 - **Spring physics:** hair locks hang on chains of one or two spring joints, extra bones in the character's skeleton (`Sculpt.joint`, `SpringBones`), and hoop earrings, the pendant and the scarf tail on one each, so they sway and settle. Head and shoulder spheres (`pack.springColliders`) keep them out of the body. In the maker, orbiting the camera swings them as if the character turned (`springs: 'camera'`, the default). Games that put `renderer.object` in their own scene call `renderer.updateSprings(dt)` each frame. A glTF part can bring its own hair armature: `springs: { match: '^Hair' }` turns the matching bones into spring chains.
