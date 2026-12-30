@@ -46,6 +46,7 @@ Entry points:
 | `@greiye/character-designer/renderer-three` | `ThreeRenderer` and pack types (needs `three` installed) |
 | `@greiye/character-designer/sprites` | `SpritePlayer`, directions and sheet types for games (no three.js) |
 | `@greiye/character-designer/renderer-sprites` | `SpriteBaker`, `SpriteRenderer`: draw the sheets (needs `three`) |
+| `@greiye/character-designer/export` | Characters as GLB, portrait and sprite files for games, see [Export for games](#export-for-games) (needs `three`) |
 | `@greiye/character-designer/renderer-portrait` | `PortraitRenderer`, `PortraitMotion` |
 | `@greiye/character-designer/ui` | `Designer` (injects its own CSS) |
 | `@greiye/character-designer/content/placeholder` | placeholder registry + 2D pack |
@@ -436,6 +437,45 @@ Every layer is a full-canvas image, already in position. The renderer draws laye
 - **Check a folder:** `npm run check:art -- art/` (or `npm run check:art -- art/ 512 768`) reports any file with the wrong size or no transparency.
 
 **AI-generated art:** generators don't keep parts aligned on their own. Generate on top of the base template at the canvas size, remove the background, split the result into layers, and convert tintable layers to grayscale. Run `check:art` before adding them to the pack.
+
+## Export for games
+
+In the maker, **Export for games** writes the character as the open view shows it, as one .zip with a `CREDITS.txt` and the character file, or as a `.vrm` avatar. In code it is `@greiye/character-designer/export`:
+
+```ts
+import { exportCharacter } from '@greiye/character-designer/export';
+
+const { files } = await exportCharacter(registry, pack, character, { clips: ['idle', 'walk'], textureSize: 1024, detail: 'balanced', props: true, view: {} }, { expressions });
+files['kori.glb']; // Uint8Array
+```
+
+**The 3D views: a GLB.** three.js, Godot, Unreal and Blender read it as it is, Unity with its glTFast package.
+
+- **Skeleton:** the 17 VRM-named bones all looks share, unturned in the bind pose, 1 unit = 1 meter, facing +Z. So turning the bones of one character turns another the same way; only the height of the hips differs. Imported models keep all bones of their own.
+- **Animations** are glTF animations with the maker's names. `extras` (in three.js `clip.userData`) says `loop`, `next`, `hold` and `props`. They stay in place; move the character yourself.
+- **Expressions** are morph targets: `happy`, `laugh`…, plus `blink`, `mouthClosed`, `mouthA`, `mouthE`, `mouthO` for talking. The resting face is the character's own. In 3D Low Poly, 3D Pixel and 3D Anime/Vroid faces are drawn, not bent, so an expression swaps triangles: switch it between 0 and 1, one at a time.
+- **Swinging hair** has bones of its own in 3D Low Poly, 3D Pixel and imported models. Their `extras.spring`, and `springColliders` on the root, are what `SpringBones` of `renderer-three` reads. Without it the hair just follows the head.
+- **Textures:** shaders are baked into ordinary textures. Clothes and armor share one, `textureSize` pixels at most.
+- **Triangles:** `detail` moves surfaces by at most about 1 mm (`balanced`) or 4 mm (`light`), and leaves faces alone.
+- **Weapons, seats and mounts** are files in `props/`. Parent one to the bone in its `extras.bone` with no offset, or to the character's root where that is `null`. The bow, lantern, horse and motorbike have clips of the same names; play both together.
+- **Attach points** are empty nodes named `anchor_…`.
+- **Not in the file:** toon light and ink lines (glTF only knows ordinary light), backgrounds, wind and cloth physics.
+
+**The same views as a `.vrm` avatar**, for apps that open those: pick it under **File**, or pass `format: 'vrm0'` or `'vrm1'` with `author` and `sharing`. The two versions can't share a file. 0.x opens in the most apps (VSeeFace takes nothing else), 1.0 in newer ones. A VRM differs from the GLB in that it
+
+- stands in a T-pose with straight legs (`src/export/tpose.ts`) and has no animations: apps bring their own;
+- has VRM's expressions, made from the maker's: `happy`/`joy` is Laugh, `relaxed`/`fun` is Happy, `ih` and `ou` are `ee` and `oh` again, less open where faces bend. Smug, Wink, Shout and Sleepy come along under their own names. Each eye blinks by itself;
+- has spring bones for long hair in every look, and bones for eyeballs in 3D Stylized (`src/export/strands.ts`);
+- keeps the 3D Anime/Vroid look's two-tone light and ink lines, as MToon materials;
+- says who may use it. `sharing: 'me'` (the default) allows nobody but the author, `'anyone'` everybody who names them. Parts under CC BY-SA decide this themselves, and their makers are named.
+
+An imported model is handed out as the file it came from (`format: 'vrm'`), unchanged.
+
+**2D Vector Portrait: PNGs**, every expression open, blinking and with four mouths, transparent and lined up; `portraits.json` lists them. **2D Pixel: a sprite sheet** with JSON, see [2D sprites](#2d-sprites).
+
+**Credit:** parts and models whose license asks for it carry a `credit`. It ends up in `CREDITS.txt`, in the GLB's `asset.copyright` and in its root's `extras`. Both Alices are CC BY-SA 4.0: name edisonlee55, and changed versions keep the license.
+
+A view gets the button with `gameExport` in its `RendererOption` (`gameExport3D`, `gameExportPortrait`, `gameExportSprites`; see `src/demo/main.ts`).
 
 ## Stylized look
 

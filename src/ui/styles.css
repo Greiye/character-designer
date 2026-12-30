@@ -768,7 +768,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.cd-roll-select {
+.cd-roll-select,
+.cd-export-author {
   width: 100%;
   min-width: 0;
   min-height: 34px;
@@ -1357,4 +1358,115 @@
   .sprite-direction {
     height: 48px;
   }
+}
+
+.cd-export-animations {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cd-export-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cd-export-head .cd-btn {
+  flex: 0 0 auto;
+}
+
+.cd-export-head .cd-export-count {
+  margin-right: auto;
+}
+
+.cd-export-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--cd-muted);
+}
+
+.cd-export-clips {
+  max-height: 34vh;
+  overflow: auto;
+  padding: 4px 8px;
+  border: 1px solid var(--cd-line);
+  border-radius: 8px;
+  background: var(--cd-panel-2);
+}
+
+.cd-export-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.cd-export-group > input {
+  margin: 10px 0 0;
+}
+
+.cd-export-group details {
+  flex: 1;
+  min-width: 0;
+}
+
+.cd-export-group summary {
+  padding: 7px 0;
+  cursor: pointer;
+}
+
+.cd-export-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 4px 10px;
+  padding: 2px 0 10px 16px;
+}
+
+.cd-export-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.cd-export-check input,
+.cd-export-group > input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cd-accent);
+}
+
+.cd-export-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.cd-export-settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--cd-muted);
+}
+
+.cd-dialog progress {
+  width: 100%;
+  accent-color: var(--cd-accent);
+}
+
+.cd-dialog progress[hidden],
+.cd-export-status:empty {
+  display: none;
+}
+
+.cd-export-status.is-error {
+  color: #ff9d8f;
+}
+
+.cd-actions .cd-export-button {
+  flex: 1 0 100%;
+  grid-column: 1 / -1;
 }

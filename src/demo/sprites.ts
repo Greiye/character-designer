@@ -1,10 +1,9 @@
 import { SPRITE_ANGLES, SPRITE_STYLES, type SpriteOptions, type SpriteRenderer } from '../renderers/sprites';
 import { DIRECTIONS, DIRECTION_LABELS, type Direction } from '../sprites';
-import { zip } from '../sprites/zip';
+import type { CharacterData, GameExport, ViewOptions } from '../core';
+import { GAME_SET } from '../core/gameExport';
 import { button, el } from '../ui/dom';
 
-/** The clips most games start with. */
-const GAME_SET = ['idle', 'walk', 'run', 'jump', 'attack', 'hit', 'death'];
 const STORAGE_KEY = 'character-designer:sprites';
 
 /** Settings survive a reload; they belong to the browser, not the character. */
@@ -21,13 +20,8 @@ export function savedSpriteOptions(): Partial<SpriteOptions> {
   }
 }
 
-const png = (canvas: HTMLCanvasElement) =>
-  new Promise<Uint8Array>((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? void blob.arrayBuffer().then((b) => resolve(new Uint8Array(b))) : reject(new Error('the image is too large for this browser'))), 'image/png'),
-  );
-
 /** Directions, animation, style and export, under the 2D view. */
-export function attachSpriteControls(renderer: SpriteRenderer, options: { name(): string; download: boolean }): void {
+export function attachSpriteControls(renderer: SpriteRenderer, options: { character(): CharacterData; view(): ViewOptions; gameExport(renderer: SpriteRenderer): Promise<GameExport>; download: boolean }): void {
   const footer = document.querySelector('.cd-stage-footer');
   if (!footer) return;
   footer.querySelector('.sprite-controls')?.remove();
@@ -81,7 +75,7 @@ export function attachSpriteControls(renderer: SpriteRenderer, options: { name()
   const exportRow = el('div', { class: 'sprite-row' }, options.download ? [what, save, status] : [status]);
 
   const chosen = (): string[] => {
-    if (what.value === 'game') return GAME_SET;
+    if (what.value === 'game') return [...GAME_SET];
     if (what.value === 'group') {
       const group = renderer.clips[renderer.playing]?.group;
       return clips.filter(([, i]) => i.group === group).map(([name]) => name);
@@ -91,14 +85,13 @@ export function attachSpriteControls(renderer: SpriteRenderer, options: { name()
   async function exportSheet(): Promise<void> {
     save.disabled = true;
     try {
-      const { canvas, data } = await renderer.exportSheet(chosen(), (done) => (status.textContent = `Drawing ${Math.round(done * 100)}%`));
-      const name = options.name().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'character';
-      data.meta.image = `${name}.png`;
-      const file = zip({ [`${name}.png`]: await png(canvas), [`${name}.json`]: new TextEncoder().encode(JSON.stringify(data)) });
-      const url = URL.createObjectURL(new Blob([file], { type: 'application/zip' }));
-      el('a', { href: url, download: `${name}-sprites.zip` }).click();
+      const source = await options.gameExport(renderer);
+      const choice = { clips: chosen(), textureSize: 0, props: true, view: options.view() };
+      const file = await source.run(options.character(), choice, (done) => (status.textContent = `Drawing ${Math.round(done * 100)}%`));
+      const url = URL.createObjectURL(new Blob([file.data], { type: 'application/zip' }));
+      el('a', { href: url, download: file.name }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      status.textContent = `Saved ${canvas.width} × ${canvas.height} px, 8 directions.`;
+      status.textContent = `Saved ${file.summary}`;
     } catch (error) {
       report(error);
     } finally {
