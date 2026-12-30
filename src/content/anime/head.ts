@@ -174,8 +174,10 @@ export function headGeometry(frame: HeadFrame, shape: Shape, tip?: EarTip): THRE
   addNeck(frame.neck, { position, normal, uv, front, color, index });
   if (tip !== null) addEars(rows, 1 + 0.22 * (shape.ears ?? 0), tip ?? [0, 0, 0], { position, normal, uv, front, color, index }, bowls);
 
+  const cm = position.slice();
   placeOn(frame, position);
   const g = new THREE.BufferGeometry();
+  g.setAttribute('cm', new THREE.Float32BufferAttribute(cm, 3));
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

@@ -123,11 +123,18 @@ const UNEVEN = [...GRAYING, 'hair.sidetails'];
 /** Finer strands, for smooth hair. */
 const SMOOTH = ['hair.sidetails'];
 
+/** 0 to 1: how close hair is to black. Warm light would turn it brown. */
+const dim = (hex: string): number => {
+  const n = parseInt(hex.slice(1), 16);
+  const most = Math.max(n >> 16, (n >> 8) & 255, n & 255);
+  return Math.min(1, Math.max(0, 2 - most / 45));
+};
+
 export function paintHair(ctx: CanvasRenderingContext2D, colors: PsxColors, id = ''): void {
   ctx.clearRect(0, 0, HAIR_SIZE, HAIR_SIZE);
   const base = colors.hair;
   const gray = GRAYING.includes(id) ? mix(base, '#e9e6f2', 0.8) : null;
-  const warm = gray ? mix(base, '#dcd8ea', 0.6) : mix('#ffc890', light(base, 0.6), 0.5);
+  const warm = gray ? mix(base, '#dcd8ea', 0.6) : mix(mix('#ffc890', light(base, 0.6), 0.5), mix(base, '#a3a8b8', 0.45), dim(base));
   const cap = new Brush(ctx, HAIR.cap, 20);
   cap.lightTone = warm;
   cap.box(0, 0, cap.w, cap.h, dark(base, 0.12)).strokes(base, 420, 34, Math.PI / 2, undefined, 0.5);

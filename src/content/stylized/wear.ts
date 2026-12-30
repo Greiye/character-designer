@@ -51,6 +51,7 @@ const WEAR: Record<string, Garments> = {
   'top.halter': { parts: ['halter'], female: ['swimBand'] },
   'top.suit': { parts: ['suitShirt', 'suitTie', 'suitJacket', 'suitButton'] },
   'top.tuxedo': { parts: ['tuxShirt', 'tuxBow', 'tuxJacket', 'tuxLapel', 'tuxButton'] },
+  'top.coat': { parts: ['knit', 'knitBase', 'knitNeck', 'knitThroat', 'coat', 'coatCuff', 'coatLapel', 'coatCollar', 'coatTail', 'coatLining', 'coatFlap', 'coatBelt', 'coatButton0', 'coatButton1'] },
   'top.none': { parts: [], female: ['swimBand'] },
   'bottom.pants': { parts: ['pants'] },
   'bottom.cargo': { parts: ['cargo', 'cargoPocket', 'cargoFlap', 'cargoKnee', 'cargoStrap'] },

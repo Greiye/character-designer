@@ -256,6 +256,8 @@ export interface ThreePack extends AssetPack<ThreeBinding> {
    * something still moves.
    */
   simulate?(root: Object3D, dt: number, frame?: Object3D, wind?: Vector3): boolean;
+  /** Turns the eyes toward a point in world space, or back to the front (null). The pack moves them in `simulate`. */
+  look?(root: Object3D, at: Vector3 | null): void;
   /**
    * Takes hold of something the pack moves itself (cloth, hair without spring
    * joints) where the pointer hit it. Null when there is nothing to pull.

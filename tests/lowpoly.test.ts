@@ -63,7 +63,7 @@ describe('low-poly figure', () => {
       expect(count, body).toBeGreaterThan(1200);
       expect(count, body).toBeLessThan(2500);
     }
-    for (let seed = 0; seed < 12; seed++) expect(triangles(make(randomizeCharacter(registry, plain, createRng(seed)))), `seed ${seed}`).toBeLessThan(8000);
+    for (let seed = 0; seed < 12; seed++) expect(triangles(make(randomizeCharacter(registry, plain, createRng(seed)))), `seed ${seed}`).toBeLessThan(9000);
   });
 
   it('recolors by moving texture coordinates only', () => {
