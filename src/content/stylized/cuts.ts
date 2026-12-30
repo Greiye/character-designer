@@ -328,6 +328,12 @@ const GUARDS: Record<string, GuardDef> = {
   collarGuard: { at: { x: 0.12, y: 1.45, z: 0 }, from: 0.15, to: 0.36, radius: 0.13, low: -0.01, high: 0.108, lean: 0.016, thick: 0.009, tint: 'armor', mat: 'cracked' },
 };
 
+/** The neck of the female bodies is slimmer and stands further forward of the outlines, see `MEASURES`. */
+const onFemale = (def: GuardDef): GuardDef => ({ ...def, at: { ...def.at, y: def.at.y + 0.016, z: def.at.z + 0.042 }, radius: def.radius * 0.87, high: def.high - 0.008 });
+
+GUARDS.sweaterRoll = { ...GUARDS.knitNeck!, tint: 'outfitPrimary' };
+GUARDS.sweaterThroat = { ...GUARDS.knitThroat!, tint: 'outfitPrimary' };
+
 const SOLES: Record<string, SoleDef> = {
   sandalSole: { thick: 0.013, wide: 0.006, tint: 'shoes', mat: 'leather', shade: 0.62 },
 };
@@ -696,7 +702,7 @@ function pleat(def: PleatDef, human: HumanAsset, { at }: Model, sex: Sex): Garme
   const rows = Array.from({ length: def.rows }, (_, i) => through(heights, lerp(def.high, def.low, i / (def.rows - 1))));
   /** Where the net crosses a height, and which of its vertices that hangs on. */
   type Cross = { x: number; z: number; mix: [number, number][] };
-  const rings = rows.map((y) => {
+  const crossing = (y: number) => {
     const segments: [Cross, Cross][] = [];
     for (let t = 0; t < net.length; t += 3) {
       const ends: Cross[] = [];
@@ -710,9 +716,9 @@ function pleat(def: PleatDef, human: HumanAsset, { at }: Model, sex: Sex): Garme
       if (ends.length === 2) segments.push([ends[0]!, ends[1]!]);
     }
     return segments;
-  });
+  };
   const middle = (() => {
-    const z = rings[0]!.map(([p]) => p.z);
+    const z = crossing(rows[rows.length - 1]!).map(([p]) => p.z);
     return (Math.min(...z) + Math.max(...z)) / 2;
   })();
   /** How far out the net is in one direction. */
@@ -729,12 +735,19 @@ function pleat(def: PleatDef, human: HumanAsset, { at }: Model, sex: Sex): Garme
       for (const [end, k] of [[p, 1 - t], [q, t]] as const) for (const [v, w] of end.mix) mix.set(v, (mix.get(v) ?? 0) + w * k);
       best = { r, mix };
     }
-    return best!;
+    return best;
   };
-  // Cloth spans hollows, around the body and down it.
   const spans = 96;
+  // Above the top of the net, cloth goes by the highest place it goes all around.
+  const sampled = [...rows];
+  const rings = rows.map((_, i) => {
+    let ring = crossing(sampled[i]!);
+    while (Array.from({ length: spans }, (__, k) => reach(ring, (k / spans) * Math.PI * 2)).some((at) => !at)) ring = crossing((sampled[i]! -= 0.004));
+    return ring;
+  });
+  // Cloth spans hollows, around the body and down it.
   const taut = rings.map((ring) => {
-    const out = Array.from({ length: spans }, (_, i) => reach(ring, (i / spans) * Math.PI * 2).r);
+    const out = Array.from({ length: spans }, (_, i) => reach(ring, (i / spans) * Math.PI * 2)!.r);
     return out.map((r, i) => {
       let wide = r;
       for (let l = 1; l < spans / 4; l++) for (let k = 1; k < spans / 4; k++) {
@@ -777,10 +790,10 @@ function pleat(def: PleatDef, human: HumanAsset, { at }: Model, sex: Sex): Garme
     for (let k = 0; k <= def.rows; k++) {
       const row = Math.min(k, def.rows - 1);
       const down = row / (def.rows - 1);
-      const base = reach(rings[row]!, a);
+      const base = reach(rings[row]!, a)!;
       const inside = k === def.rows ? 0.004 : 0;
       const r = Math.max(base.r + 0.004, lerp(falls[i]![row]!, falls[(i + 1) % spans]![row]!, share) - under * (0.004 + DEEP * down)) - inside;
-      const off = [Math.sin(a) * (r - base.r), 0, Math.cos(a) * (r - base.r)];
+      const off = [Math.sin(a) * (r - base.r), rows[row]! - sampled[row]!, Math.cos(a) * (r - base.r)];
       vertices.push({ mix: base.mix, h: 0, off, uv: [(c / cols) * around, rows[row]!], ao: (step === 3 ? 125 : step === 2 ? 150 : step === 1 ? 225 : 240) * (inside ? 0.7 : 1), seams: [127, 127], keep: Math.min(0.06, rows[row]! - rows[def.rows - 1]!) });
       if (c < cols && k < def.rows) {
         const [p, q] = [c * width + k, (c + 1) * width + k];
@@ -844,7 +857,7 @@ export class CutGarments {
       if (CUTS[name]) data = tailor(this.human, CUTS[name], spots, this.model(sex));
       else if (PLEATED[name]) data = pleat(PLEATED[name], this.human, this.model(sex), sex);
       else if (KNOTS[name]) data = tie(KNOTS[name], spots, skin());
-      else if (GUARDS[name]) data = guard(GUARDS[name], spots, skin());
+      else if (GUARDS[name]) data = guard(sex === 'f' && /^(knit|sweater|coat)/.test(name) ? onFemale(GUARDS[name]) : GUARDS[name], spots, skin());
       else if (SOLES[name]) data = sole(SOLES[name], spots, skin(), this.human.floats(`pos.${STANDARD[sex]}`));
       else return null;
       this.made.set(key, data);
