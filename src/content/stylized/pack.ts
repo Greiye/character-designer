@@ -1086,7 +1086,8 @@ class Figure {
       this.remove('g.');
       this.garments.clear();
       const outfit = dress(parts, character.piecesOff);
-      for (const name of outfit.garments) this.addGarment(name, outfit);
+      // Each look has its own turtleneck: their necks differ.
+      for (const name of outfit.garments) if (name !== (this.anime ? 'knitThroat' : 'knitNeck')) this.addGarment(name, outfit);
       this.addCloth(outfit);
       const { soft } = this;
       soft?.setGive(outfit.give);

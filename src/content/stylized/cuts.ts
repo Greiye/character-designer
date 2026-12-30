@@ -79,6 +79,8 @@ interface GuardDef extends Cloth {
   low: number;
   high: number;
   lean: number;
+  /** How far it slants forward with the neck, per metre of height. */
+  slant?: number;
   thick: number;
   /** Lower corners stay on, or only the one at the end. */
   square?: boolean | 'end';
@@ -267,6 +269,8 @@ const KNOTS: Record<string, KnotDef> = {
 
 const GUARDS: Record<string, GuardDef> = {
   knitNeck: { at: { x: 0, y: 1.46, z: 0.004 }, from: -0.012, to: 0.512, radius: 0.07, low: -0.035, high: 0.055, lean: -0.008, thick: 0.007, square: true, tint: 'outfitSecondary', mat: 'rib' },
+  // The same around the thicker neck of the stylized look.
+  knitThroat: { at: { x: 0, y: 1.46, z: -0.018 }, from: -0.012, to: 0.512, radius: 0.079, low: -0.035, high: 0.05, lean: 0, slant: 0.42, thick: 0.007, square: true, tint: 'outfitSecondary', mat: 'rib' },
   coatCollar: { at: { x: 0, y: 1.45, z: -0.02 }, from: 0.1, to: 0.512, radius: 0.088, low: -0.035, high: 0.075, lean: 0.03, thick: 0.007, square: 'end', tint: 'outfitPrimary', mat: 'canvas' },
   collarGuard: { at: { x: 0.12, y: 1.45, z: 0 }, from: 0.15, to: 0.36, radius: 0.13, low: -0.01, high: 0.108, lean: 0.016, thick: 0.009, tint: 'armor', mat: 'cracked' },
 };
@@ -604,7 +608,7 @@ function guard(def: GuardDef, spots: readonly BodySpot[], verts: ReadonlySet<num
     const add = (t: number, up: number, out: number, ao: number) => {
       const a = lerp(def.from, def.to, t) * Math.PI * 2;
       const r = def.radius + out + def.lean * linear(up, def.low, def.high);
-      const [x, y, z] = [Math.sin(a) * r * side, def.at.y + up, def.at.z + Math.cos(a) * r];
+      const [x, y, z] = [Math.sin(a) * r * side, def.at.y + up, def.at.z + Math.cos(a) * r + (def.slant ?? 0) * (up - def.low)];
       return vertices.push({ mix: new Map([[near, 1]]), h: 0, off: [x - spot.x, y - spot.y, z - spot.z], uv: [a * def.radius, y], ao, seams: [127, 127], keep: 0.06 }) - 1;
     };
     // Lower corners are cut off. Rings run up the outside, over the edge and down the inside.
