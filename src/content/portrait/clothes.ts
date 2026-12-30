@@ -302,8 +302,8 @@ const apron = (ctx: Ctx, c: CharacterData, b: BodyLook, side: 'front' | 'back'):
       for (const [x, y] of [[46, 772], [66, 770], [48, 834], [70, 832]] as const) pen(ctx, [[CX + x, y - 7], [CX + x + 1, y + 7]], 3, r.line);
     });
   }
-  pen(ctx, [[CX - OUT, 926], [CX, 942], [CX + OUT, 926]], 9, cord.line);
-  pen(ctx, [[CX - OUT, 926], [CX, 942], [CX + OUT, 926]], 5, cord.base);
+  pen(ctx, [[CX - a - 8, 930], [CX, 942], [CX + a + 8, 930]], 9, cord.line);
+  pen(ctx, [[CX - a - 8, 930], [CX, 942], [CX + a + 8, 930]], 5, cord.base);
 };
 
 const BACKS: Record<PartId, Draw> = {

@@ -214,7 +214,7 @@ export function dressLeg({ leg }: Figure, { top, bottom, shoes, skirt }: Outfit)
 /** Rows: height, off the body, where the front edge is (0 the middle of the front), share of the upper and lower leg. */
 type SkirtRow = readonly [y: number, grow: number, from: number, upper: number, lower: number];
 const TAILS: readonly SkirtRow[] = [[108.5, 0.7, 0.06, 0, 0], [95, 2.2, 0.12, 0.25, 0], [79, 5.2, 0.19, 0.6, 0], [63, 7.4, 0.27, 0.8, 0]];
-const TASSET: readonly SkirtRow[] = [[101, 1.8, 0.012, 0, 0], [91, 3.6, 0.016, 0.4, 0], [77, 5.8, 0.02, 0.8, 0]];
+const TASSET: readonly SkirtRow[] = [[101, 2.2, 0.012, 0, 0], [91, 4.6, 0.016, 0.4, 0], [77, 5.8, 0.02, 0.8, 0]];
 const COAT: readonly SkirtRow[] = [[104, 1.4, 0.13, 0, 0], [92, 2.8, 0.14, 0.4, 0], [62, 6.4, 0.18, 0.8, 0.03], [32, 10.5, 0.24, 0.45, 0.42]];
 const LONG: readonly SkirtRow[] = [[106, 0.9, 0, 0, 0], [92, 2.8, 0, 0.5, 0], [54, 6.4, 0, 0.92, 0.04], [17, 10.4, 0, 0.36, 0.6]];
 const SHORT: readonly SkirtRow[] = [[105, 0.8, 0, 0, 0], [92, 2.4, 0, 0.45, 0], [74, 4.4, 0, 0.85, 0], [54, 6.6, 0, 0.95, 0]];
