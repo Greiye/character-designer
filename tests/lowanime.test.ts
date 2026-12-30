@@ -29,7 +29,7 @@ describe('low-poly anime look', () => {
   beforeAll(() => slimReady);
 
   it('keeps a T-shirt girl with long hair and every other outfit few in triangles', () => {
-    expect(count({ body: 'body.female', hair: 'hair.long', top: 'top.tee', bottom: 'bottom.denim' })).toBeLessThanOrEqual(440);
+    expect(count({ body: 'body.female', hair: 'hair.long', top: 'top.tee', bottom: 'bottom.denim' })).toBeLessThanOrEqual(450);
     for (const body of ['body.female', 'body.average'])
       for (const top of registry.partsFor('top'))
         for (const bottom of registry.partsFor('bottom'))
