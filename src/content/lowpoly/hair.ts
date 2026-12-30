@@ -1,90 +1,8 @@
 /** Hair and beards as chunky solids: a cap over the skull, and thick pointed locks, some on spring bones. */
-import type { SpringParams } from '../../renderers/three/springs';
-import { HEAD_CENTER, HEAD_SIDES, ON_HEAD, type Body } from './body';
-import { lerp, unit, type Corner, type Paint, type Sculpt, type Vec3, type Weights } from './sculpt';
-
-/** A stop of a lock: around the head (turns), height, how far off the skin, half-width and thickness. */
-type Stop = readonly [around: number, y: number, off: number, width: number, thick: number];
-
-const hair = (shade = 1): Paint => ({ tint: 'hair', shade, tile: 'hair' });
-const CHUNK = [[-1, 0], [-0.55, 1], [0.55, 1], [1, 0], [0.5, -0.5], [-0.5, -0.5]] as const;
-
-/** On the skull, or hanging straight down below the jaw. */
-const place = (body: Body, around: number, y: number, off: number): Vec3 => {
-  const p = body.head(around, Math.max(162, y), off).p;
-  return [p[0], y, p[2]];
-};
-
-interface LockOptions {
-  shade?: number;
-  /** Stops where a spring bone starts. Everything above the first is fixed to the head. */
-  bend?: readonly number[];
-  spring?: SpringParams;
-}
-let serial = 0;
-
-function lock(s: Sculpt, body: Body, stops: readonly Stop[], o: LockOptions = {}): void {
-  const points = stops.map(([a, y, off]) => place(body, a, y, off));
-  const middle = points[Math.floor(points.length / 2)]!;
-  const out = unit([middle[0], (middle[1] - HEAD_CENTER[1]) * 0.5, middle[2] - HEAD_CENTER[2]]);
-  strand(s, points, stops.map(([, , , w, t]) => [w, t]), out, o);
-}
-
-/** A lock through given points. */
-function strand(s: Sculpt, points: readonly Vec3[], sizes: readonly (readonly [number, number])[], out: Vec3, o: LockOptions): void {
-  const id = `hair${serial++}_`;
-  const breaks = o.bend ?? [];
-  const holder: Weights[] = points.map(() => ON_HEAD);
-  let parent = 'head';
-  breaks.forEach((from, j) => {
-    const to = breaks[j + 1] ?? points.length - 1;
-    parent = s.joint(`${id}${j}`, parent, points[from]!, points[to]!, {
-      hitRadius: 0.012, ...o.spring, stiffness: (o.spring?.stiffness ?? 14) * 0.75 ** j,
-    });
-    for (let i = from; i < points.length; i++) holder[i] = [[parent, 1]];
-  });
-  s.tube(points.map((p, i) => ({ p, w: holder[i]!, size: [...sizes[i]!] as [number, number] })), out, CHUNK, hair(o.shade));
-}
-
-/**
- * Hair lying on the skull down to the hairline: `front` over the forehead,
- * `side` before the ears, `back` at the nape.
- */
-function cap(s: Sculpt, body: Body, o: { front?: number; side?: number; back: number; grow?: number; shade?: number }): void {
-  const { front = 175.6, side = 170.5, back, grow = 1.5 } = o;
-  const edge = (a: number) => {
-    const t = Math.min(a, 1 - a) * 2; // 0 in front, 1 at the back
-    return t < 0.36 ? front : t < 0.52 ? side : lerp(side, back, Math.min(1, (t - 0.5) / 0.22));
-  };
-  const rows = [0, 0.3, 0.62, 0.86, 1].map((k) =>
-    Array.from({ length: HEAD_SIDES }, (_, i) => {
-      const a = i / HEAD_SIDES;
-      return body.head(a, lerp(edge(a), 180.6, k), grow * (0.75 + 0.5 * k));
-    }),
-  );
-  const under = Array.from({ length: HEAD_SIDES }, (_, i) => body.head(i / HEAD_SIDES, edge(i / HEAD_SIDES) + 0.6, -0.3));
-  s.loft([under, ...rows], (r) => hair((o.shade ?? 0.94) * (r ? 1 : 0.6)), { end: true });
-}
-
-const BANG: SpringParams = { stiffness: 24, gravity: 0.1, maxAngle: 0.35 };
-/** Bangs from the top of the forehead: [around, tip around, tip height, width]. */
-function bangs(s: Sculpt, body: Body, list: readonly (readonly [number, number, number, number])[], flat: boolean): void {
-  list.forEach(([a, b, tip, w], i) => {
-    const lift = 1.5 + (i % 2) * 0.5;
-    if (flat) lock(s, body, [[lerp(a, b, 0.4), 175.6, 0.6, w * 0.8, 0.7], [lerp(a, b, 0.8), 173.6, 1.1, w * 0.8, 0.9], [b, tip + 0.6, 1, 0, 0]], { shade: 0.92 + (i % 3) * 0.04, bend: [0], spring: BANG });
-    else lock(s, body, [[a * 0.7, 180, lift, w * 0.7, 1.4], [lerp(a, b, 0.4), 177.2, lift + 0.7, w, 1.8], [lerp(a, b, 0.75), 174, lift + 0.8, w * 0.85, 1.5], [b, tip, lift, 0, 0]], { shade: 0.92 + (i % 3) * 0.04, bend: [1], spring: BANG });
-  });
-}
-const FRINGE = [[-0.13, -0.15, 170.6, 2.5], [-0.045, -0.06, 171.4, 2.6], [0.05, 0.035, 171, 2.6], [0.13, 0.15, 170.4, 2.5]] as const;
-
-/** Locks side by side from the ears round the back. Every other one lies a little deeper and darker. */
-function curtain(s: Sculpt, body: Body, count: number, from: number, stops: (around: number, under: boolean) => readonly Stop[], o: LockOptions): void {
-  for (let i = 0; i < count; i++) {
-    const a = from + ((1 - 2 * from) * i) / (count - 1);
-    const under = i % 2 === 1;
-    lock(s, body, stops(a, under), { ...o, shade: under ? 0.84 : 0.96 });
-  }
-}
+import { sidetails } from '../alice/lowpoly';
+import { HEAD_CENTER, ON_HEAD, type Body } from './body';
+import { BANG, FRINGE, bangs, cap, curtain, hair, lock, lockName, restart, strand, type Barber } from './locks';
+import { lerp, unit, type Corner, type Paint, type Sculpt, type Vec3 } from './sculpt';
 
 /** A stiff point standing off the head. */
 function spike(s: Sculpt, dir: Vec3, length: number, width: number, shade: number): void {
@@ -94,7 +12,6 @@ function spike(s: Sculpt, dir: Vec3, length: number, width: number, shade: numbe
   strand(s, [at(0, 0), at(0.45, 0), at(1, 1.2)], [[width, width], [width * 0.72, width * 0.72], [0, 0]], Math.abs(d[2]) > 0.8 ? [0, 1, 0] : [0, 0, 1], { shade, bend: [0], spring: { stiffness: 40, gravity: 0.05, maxAngle: 0.25, collide: false } });
 }
 
-type Barber = (s: Sculpt, body: Body, hat: boolean) => void;
 const STYLES: Record<string, Barber> = {
   'hair.buzz': (s, b) => cap(s, b, { front: 175, side: 170.5, back: 161.5, grow: 0.55, shade: 0.9 }),
   // One big faceted ball, open at the face, a little uneven like curls.
@@ -164,12 +81,13 @@ const STYLES: Record<string, Barber> = {
     if (hat) return;
     for (const [x, y, z, l] of [[0.4, 1, 0.3, 9], [-0.5, 1, 0.2, 9.5], [0.1, 1, -0.4, 9], [1, 0.5, 0, 10.5], [-1, 0.5, 0, 10.5], [1, -0.1, -0.3, 11.5], [-1, -0.1, -0.3, 11.5], [0.6, 0.5, -0.8, 10], [-0.6, 0.5, -0.8, 10], [0.9, -0.7, -0.6, 11], [-0.9, -0.7, -0.6, 11]] as const) spike(s, [x, y, z], l, 3.3, 0.92 + 0.08 * y);
   },
+  'hair.sidetails': sidetails,
   'hair.twintails': (s, b, hat) => {
     cap(s, b, { back: 162, grow: hat ? 0.7 : 1.5 });
     bangs(s, b, FRINGE, hat);
     s.both(() => {
       const [x, y, z] = b.head(0.3, 173, 2.4).p;
-      const id = `tail${serial++}_`;
+      const id = lockName('tail');
       const path: Vec3[] = [[x - 0.8, y, z], [x + 3.6, y + 0.8, z - 0.6], [x + 6.4, y - 6, z - 1.4], [x + 7, y - 14, z - 1.8], [x + 6.2, y - 22, z - 1.4], [x + 4.8, y - 29, z - 0.8]];
       const first = s.joint(`${id}0`, 'head', path[1]!, path[3]!, { stiffness: 10, drag: 0.2, gravity: 0.5, hitRadius: 0.03 });
       const second = s.joint(`${id}1`, first, path[3]!, path[5]!, { stiffness: 7, drag: 0.2, gravity: 0.6, hitRadius: 0.03 });
@@ -192,7 +110,7 @@ const STYLES: Record<string, Barber> = {
 export const HAIR_PARTS: readonly string[] = Object.keys(STYLES);
 
 export function hairdo(s: Sculpt, body: Body, id: string, hat: boolean): void {
-  serial = 0;
+  restart();
   STYLES[id]?.(s, body, hat);
 }
 

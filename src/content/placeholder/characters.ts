@@ -1,4 +1,5 @@
 import type { PresetDef } from '../../core/presets';
+import { ALICE } from '../alice/character';
 import { CRACKED, CRACKED_TINTS, NO_ARMOR, VILLAGER, VILLAGER_TINTS } from './registry';
 
 /**
@@ -6,6 +7,7 @@ import { CRACKED, CRACKED_TINTS, NO_ARMOR, VILLAGER, VILLAGER_TINTS } from './re
  * press Export JSON, and paste the file's contents as `character` here.
  */
 export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
+  ALICE,
   {
     // The operator of Iron Sparrow, rebuilt from the maker's own parts.
     id: 'kori',
