@@ -23,6 +23,7 @@ import { placeholderRegistry } from '../placeholder/registry';
 import { atlasMaterial, colorAtlas, type TileName } from './atlas';
 import { Body, HEAD_CENTER, head, wrap, type Reshape } from './body';
 import { dress, layers, neckwear } from './clothes';
+import { apron } from './craft';
 import { gear } from './gear';
 import { beard, hairdo } from './hair';
 import { raceGear } from './race';
@@ -279,7 +280,7 @@ export class Figure {
     const skull = this.bones.find((b) => b.name === 'head')!;
     skull.scale.set(size * wide, size * high, size * wide);
     skull.position.y = this.neckLength - NECK_DROP;
-    this.holdUnderArmor(!!character.parts.chest);
+    this.holdUnderArmor(HUMANOID_ARMOR.includes(character.parts.chest ?? '') || character.parts.top === 'top.plates');
     return rebuilt;
   }
 
@@ -295,7 +296,9 @@ export class Figure {
       const id = parts[slot];
       if (id && HUMANOID_ARMOR.includes(id)) buildArmor(id, { positions: skinTriangles(), reshape: this.reshape, lift: under }, s, character);
     }
-    if (parts.neck) neckwear(s, body, parts.neck, under.torso + (!parts.chest ? 0 : character.piecesOff?.includes('chest.front') ? 1 : 2.6));
+    const plated = HUMANOID_ARMOR.includes(parts.chest ?? '');
+    if (parts.chest === 'chest.apron') apron(s, body, parts, under.torso);
+    if (parts.neck) neckwear(s, body, parts.neck, under.torso + (!plated ? 0 : character.piecesOff?.includes('chest.front') ? 1 : 2.6));
     if (parts.hair) hairdo(s, body, parts.hair, COVERING_HATS.includes(parts.hat ?? ''));
     if (parts.beard) beard(s, body, parts.beard);
     raceGear(s, body, character);

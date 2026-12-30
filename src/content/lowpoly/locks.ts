@@ -19,6 +19,8 @@ const place = (body: Body, around: number, y: number, off: number): Vec3 => {
 
 interface LockOptions {
   shade?: number;
+  /** Hair that has lost its color. */
+  gray?: boolean;
   /** Stops where a spring bone starts. Everything above the first is fixed to the head. */
   bend?: readonly number[];
   spring?: SpringParams;
@@ -49,7 +51,7 @@ export function strand(s: Sculpt, points: readonly Vec3[], sizes: readonly (read
     });
     for (let i = from; i < points.length; i++) holder[i] = [[parent, 1]];
   });
-  s.tube(points.map((p, i) => ({ p, w: holder[i]!, size: [...sizes[i]!] as [number, number] })), out, CHUNK, hair(o.shade));
+  s.tube(points.map((p, i) => ({ p, w: holder[i]!, size: [...sizes[i]!] as [number, number] })), out, CHUNK, o.gray ? { color: '#a9a5b2', shade: o.shade, tile: 'hair' } : hair(o.shade));
 }
 
 /**

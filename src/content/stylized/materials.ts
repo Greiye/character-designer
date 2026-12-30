@@ -50,6 +50,22 @@ export function swayingHair<T extends THREE.Material>(material: T, sway: { value
   return material;
 }
 
+/** The same, and strands lose their color where the `gray` attribute says so. */
+export function grayingHair<T extends THREE.Material>(material: T, sway: { value: THREE.Vector3 }, pinch: HairPinch): T {
+  material.onBeforeCompile = (shader) => {
+    swayShader(shader, sway, pinch, true);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float gray;\nvarying float vGray;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGray = gray;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vGray;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.4, 0.46) * (0.55 + 0.45 * smoothstep(0.0, 0.3, dot(texture2D(map, vMapUv).rgb, vec3(0.333)))), 0.8 * vGray);`);
+  };
+  material.customProgramCacheKey = () => 'graying-hair';
+  return material;
+}
+
 /**
  * The vertex shader of swaying, pullable strands. `solid` keeps them out of the head by their normals.
  * With `lag`, a later copy of the sway, the ends trail behind and clumps don't all move alike.

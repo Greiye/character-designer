@@ -6,3 +6,9 @@ dist/
 *.face.json
 !public/faces/my-face.face.json
 __pycache__/
+# Live2D's Core and models may not be redistributed
+live2dcubismcore*
+CubismSdkForWeb*
+*.moc3
+*.model3.json
+*.cmo3

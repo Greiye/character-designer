@@ -15,27 +15,27 @@ export const loosened = (outfit: Outfit): Outfit => {
   return own ? { ...outfit, top: { ...outfit.top!, ...own } } : outfit;
 };
 
-/** The rows of a skirt that shape it: waist, hip and hem. */
-const ROWS = [0, 1, 3];
 function skirt(m: PsxMesh, { torso }: Doll, kind: keyof typeof SKIRTS, apron: boolean): void {
   const region = skirtRegion(apron);
   const long = kind !== 'tails';
+  // The rows that shape it: waist, hip and hem.
+  const hem = SKIRTS[kind].length - 1;
   m.both((side) => {
     const wrapped = kind === 'wrap' && side < 0;
     const columns = wrapped ? 4 : HALF;
     m.loft(
-      ROWS.map((r) => {
+      [0, 1, hem].map((r) => {
         const [y, grow, from, thigh, shin] = SKIRTS[kind][r]!;
         return Array.from({ length: columns + 1 }, (_, i): Vertex => {
           const turn = lerp(wrapped ? WRAPPED[r]! : from, 1, i / columns);
           const p = torsoAt(torso, Math.max(y, 91), Math.abs(turn), grow + 0.4);
           if (turn < 0) p[0] *= -1;
-          p[1] = y - (long || r < 3 ? 0 : 7 * turn);
+          p[1] = y - (long || r < hem ? 0 : 7 * turn);
           const other = 0.5 * (long ? Math.max(ease(turn, 0.35, 1), 1 - ease(turn, 0, 0.4)) : ease(turn, 0.75, 1));
           const [upper, lower] = [thigh, shin].map((k) => k * (long ? 1 - 0.5 * ease(turn, 0.45, 1) : 1)) as [number, number];
           return {
             p,
-            t: spot(region, i / columns, r / 3),
+            t: spot(region, i / columns, r / hem),
             w: [['hips', 1 - upper - lower], ['leftUpperLeg', upper * (1 - other)], ['rightUpperLeg', upper * other], ['leftLowerLeg', lower * (1 - other)], ['rightLowerLeg', lower * other]].filter(([, k]) => (k as number) > 0.01) as unknown as Weights,
           };
         });

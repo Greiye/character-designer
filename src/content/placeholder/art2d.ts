@@ -243,6 +243,23 @@ const HAIR: Record<string, Part2DAsset> = {
       ),
     ],
   },
+  'hair.halfup': {
+    layers: [
+      layer(
+        hairFill('M 226 92 C 206 62 226 34 256 36 C 288 34 306 62 286 92 Z') + hairFill('M 150 236 C 140 112 372 112 362 236 C 368 300 376 360 380 408 L 352 392 L 340 420 L 312 398 H 200 L 172 420 L 160 392 L 132 408 C 136 360 144 300 150 236 Z'),
+        Z.HAIR_BACK,
+        'hair',
+      ),
+      layer(
+        hairFill(`${CAP_TOP} L 350 246 C 344 196 306 160 256 158 C 206 160 168 196 162 252 Z`) +
+          strands('M 256 104 V 154', 'M 226 108 Q 206 134 196 172', 'M 286 108 Q 306 134 316 172', 'M 196 124 Q 176 156 170 204', 'M 316 124 Q 336 156 342 204') +
+          hairFill('M 238 116 C 190 140 164 210 160 300 L 150 372 L 176 318 C 178 236 200 172 248 134 Z') +
+          `<path d="M 274 116 C 322 140 348 210 352 300 L 362 372 L 336 318 C 334 236 312 172 264 134 Z" fill="#ffffff" stroke="${LINE}" stroke-width="4" stroke-linejoin="round"/>`,
+        Z.HAIR_FRONT,
+        'hair',
+      ),
+    ],
+  },
   'hair.layered': {
     layers: [
       layer(hairFill('M 150 240 C 138 110 374 110 362 240 L 372 292 L 350 316 L 338 344 L 300 330 H 212 L 174 344 L 162 316 L 140 292 Z'), Z.HAIR_BACK, 'hair'),
@@ -457,6 +474,41 @@ const TOPS: Record<string, OutfitDraw> = {
     ),
     layer(`<rect x="${CX - 16}" y="694" width="32" height="26" rx="4" fill="#c9b27a" stroke="${INK}" stroke-width="3"/>`, Z.OUTFIT_DETAIL),
   ],
+  'top.laced': (shape) => {
+    const { nw, sw } = shape;
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const coat = fill(`M ${CX - nw - 10} 400 C ${CX - nw - 34} 410 ${CX - sw + 12} 414 ${CX - sw - 6} 436 C ${CX - sw - chest - 14} 480 ${CX - sw - chest - 8} 530 ${CX - sw - chest} 556 C ${CX - sw - waist} 600 ${CX - sw - waist} 640 ${CX - sw - waist} 640 H ${CX} V 600 Z`);
+    const edge = (d: number, w: number) => ink(`M ${CX - nw - d} 402 L ${CX - d * 0.4} 604`, LINE, w + 5) + ink(`M ${CX - nw - d} 402 L ${CX - d * 0.4} 604`, BASE, w);
+    const hips = (y: number, w: number) => `M ${CX - sw - waist - w} ${y} Q ${CX} ${y + 12} ${CX + sw + waist + w} ${y}`;
+    return [
+      layer(mirrored(coat + ink(`M ${CX - sw + 4} 470 Q ${CX - sw + 26} 520 ${CX - sw + 20} 556`, SHADE)), Z.OUTFIT, 'outfitPrimary'),
+      layer(fill(`${hips(626, 0)} L ${CX + sw + hem} 768 H ${CX - sw - hem} Z`) + mirrored(ink(`M ${CX - 60} 636 V 768`, SHADE)) + fill(`M ${CX - 24} 632 H ${CX + 24} V 768 H ${CX - 24} Z`, DEEP, 3), Z.OUTFIT_TRIM, 'straps'),
+      layer([652, 690, 728].map((y) => mirrored(ink(`M ${CX - 20} ${y} L ${CX + 20} ${y + 28}`, BASE, 6))).join(''), Z.OUTFIT_DETAIL, 'accent'),
+      layer(mirrored(edge(8, 14)) + ink(hips(628, 2), LINE, 18) + ink(hips(628, 0), BASE, 12), Z.OUTFIT_DETAIL, 'outfitSecondary'),
+    ];
+  },
+  'top.plates': (shape) => {
+    const { nw, sw } = shape;
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const at = sw - 30;
+    const tier = (y: number, out: number, color: string) => fill(`M ${CX - sw + 34 - out} 420 C ${CX - sw + 4} 408 ${CX - sw - 30 - out} 430 ${CX - sw - 32 - out} ${y} Q ${CX - sw - 4} ${y + 18} ${CX - sw + 30} ${y - 4} Z`, color);
+    return [
+      layer(fill(torsoPath(shape, 6, 402, 424), DEEP), Z.OUTFIT, 'outfitPrimary'),
+      layer(
+        fill(`M ${CX - at + 8} 446 H ${CX + at - 8} C ${CX + at} 500 ${CX + at + chest + 8} 540 ${CX + at + waist + 14} 640 L ${CX + at + hem + 10} 768 H ${CX - at - hem - 10} L ${CX - at - waist - 14} 640 C ${CX - at - chest - 8} 540 ${CX - at} 500 ${CX - at + 8} 446 Z`) +
+          ink(`M ${CX} 500 V 700`, SHADE) + mirrored(ink(`M ${CX - at + 36} 530 Q ${CX - at + 30} 590 ${CX - at + 50} 640`, LIGHT, 7)),
+        Z.OUTFIT_TRIM,
+        'outfitPrimary',
+      ),
+      layer(
+        mirrored(tier(556, 0, SHADE) + tier(516, 3, BASE) + tier(474, 6, LIGHT)) +
+          fill(`M ${CX - nw - 4} 394 H ${CX + nw + 4} L ${CX + nw + 58} 428 Q ${CX + 50} 492 ${CX} 496 Q ${CX - 50} 492 ${CX - nw - 58} 428 Z`) + ink(`M ${CX - nw - 10} 420 Q ${CX} 446 ${CX + nw + 10} 420`, SHADE) +
+          fill(`M ${CX - sw - waist + 14} 700 Q ${CX} 712 ${CX + sw + waist - 14} 700 L ${CX + sw + hem - 14} 736 Q ${CX} 748 ${CX - sw - hem + 14} 736 Z`),
+        Z.OUTFIT_DETAIL,
+        'outfitSecondary',
+      ),
+    ];
+  },
   'top.vest': (shape) => {
     const { nw } = shape;
     const [chest, waist, hem] = shape.sides ?? FLARE;

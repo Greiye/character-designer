@@ -186,7 +186,12 @@ const designer = new Designer(document.getElementById('app')!, {
       create: async () => {
         const [{ PortraitRenderer }, { portraitArt }] = await Promise.all([import('../renderers/portrait'), import('../content/portrait')]);
         const renderer = new PortraitRenderer(registry, portraitArt, { scenes: stage.scenes });
-        return onMount(renderer, attachTalkTest);
+        // Only on your own computer: publishing this would need a contract with Live2D. Built pages leave it out.
+        const live2d = import.meta.env.DEV ? await import('./live2d') : null;
+        return onMount(renderer, (r) => {
+          attachTalkTest(r);
+          live2d?.attachLive2d(r);
+        });
       },
       gameExport: async (renderer) => {
         const [{ gameExportPortrait }, { portraitArt }] = await Promise.all([import('../export'), import('../content/portrait')]);
