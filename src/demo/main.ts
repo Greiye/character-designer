@@ -27,6 +27,7 @@ import { vrmFiles } from '../content/vrm/files';
 import { readFaceScan } from '../content/stylized/likeness';
 import { Designer } from '../ui';
 import { demoFaceScans } from './faces';
+import { attachModels, modelExport } from './models';
 import { fileButton, importMixamo, soundTalk } from './files';
 
 const registry = new PartRegistry(placeholderRegistry);
@@ -179,6 +180,16 @@ const designer = new Designer(document.getElementById('app')!, {
         const { gameExport3D } = await import('../export');
         return gameExport3D(registry, avatars!, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'model', details: ['full', 'balanced', 'light'], original: async ({ model }) => (model ? models.get(model.id) : null) });
       },
+    },
+    {
+      id: 'unstandardized',
+      label: 'Unstandardized Models',
+      note: 'Finished models, shown exactly as their artists made them. They have their own bodies and animations, so clothes, hair, poses and expressions from the maker only change the other sections.',
+      create: async () => {
+        const { ModelRenderer } = await import('../renderers/models');
+        return onMount(new ModelRenderer(), (renderer) => attachModels(renderer, () => designer.syncCredit()));
+      },
+      gameExport: () => modelExport(),
     },
     {
       id: 'portrait',

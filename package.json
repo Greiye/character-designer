@@ -18,6 +18,10 @@
       "types": "./dist/types/renderers/three/index.d.ts",
       "import": "./dist/lib/renderer-three.js"
     },
+    "./renderer-models": {
+      "types": "./dist/types/renderers/models/index.d.ts",
+      "import": "./dist/lib/renderer-models.js"
+    },
     "./renderer-sprites": {
       "types": "./dist/types/renderers/sprites/index.d.ts",
       "import": "./dist/lib/renderer-sprites.js"

@@ -465,8 +465,8 @@ export class Designer {
     if (next !== open) void this.useRenderer(next.id);
   }
 
-  /** Who made what is on stage. */
-  private syncCredit(): void {
+  /** Who made what is on stage. Call it when a view starts showing someone else's work by itself. */
+  syncCredit(): void {
     const credit = this.renderer?.credit?.(this.store.get()) ?? null;
     this.credit.hidden = !credit;
     if (!credit) return;

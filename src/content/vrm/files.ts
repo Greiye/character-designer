@@ -8,6 +8,14 @@ export interface VrmFiles {
   add(data: ArrayBuffer): Promise<ModelData>;
 }
 
+/** The same, with a look at what someone added. */
+export interface ModelShelf extends VrmFiles {
+  /** `called` is for files that don't name themselves. */
+  add(data: ArrayBuffer, called?: string): Promise<ModelData>;
+  list(): Promise<ModelData[]>;
+  remove(id: string): Promise<void>;
+}
+
 interface Kept {
   id: string;
   name: string;
@@ -15,16 +23,17 @@ interface Kept {
 }
 
 const DATABASE = 'character-designer-models';
+const vrmName = (data: ArrayBuffer) => readVrm(data).title;
 
 /** The avatars that ship with a page (id to address), and those someone added, kept in this browser only. */
-export function vrmFiles(shipped: Record<string, string> = {}): VrmFiles {
+export function vrmFiles(shipped: Record<string, string> = {}, { database = DATABASE, nameOf = vrmName } = {}): ModelShelf {
   /** For browsers that block storage: they last until the page closes. */
   const memory = new Map<string, Kept>();
   let opening: Promise<IDBDatabase | null> | null = null;
   const open = () =>
     (opening ??= new Promise((resolve) => {
       try {
-        const request = indexedDB.open(DATABASE, 1);
+        const request = indexedDB.open(database, 1);
         request.onupgradeneeded = () => request.result.createObjectStore('models', { keyPath: 'id' });
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => resolve(null);
@@ -53,14 +62,22 @@ export function vrmFiles(shipped: Record<string, string> = {}): VrmFiles {
       }
       return (memory.get(id) ?? (await run<Kept | undefined>('readonly', (s) => s.get(id))))?.data ?? null;
     },
-    async add(data) {
-      const name = readVrm(data).title.slice(0, 60);
+    async add(data, called = '') {
+      const name = (nameOf(data) || called).slice(0, 60);
       const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
       const id = `file-${Array.from(hash.subarray(0, 12), (b) => b.toString(16).padStart(2, '0')).join('')}`;
       const kept = { id, name, data };
       const stored = await run('readwrite', (s) => s.put(kept)).catch(() => undefined);
       if (stored === undefined) memory.set(id, kept);
       return { id, name };
+    },
+    async list() {
+      const stored = (await run<Kept[]>('readonly', (s) => s.getAll()).catch(() => undefined)) ?? [];
+      return [...stored, ...memory.values()].map(({ id, name }) => ({ id, name }));
+    },
+    async remove(id) {
+      memory.delete(id);
+      await run('readwrite', (s) => s.delete(id)).catch(() => undefined);
     },
   };
 }
