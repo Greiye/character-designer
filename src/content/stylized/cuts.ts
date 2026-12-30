@@ -333,7 +333,7 @@ const SOLES: Record<string, SoleDef> = {
 };
 
 /** Every garment that is made here. */
-export const CUT_GARMENTS: readonly string[] = [...Object.keys(CUTS), ...Object.keys(KNOTS), ...Object.keys(GUARDS), ...Object.keys(SOLES)];
+export const CUT_GARMENTS: readonly string[] = [...Object.keys(CUTS), ...Object.keys(PLEATED), ...Object.keys(KNOTS), ...Object.keys(GUARDS), ...Object.keys(SOLES)];
 
 /** The asset garment one is cut from, whose cloth it moves like. */
 export const cutFrom = (name: string): string | undefined => CUTS[name]?.from ?? (PLEATED[name] && 'skirt');
