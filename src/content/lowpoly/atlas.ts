@@ -38,7 +38,8 @@ export function rampColor(hex: string, tone: number): [number, number, number] {
   return [16, 8, 0].map((shift, i) => {
     const base = toLinear(((n >> shift) & 255) / 255);
     const shaded = base * Math.min(1, k) ** 1.6 * lean[i]!;
-    return clamp(toSrgb(clamp(shaded + (1 - shaded) * warm[i]! * light)));
+    // Dark colors only glow a little, or black hair would turn olive.
+    return clamp(toSrgb(clamp(shaded * (1 + 0.35 * light) + (1 - shaded) * warm[i]! * light * Math.min(1, 0.06 + base * 2))));
   }) as [number, number, number];
 }
 
@@ -253,7 +254,7 @@ export function trimAtlas(): THREE.DataTexture {
  */
 export function atlasMaterial(): THREE.MeshLambertMaterial & { setStyle(style: TextureStyle): void; plainUv(geometry: THREE.BufferGeometry): Float32Array | null } {
   const style = { value: 0 };
-  const material = new THREE.MeshLambertMaterial({ map: colorAtlas().texture, flatShading: true, side: THREE.DoubleSide });
+  const material = new THREE.MeshLambertMaterial({ map: colorAtlas().texture, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.textureStyle = style;
     shader.uniforms.trimAtlas = { value: trimAtlas() };

@@ -162,6 +162,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'bottom.skirt', slot: 'bottom', label: 'Skirt' },
     { id: 'bottom.dress', slot: 'bottom', label: 'Dress trousers' },
     { id: 'bottom.fullSkirt', slot: 'bottom', label: 'Full skirt', ...dressy('pants') },
+    { id: 'bottom.midi', slot: 'bottom', label: 'Pleated midi skirt' },
     { id: 'bottom.pencil', slot: 'bottom', label: 'Pencil skirt', ...dressy('pants') },
     { id: 'bottom.gown', slot: 'bottom', label: 'Gown skirt', ...dressy('pants') },
     { id: 'bottom.patched', slot: 'bottom', label: 'Patched trousers', standIn: 'bottom.pants' },
@@ -195,6 +196,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'top.none', slot: 'top', label: 'No shirt', ...swimTop, ...BEACH },
 
     { id: 'shoes.basic', slot: 'shoes', label: 'Shoes' },
+    { id: 'shoes.penny', slot: 'shoes', label: 'Penny loafers' },
     { id: 'shoes.boots', slot: 'shoes', label: 'Combat boots' },
     { id: 'shoes.leather', slot: 'shoes', label: 'Leather boots', standIn: 'shoes.boots' },
     { id: 'shoes.sandals', slot: 'shoes', label: 'Sandals', ...BEACH },
@@ -332,6 +334,7 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'villager', label: 'Villager', category: 'outfit', parts: VILLAGER, tints: VILLAGER_TINTS },
     { id: 'streetwear', label: 'Streetwear', category: 'outfit', parts: clothes('top.hoodie', 'bottom.cargo'), tints: { outfitPrimary: '#6d7a8c', outfitSecondary: '#ffffff', pants: '#3a4150', shoes: '#e6e1d3' } },
     { id: 'turtleneck', label: 'Turtleneck', category: 'outfit', parts: clothes('top.sweater', 'bottom.fitted'), tints: { outfitPrimary: '#e6e1d3', outfitSecondary: '#c9a227', pants: '#3a4150', shoes: '#6b4423' } },
+    { id: 'knit', label: 'Sweater and midi skirt', category: 'outfit', parts: { ...clothes('top.sweater', 'bottom.midi'), shoes: 'shoes.penny' }, tints: { outfitPrimary: '#636c7c', outfitSecondary: '#4c5566', pants: '#c9745f', shoes: '#35323a' } },
     { id: 'summer', label: 'Shirt and skirt', category: 'outfit', parts: clothes('top.shirt', 'bottom.skirt'), tints: { outfitPrimary: '#dfe4ea', outfitSecondary: '#1f4e79', pants: '#2d4a6b', shoes: '#6b4423' } },
     { id: 'school', label: 'School uniform', category: 'outfit', parts: SCHOOL, tints: SCHOOL_TINTS },
     { id: 'dress-summer', label: 'Summer dress', category: 'outfit', ...dress('top.camisole', 'bottom.fullSkirt', '#7a6bb0', '#d8d2c0') },

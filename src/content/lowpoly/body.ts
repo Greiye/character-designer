@@ -11,6 +11,7 @@
 import type { SoftBone } from '../humanoid/rig';
 import { humanoidWeights } from '../humanoid/rig';
 import { ARM } from '../humanoid/planes';
+import { FACE_COLUMNS, FACE_LINES, HEAD_ROWS, HEAD_SIDES, faceDepth, skull } from './skull';
 import { lerp, type Corner, type Paint, type Sculpt, type Vec3, type Weights } from './sculpt';
 
 export type Reshape = (x: number, y: number, z: number) => Vec3;
@@ -23,18 +24,15 @@ const TORSO: Table = [
   [86.5, 9, 6.5, -6], [90, 15.6, 10.4, -8.6], [94, 17.4, 11.8, -9.6], [101, 16, 12, -9.2], [108, 14.2, 12, -8], [115, 13.6, 12.6, -7.2],
   [122, 15, 13.8, -7.4], [130, 17, 14.4, -8.2], [137, 18, 13.8, -9], [143, 17.2, 11.8, -9.2], [147, 13.4, 9, -8.2], [150.5, 8.2, 6.6, -6.6],
 ];
-const NECK: Table = [[147, 6.6, 6, -6], [152, 5.7, 5.6, -5.6], [160, 5.3, 6.2, -5]];
-const HEAD: Table = [
-  [156.2, 3, 10.8, 3], [157.6, 5.4, 12.2, -1.6], [161.5, 7.4, 12.7, -5.4], [165.5, 8.3, 12.9, -7.2], [169.5, 8.7, 12.8, -8],
-  [173.5, 8.7, 12.5, -8], [177, 7.6, 10.8, -6.8], [179.6, 4.6, 6.8, -3.6], [180.6, 0.5, 2, 1],
-];
+const NECK: Table = [[147, 6.4, 5.4, -6.2], [152, 5.6, 4.6, -5.8], [160, 5.2, 4, -5.6]];
+const NECK_FEMALE: Table = [[147, 5.6, 4.9, -5.8], [152, 4.5, 4, -5.3], [160, 4.2, 3.6, -5.1]];
 const LEG: Table = [
   [7, 3.3, 3.5, -4.3], [14, 3.5, 3.6, -4.6], [24, 4.6, 4.4, -5.8], [35, 5.8, 5.4, -7.6], [44, 5.5, 6.2, -6.2], [48, 5.7, 7.4, -5.4],
   [54, 5.9, 7.7, -5.3], [62, 7, 8.6, -6.8], [73, 8.3, 9.7, -8.6], [84, 8.9, 10.4, -9.4], [89, 8.4, 10.2, -9], [95, 6.4, 8.4, -7.2],
 ];
 /** Along the arm from the shoulder joint: [centimeters, up and down, forward, back]. */
 const ARM_TABLE: Table = [
-  [-6, 4.6, 5, -5], [-1, 7.4, 7.4, -7.6], [5, 7.4, 7.2, -7.6], [12, 6.3, 6, -6.4], [20, 5.5, 5.2, -5.4], [25.5, 4.7, 4.5, -4.7],
+  [-6, 3.2, 5, -5], [-2.6, 4.4, 6.6, -6.8], [1, 5.2, 7.2, -7.4], [6, 6.2, 7, -7.4], [12, 6.2, 6, -6.4], [20, 5.5, 5.2, -5.4], [25.5, 4.7, 4.5, -4.7],
   [30, 4.9, 4.7, -4.9], [36, 5, 4.7, -4.9], [45, 4.1, 3.9, -4], [53.8, 3, 3.3, -3.3],
 ];
 
@@ -69,7 +67,7 @@ export interface Proportions {
   feet: number;
 }
 
-export const HEAD_CENTER: Vec3 = [0, 169, 2.6];
+export const HEAD_CENTER: Vec3 = [0, 168.4, 0.4];
 /** Bone weights of anything on the head. */
 export const ON_HEAD: Weights = [['head', 1]];
 
@@ -80,6 +78,7 @@ export class Body {
     readonly proportions: Proportions = { hands: 1, feet: 1 },
     /** Extra width of the face and the jaw. */
     private readonly face: { width: number; jaw: number } = { width: 0, jaw: 0 },
+    readonly female = false,
   ) {}
 
   weights(x: number, y: number, z: number): Weights {
@@ -100,7 +99,8 @@ export class Body {
   }
 
   readonly torso: Surface = (around, y, grow = 0) => {
-    const [w, front, back] = row(TORSO, y);
+    const [half, front, back] = row(TORSO, y);
+    const w = half * (1 - (this.female ? 0.14 : 0.06) * Math.min(1, Math.max(0, (y - 143) / 7.5)));
     const [s, c] = superellipse(around, 0.8);
     const depth = c >= 0 ? front : -back;
     // Shoulders slope: cloth lies on top of them.
@@ -110,7 +110,7 @@ export class Body {
   };
 
   readonly neck: Surface = (around, y, grow = 0) => {
-    const [w, front, back] = row(NECK, y);
+    const [w, front, back] = row(this.female ? NECK_FEMALE : NECK, y);
     const [s, c] = superellipse(around, 1);
     return this.corner([s * w, y, c * (c >= 0 ? front : -back)], [s, 0, c], grow, [around * 36, y]);
   };
@@ -129,11 +129,14 @@ export class Body {
     const p: Vec3 = [at[0] + up[0] * c * r, at[1] + up[1] * c * r, at[2] + s * depth];
     // Weights by the arm's own line, so a wide sleeve bends where the arm does.
     const w = d < 4 ? this.weights(...p) : this.weights(at[0], at[1], at[2]);
+    // The shoulder stands up round over the edge of the chest, also when the arm hangs down.
+    if (c > 0) p[1] += 3 * c * Math.exp(-(((d + 4) / 4) ** 2));
     return this.corner(p, [up[0] * c, up[1] * c, s], grow, [around * 40, d], w);
   };
 
   readonly leg: Surface = (around, y, grow = 0) => {
-    const [w, front, back] = row(LEG, y);
+    const slim = this.female ? lerp(0.86, 1, Math.min(1, Math.max(0, (y - 12) / 22))) : 1;
+    const [w, front, back] = row(LEG, y).map((v) => v * slim) as [number, number, number];
     const at = line(LEG_LINE, y, [8.3, 50.8, 90]);
     const [s, c] = superellipse(around, 0.88);
     const p: Vec3 = [at[0] + s * w, y, at[2] + c * (c >= 0 ? front : -back)];
@@ -141,11 +144,9 @@ export class Body {
     return this.corner([Math.max(0.15, p[0]), p[1], p[2]], [s, 0, c], grow, [around * 46, y], this.weights(Math.max(2, p[0]), y, p[2]));
   };
 
-  /** Skull and jaw. Off the skin it grows away from the middle of the head. */
+  /** Skull, face and jaw. Off the skin it grows away from the middle of the head, and the features fade. */
   readonly head: Surface = (around, y, grow = 0) => {
-    const [w, front, back] = row(HEAD, y);
-    const [s, c] = superellipse(around, 0.78);
-    const p: Vec3 = [s * w, y, c >= 0 ? Math.max(back, 0) + c * (front - Math.max(back, 0)) : Math.max(back, 0) - c * (back - Math.max(back, 0))];
+    const p = skull(around, y, this.female, Math.max(0, 1 - grow / 2));
     const out: Vec3 = [p[0], (p[1] - HEAD_CENTER[1]) * (y > 169 ? 1 : 0.4), p[2] - HEAD_CENTER[2]];
     const l = Math.hypot(...out) || 1;
     return this.onHead([p[0] + (out[0] / l) * grow, p[1] + (out[1] / l) * grow, p[2] + (out[2] / l) * grow], [around * 52, y]);
@@ -153,28 +154,21 @@ export class Body {
 
   /** A corner fixed to the head, widened with the face. */
   onHead(p: Vec3, uv?: [number, number], w: Weights = ON_HEAD): Corner {
-    const low = Math.min(1, Math.max(0, (HEAD_CENTER[1] - p[1]) / 6));
+    const low = Math.min(1, Math.max(0, (166 - p[1]) / 5));
     return { p: [p[0] * (1 + this.face.width + this.face.jaw * low), p[1], p[2]], w, ...(uv ? { uv } : {}) };
   }
 
   /** How far forward the face is at a point seen from the front. */
   faceZ(x: number, y: number): number {
-    const [w, front, back] = row(HEAD, y);
-    const from = Math.max(back, 0);
-    const points = [0, 1, 2, 3].map((i) => superellipse(i / HEAD_SIDES, 0.78)).map(([s, c]) => [s * w, from + c * (front - from)] as const);
-    const ax = Math.min(Math.abs(x), points[3]![0]);
-    const i = Math.max(1, points.findIndex(([px]) => px >= ax - 1e-9));
-    const [a, b] = [points[i - 1]!, points[i]!];
-    return lerp(a[1], b[1], (ax - a[0]) / (b[0] - a[0] || 1));
+    return faceDepth(x, y, this.female);
   }
 }
 
-export const HEAD_SIDES = 12;
-export const HEAD_ROWS: readonly number[] = HEAD.map(([y]) => y);
-export const TORSO_SIDES = 14;
-export const ARM_SIDES = 8;
-export const LEG_SIDES = 10;
-const TABLES = { torso: [TORSO, TORSO_SIDES], neck: [NECK, 8], arm: [ARM_TABLE, ARM_SIDES], leg: [LEG, LEG_SIDES], head: [HEAD, HEAD_SIDES] } as const;
+export { HEAD_ROWS, HEAD_SIDES } from './skull';
+export const TORSO_SIDES = 20;
+export const ARM_SIDES = 12;
+export const LEG_SIDES = 14;
+const TABLES = { torso: [TORSO, TORSO_SIDES], neck: [NECK, 8], arm: [ARM_TABLE, ARM_SIDES], leg: [LEG, LEG_SIDES], head: [HEAD_ROWS.map((y) => [y, 0, 0, 0] as const), HEAD_SIDES] } as const;
 export type SurfaceName = keyof typeof TABLES;
 
 export interface Sleeve {
@@ -340,7 +334,7 @@ export function strip(s: Sculpt, surface: Surface, rows: readonly (readonly [a: 
 
 /** Palm, four fingers and a thumb, on both sides. `glove` covers all of it or leaves the fingertips. */
 export function hands(s: Sculpt, body: Body, glove: { paint: Paint; tips: boolean } | null): void {
-  const skin: Paint = { tint: 'skin' };
+  const skin: Paint = { tint: 'skin', crease: 58, occlusion: 0.4 };
   const k = body.proportions.hands;
   const wrist = body.corner(ARM_LINE[2]!).p;
   const grow = glove ? 0.3 : 0;
@@ -350,31 +344,38 @@ export function hands(s: Sculpt, body: Body, glove: { paint: Paint; tips: boolea
   /** Along the fingers, out of the back of the hand, toward the thumb. */
   const at = (x: number, y: number, z: number): Vec3 => [0, 1, 2].map((c) => wrist[c]! + k * (x * f[c]! + y * back[c]! + (c === 2 ? z : 0))) as Vec3;
   const slab = (x: number, half: number, thick: number, z = 0, y = 0): Corner[] =>
-    ([[-half, thick * 0.4], [-half * 0.55, thick], [half * 0.55, thick], [half, thick * 0.4], [half * 0.8, -thick], [-half * 0.8, -thick]] as const).map(([u, v]) => ({ p: at(x, y + v, z + u), w }));
-  const square = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+    ([[-half, 0], [-half * 0.86, thick * 0.7], [-half * 0.4, thick], [half * 0.4, thick], [half * 0.86, thick * 0.7], [half, 0], [half * 0.84, -thick * 0.75], [half * 0.4, -thick], [-half * 0.4, -thick], [-half * 0.84, -thick * 0.75]] as const).map(([u, v]) => ({ p: at(x, y + v, z + u), w }));
+  const round = [[-1, -0.35], [-0.5, -1], [0.5, -1], [1, -0.35], [0.62, 0.9], [-0.62, 0.9]] as const;
   s.both(() => {
     const palm = glove?.paint ?? skin;
-    s.loft([slab(-1.2, 2.7 + grow, 2 + grow), slab(2.4, 3.6 + grow, 1.9 + grow, 0.1), slab(6, 4.1 + grow, 1.7 + grow, 0.1), slab(8.4, 3.9 + grow, 1.35 + grow, 0, -0.1)], palm, { start: true, end: true });
+    s.loft([slab(-1.6, 2.7 + grow, 2.4 + grow), slab(1.4, 3.3 + grow, 2.35 + grow, 0.2), slab(4.2, 3.9 + grow, 2.1 + grow, 0.15), slab(6.6, 4 + grow, 1.6 + grow, 0.05), slab(8, 3.75 + grow, 1.15 + grow, 0, -0.1)], palm, { start: true, end: true });
     const finger = (path: Vec3[], size: number, out: Vec3) =>
       s.loft(
         path.map((p, i) => {
-          const taper = size * (1 - 0.13 * i) + (glove && (glove.tips || i < 2) ? 0.15 : 0);
-          return square.map(([u, v]): Corner => ({ p: at(p[0] + out[0] * u * taper, p[1] + out[1] * u * taper + v * taper * 0.9, p[2] + out[2] * u * taper), w }));
+          const taper = size * [1, 0.98, 0.86, 0.68, 0.34][i]! + (glove && (glove.tips || i < 2) ? 0.15 : 0);
+          return round.map(([u, v]): Corner => ({ p: at(p[0] + out[0] * u * taper, p[1] + out[1] * u * taper + v * taper * 0.9, p[2] + out[2] * u * taper), w }));
         }),
         (i) => (glove && (glove.tips || i < 1) ? glove.paint : skin),
         { end: true },
       );
     for (const [z, length] of [[2.95, 7.2], [0.98, 8], [-1, 7.5], [-2.9, 6]] as const) {
       // Relaxed: each joint bends a little more toward the palm.
-      finger([[7.8, 0, z], [8 + length * 0.42, -0.5, z * 1.05], [8 + length * 0.74, -1.7, z * 1.05], [8 + length * 0.93, -3.3, z * 1.03]], 0.92, [0, 0, 1]);
+      finger([[6.8, 0, z], [7 + length * 0.38, -0.3, z * 1.05], [7 + length * 0.69, -1.2, z * 1.04], [7 + length * 0.9, -2.6, z * 1.02], [7 + length * 0.95, -3.2, z * 1.02]], 1, [0, 0, 1]);
     }
-    finger([[1.4, -0.4, 2.4], [4.2, -1, 5], [6.6, -1.5, 6.2], [8.4, -1.9, 6.6]], 1.1, [0.75, 0, -0.66]);
+    finger([[1.6, -0.9, 2.3], [4.2, -1.7, 3.9], [7, -2.6, 4.9], [9.4, -3.2, 5.3], [10.3, -3.4, 5.2]], 1.3, [0.75, 0, -0.66]);
     if (glove) {
       const cuff = (x: number, r: number) => slab(x, 3.5 * r, 2.9 * r);
       s.loft([cuff(-3.4, 1.12), cuff(-0.6, 1.06), cuff(-0.4, 0.9)], { ...glove.paint, shade: 0.72, tile: 'stitch' });
     }
   });
 }
+
+/** Places points of a left shoe: across from its middle line, height above the floor, toward the toes. */
+export const feetPlace = (body: Body) => {
+  const k = body.proportions.feet;
+  const [x, , z] = body.corner([15.9, 0, 0]).p;
+  return (across: number, y: number, forward: number): Vec3 => [x + (Math.max(0, forward) * 0.1 - 0.2 + across) * k, y, z + forward * k];
+};
 
 /** Shoe (or bare foot) along +z, with a sole of its own. */
 export function feet(s: Sculpt, body: Body, paint: Paint, o: { grow: number; toe?: Paint; laces?: boolean; heel?: boolean; open?: { paint: Paint; thong: boolean } }): void {
@@ -436,36 +437,36 @@ export function feet(s: Sculpt, body: Body, paint: Paint, o: { grow: number; toe
   });
 }
 
-/** Head, ears and nose. */
+/** An ear's rim seen from the side: [forward, up], from the front of the lobe. */
+const EAR = [[0.55, -2.5], [-0.15, -2.75], [-0.8, -2.2], [-1.15, -1.1], [-1.55, 0.2], [-1.6, 1.5], [-1.05, 2.5], [-0.1, 2.85], [0.8, 2.3], [1.05, 1.1], [0.95, -0.4], [0.85, -1.6]] as const;
+const earRing = (body: Body, k: number, x: number, lean: number, shade = 1): Corner[] => EAR.map(([z, y]) => ({ ...body.onHead([x - z * lean, 166 + y * k, 0.9 + z * k]), k: shade }));
+
+/** The hollow of a round ear, redder than the skin around it. */
+export function earHollow(s: Sculpt, body: Body, color: string): void {
+  s.both(() => s.loft([earRing(body, 0.68, 7.88, 0.36), earRing(body, 0.5, 7.7, 0.32, 0.86)], { color, crease: 20 }, { end: true }));
+}
+
+/** Head, ears and neck. The features are painted on by `features.ts`. */
 export function head(s: Sculpt, body: Body, ears?: Vec3 | null): void {
-  const skin: Paint = { tint: 'skin' };
-  wrap(s, body, 'neck', { from: 147, to: 160, grow: 0, paint: skin });
-  wrap(s, body, 'head', { from: 156.2, to: 180.6, grow: 0, paint: skin, caps: true });
+  const skin: Paint = { tint: 'skin', crease: 70, occlusion: 0.55 };
+  wrap(s, body, 'neck', { from: 145.5, to: 163, grow: 0, sides: 16, rows: [145.5, 149, 152, 155, 157.5, 160, 163], paint: skin });
+  s.loft(FACE_LINES.map((y) => FACE_COLUMNS.map((a) => body.head(a, y))), skin, { start: true, end: true });
   if (ears) {
     // Pointed: a leaf from the side of the head to the tip.
     const [out, up, back] = ears;
     s.both(() => {
-      const at = (k: number, lift = 0): Vec3 => body.onHead([8.4 + out * k + lift, 167.4 + (up + 1.4) * k, 1 + back * k]).p;
+      const at = (k: number, lift = 0): Vec3 => body.onHead([6.7 + out * k + lift, 165.4 + (up + 1.4) * k, 0.6 + back * k]).p;
       const leaf = [[-1, 0], [-0.3, 0.8], [0.7, 0.8], [1, 0], [0, -0.7]] as const;
       const across: Vec3 = [0.9, 0, 0.45];
       s.tube([[0, 2.3, 1], [0.28, 2.6, 0.95], [0.62, 1.7, 0.7], [1, 0, 0]].map(([k, w, t]) => ({ p: at(k!), w: ON_HEAD, size: [w!, t!] })), across, leaf, skin);
     });
-  } else if (ears !== null) s.both(() => {
-    const ear = (x: number, k: number) => ([[-1.3, -2.4], [0.6, -2.2], [1.4, 0.8], [0.9, 2.6], [-0.9, 2.7], [-1.9, 0.6]] as const).map(([z, y]) => body.onHead([x + (y > 0 ? 0.25 : 0), 167.6 + y * k, 1.1 - z * k]));
-    s.loft([ear(8, 0.9), ear(9.8, 1)], skin, { end: true });
-  });
-  const z = (x: number, y: number) => body.faceZ(x, y);
-  const nose = (x: number, y: number, off: number) => body.onHead([x, y, z(x, y) + off]);
-  s.piece(() => {
-    const [bridge, tip] = [nose(0, 169.8, 0.1), nose(0, 165.1, 2.5)];
-    const [l, r] = [nose(1.7, 164.4, -0.1), nose(-1.7, 164.4, -0.1)];
-    const [bl, br] = [nose(0.8, 169.4, -0.1), nose(-0.8, 169.4, -0.1)];
-    const base = nose(0, 164, 0.4);
-    s.quad(skin, bridge, tip, l, bl);
-    s.quad(skin, bridge, br, r, tip);
-    s.tri({ ...skin, shade: 0.86 }, tip, base, l);
-    s.tri({ ...skin, shade: 0.86 }, tip, r, base);
-  });
+  } else if (ears !== null) {
+    s.both(() => {
+      const ring = (k: number, x: number, lean: number, shade = 1) => earRing(body, k, x, lean, shade);
+      s.loft([ring(0.8, 6.3, 0.1), ring(0.98, 7.3, 0.36), ring(1, 7.75, 0.4), ring(0.82, 7.8, 0.4)], { ...skin, occlusion: 0.2 });
+      s.loft([ring(0.82, 7.8, 0.4, 0.92), ring(0.62, 7.35, 0.3, 0.72)], { ...skin, crease: 20, occlusion: 0.2 }, { end: true });
+    });
+  }
 }
 
 /** Distance along the arm of a point `d` past the shoulder on the straight line armor is cut by. */

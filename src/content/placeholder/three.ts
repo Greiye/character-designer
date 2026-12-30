@@ -1,5 +1,5 @@
 /**
- * The low-poly 3D pack: chunky, flat-shaded characters in the spirit of
+ * The low-poly 3D pack: simple, softly shaded characters in the spirit of
  * Quaternius' modular people, keyed by the same part ids as the 2D pack.
  *
  * Every part a character wears is drawn into one skinned mesh with one
@@ -52,6 +52,13 @@ const anchors: Record<string, { position: THREE.Vector3Tuple; bone: string }> = 
 export const placeholderPackThree: ThreePack = {
   registry: 'placeholder',
   renderer: 'three',
+  // Soft light from the upper left of the picture, as on a character sheet.
+  setup: (scene) => {
+    scene.add(new THREE.HemisphereLight(0xfbfaf8, 0xbdb4b2, 1.75));
+    const key = new THREE.DirectionalLight(0xfdf6f2, 2);
+    key.position.set(-1.9, 1.9, 3.1);
+    scene.add(key);
+  },
   camera: { position: [0, 1.15, 4.6], target: [0, 1.0, 0], fov: 30, minDistance: 0.6, head: { position: [0.18, 1.68, 1.25], target: [0, 1.65, 0] } },
   anchors,
   icons: OPTION_SHOTS,

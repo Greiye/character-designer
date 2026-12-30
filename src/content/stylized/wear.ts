@@ -41,7 +41,7 @@ const WEAR: Record<string, Garments> = {
   'top.field': { parts: ['field', 'fieldCollar', 'fieldTrim', 'fieldCuff', 'fieldPocket', 'fieldFlap'] },
   'top.vest': { parts: ['vestShirt', 'vestShirtCollar', 'vestShirtCuff', 'waistcoat', 'waistcoatSeam', 'waistcoatButton'] },
   'top.shirt': { parts: ['shirt', 'shirtTrim', 'shirtCollar'] },
-  'top.sweater': { parts: ['sweater', 'sweaterNeck', 'sweaterRoll', 'sweaterThroat'] },
+  'top.sweater': { parts: ['sweater', 'sweaterNeck', 'sweaterRoll', 'sweaterThroat', 'sweaterCuff', 'sweaterHem', 'sweaterLoose', 'sweaterBand'] },
   'top.hoodie': { parts: ['hoodie', 'hoodieHem', 'hoodieCuff', 'hoodiePouch', 'hood', 'hoodCord'] },
   'top.tank': { parts: ['tank', 'tankMark'] },
   // The female bodies have something on under what is open in front.
@@ -68,12 +68,14 @@ const WEAR: Record<string, Garments> = {
   'bottom.sarong': { parts: ['briefs', 'sarong', 'sarongHem', 'sarongKnot'] },
   'bottom.dress': { parts: ['suitPants'] },
   'bottom.fullSkirt': { parts: ['briefs', 'fullSkirt'] },
+  'bottom.midi': { parts: ['briefs', 'midi', 'midiWaist'] },
   'bottom.pencil': { parts: ['pencil'] },
   'bottom.gown': { parts: ['gown'] },
   'shoes.barefoot': { parts: [] },
   'shoes.flipflops': { parts: ['sandalSole', 'flipStraps'] },
   'shoes.sandals': { parts: ['sandalSole', 'sandalStraps'] },
   'shoes.basic': { parts: ['shoes', 'sole'] },
+  'shoes.penny': { parts: ['penny', 'pennyStrap', 'sole'] },
   'shoes.boots': { parts: ['boots', 'bootSole', 'bootToe', 'lace0', 'lace1', 'lace2', 'lace3', 'lace4', 'lace5', 'bootStrap'] },
   'gloves.fingerless': { parts: ['gloveHalf', 'gloveCuff'] },
   'gloves.full': { parts: ['gloveFull', 'gloveCuff'] },
@@ -181,7 +183,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   }
   const skirt = parts.bottom === 'bottom.robe';
   /** Short skirts, which other tops are tucked into. */
-  const dressSkirt = ['bottom.fullSkirt', 'bottom.pencil', 'bottom.gown'].includes(parts.bottom ?? '');
+  const dressSkirt = ['bottom.fullSkirt', 'bottom.midi', 'bottom.pencil', 'bottom.gown'].includes(parts.bottom ?? '');
   const wrapped = parts.bottom === 'bottom.skirt' || parts.bottom === 'bottom.sarong' || dressSkirt;
   if (skirt || wrapped) for (const name of [...WEAR['legs.soldier']!.parts, ...WEAR['legs.tassets']!.parts, 'greave']) hidden.add(name); // no room under it
   // Hip guards lie where cargo pants have their pockets.
@@ -202,6 +204,10 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   }
   if ((skirt || wrapped) && layers.includes('robeHem')) layers.splice(layers.indexOf('robeHem'), 1);
   if (skirt) layers.push('belt'); // holds the skirt up, whatever is tucked into it
+  // A sweater falls over a high waist, and its own hem is for the others.
+  const bloused = parts.top === 'top.sweater' && parts.bottom === 'bottom.midi';
+  for (const name of bloused ? ['sweater', 'sweaterHem'] : ['sweaterLoose', 'sweaterBand']) hidden.add(name);
+  if (skirt || (wrapped && !bloused)) hidden.add('sweaterHem');
   const garments = [...new Set(layers)].filter((name) => !hidden.has(name));
   const has = (name: string) => garments.includes(name);
   const [boots, chest, belt, shoulders, legs, pack] = [has('boots'), has('vest') || has('plateSide'), has('webBelt'), has('caps') || has('tier0'), has('knee'), has('pack')];
@@ -235,6 +241,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     else if (wrapped) inset[name] = (s) => (s.along >= 0 ? 0 : (/^(waistcoat|padded)/.test(name) ? 0.034 : name === 'vestShirt' ? 0.036 : name === 'sweater' ? 0.02 : 0.012) * (dressSkirt ? ramp(s.y - waistline(s), 0.12, 0.08) : ramp(s.y - waistline(s), 0.1, 0.04)));
   }
 
+  if (has('midi')) inset.briefs = () => 0.013;
   if (has('fullSkirt')) inset.briefs = () => 0.0025; // hangs close at the hips
   // Nothing shows under a buttoned jacket until just above its hem.
   const coat = parts.top === 'top.suit' ? HIPS - 0.02 : parts.top === 'top.tuxedo' ? HIPS + 0.12 : 0;
@@ -242,7 +249,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     const own = seen[name];
     seen[name] = (s) => s.y < coat && (own?.(s) ?? true);
     if (!own) lined.push(name);
-    const flared = name === 'pencil' || name === 'gown' || name === 'skirt' || name === 'sarong' || name === 'fullSkirt';
+    const flared = name === 'pencil' || name === 'gown' || name === 'skirt' || name === 'sarong' || name === 'fullSkirt' || name === 'midi';
     inset[name] = ({ y }) => (flared ? 0.02 : 0.011) * ramp(y, coat - 0.18, coat - 0.1);
   }
 

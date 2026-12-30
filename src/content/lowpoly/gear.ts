@@ -1,5 +1,6 @@
 /** Glasses, earrings and the headband, cut to the low-poly head. Hats and the helmet are solid objects baked in (`figure.ts`). */
-import { faceUnitToCm, HUMANOID_FACE_LAYOUT } from '../humanoid';
+import { faceUnitToCm } from '../humanoid';
+import { lowPolyLayout } from './features';
 import { HEAD_SIDES, ON_HEAD, strip, wrap, type Body } from './body';
 import type { Corner, Paint, Sculpt, Vec3, Weights } from './sculpt';
 
@@ -15,8 +16,8 @@ function ring(s: Sculpt, at: (turn: number, radius: number) => Vec3, out: Vec3, 
 }
 
 function glasses(s: Sculpt, body: Body, frame: Paint, lens: Paint | null): void {
-  const [x] = faceUnitToCm(128 + HUMANOID_FACE_LAYOUT.eyeX, 0);
-  const y = faceUnitToCm(0, HUMANOID_FACE_LAYOUT.eyeY)[1] - 0.2;
+  const [x] = faceUnitToCm(128 + lowPolyLayout(body.female).eyeX, 0);
+  const y = faceUnitToCm(0, lowPolyLayout(body.female).eyeY)[1] - 0.2;
   const z = body.onHead([0, y, body.faceZ(0, y) + 1.1]).p[2];
   const cx = body.onHead([x + 0.25, y, 0]).p[0];
   const r = 2.35;
@@ -36,16 +37,17 @@ function glasses(s: Sculpt, body: Body, frame: Paint, lens: Paint | null): void 
 }
 
 /** Just under the ear. */
-const LOBE: Vec3 = [9.4, 165.5, 1.3];
+const LOBE: Vec3 = [7.7, 163.2, 1.2];
 const GOLD: Paint = { tint: 'accent', tile: 'metal' };
 
 const GEAR: Record<string, (s: Sculpt, body: Body) => void> = {
   'acc.headband': (s, b) => {
+    // Clear of the fullest hair.
     const paint: Paint = { tint: 'accent', tile: 'knit' };
-    wrap(s, b, 'head', { from: 173.4, to: 176.6, grow: 2.9, hem: 'both', paint });
+    wrap(s, b, 'head', { from: 173.4, to: 176.6, grow: 3.7, hem: 'both', paint });
     // The knot, with two short ends.
-    strip(s, b.head, [[[0.465, 173.6], [0.535, 173.6]], [[0.465, 176.2], [0.535, 176.2]]], 2.8, 1.5, { ...paint, shade: 0.85 });
-    for (const side of [1, -1]) strip(s, b.head, [[[0.5 + side * 0.012, 174], [0.5 + side * 0.045, 174]], [[0.5 + side * 0.04, 167.4], [0.5 + side * 0.085, 168.4]]], 3.2, 0.5, paint);
+    strip(s, b.head, [[[0.465, 173.6], [0.535, 173.6]], [[0.465, 176.2], [0.535, 176.2]]], 3.6, 1.5, { ...paint, shade: 0.85 });
+    for (const side of [1, -1]) strip(s, b.head, [[[0.5 + side * 0.012, 174], [0.5 + side * 0.045, 174]], [[0.5 + side * 0.04, 167.4], [0.5 + side * 0.085, 168.4]]], 3.9, 0.5, paint);
   },
   'acc.glasses': (s, b) => glasses(s, b, { color: '#26262b' }, null),
   'glasses.shades': (s, b) => glasses(s, b, { color: '#17171c' }, { color: '#101016', shade: 1 }),

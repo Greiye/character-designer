@@ -1,6 +1,7 @@
 /** Hair and beards as chunky solids: a cap over the skull, and thick pointed locks, some on spring bones. */
 import { sidetails } from '../alice/lowpoly';
 import { HEAD_CENTER, ON_HEAD, type Body } from './body';
+import { bob } from './bob';
 import { BANG, FRINGE, bangs, cap, curtain, hair, lock, lockName, restart, strand, type Barber } from './locks';
 import { lerp, unit, type Corner, type Paint, type Sculpt, type Vec3 } from './sculpt';
 
@@ -13,7 +14,7 @@ function spike(s: Sculpt, dir: Vec3, length: number, width: number, shade: numbe
 }
 
 const STYLES: Record<string, Barber> = {
-  'hair.buzz': (s, b) => cap(s, b, { front: 175, side: 170.5, back: 161.5, grow: 0.55, shade: 0.9 }),
+  'hair.buzz': (s, b) => cap(s, b, { front: 175, side: 170.5, back: 161.5, grow: 0.95, shade: 0.9 }),
   // One big faceted ball, open at the face, a little uneven like curls.
   'hair.afro': (s, b, hat) => {
     cap(s, b, { back: 161.5, grow: hat ? 0.8 : 1.4 });
@@ -64,11 +65,7 @@ const STYLES: Record<string, Barber> = {
       spike(s, [x, y, z], l, 3.7, 0.9 + 0.1 * Math.max(0, y));
     }
   },
-  'hair.bob': (s, b, hat) => {
-    cap(s, b, { back: 164, grow: hat ? 0.8 : 1.7 });
-    curtain(s, b, 8, 0.19, (a, under) => [[a, 176.5, hat ? 0.5 : 1, 2.6, 1.2], [a, 170, under ? 1.6 : 2.2, 3.3, 1.7], [a, 163, under ? 2 : 2.7, 3.5, 1.9], [a, 157, under ? 1.2 : 1.7, 2.7, 1.5], [a, 154.6, 0.4, 1, 0.6]], { bend: [1], spring: { stiffness: 15, drag: 0.25, maxAngle: 0.45 } });
-    bangs(s, b, FRINGE, hat);
-  },
+  'hair.bob': bob,
   'hair.long': (s, b, hat) => {
     cap(s, b, { back: 164, grow: hat ? 0.8 : 1.7 });
     curtain(s, b, 7, 0.27, (a, under) => {
@@ -129,7 +126,7 @@ export function hairdo(s: Sculpt, body: Body, id: string, hat: boolean): void {
 }
 
 const BEARDS: Record<string, { grow: number; drop: number; paint: Paint }> = {
-  'beard.stubble': { grow: 0.12, drop: 0, paint: { tint: 'skin', shade: 0.74 } },
+  'beard.stubble': { grow: 0.4, drop: 0, paint: { tint: 'skin', shade: 0.74 } },
   'beard.short': { grow: 1, drop: 0, paint: hair(0.9) },
   'beard.full': { grow: 1.8, drop: 5.5, paint: hair(0.92) },
 };
@@ -140,8 +137,8 @@ export function beard(s: Sculpt, body: Body, id: string): void {
   if (!b) return;
   // From one sideburn under the mouth to the other. Points are at the head's own corners, so it lies flat on it.
   const turns = [-0.25, -1 / 6, -1 / 12, 0, 1 / 12, 1 / 6, 0.25];
-  const upper = [169, 163.6, 160.4, 159.9, 160.4, 163.6, 169];
-  const lower = [163, 158.8, 157.4, 156.9, 157.4, 158.8, 163];
+  const upper = [168, 162.2, 159.2, 158.9, 159.2, 162.2, 168];
+  const lower = [162, 157.8, 156.6, 156.3, 156.6, 157.8, 162];
   const ring = (at: (i: number) => number, off: number, down = 0): Corner[] =>
     turns.map((a, i) => {
       const c = body.head(a, at(i), off * (i === 0 || i === 6 ? 0.5 : 1));
@@ -152,13 +149,13 @@ export function beard(s: Sculpt, body: Body, id: string): void {
   s.loft([...rows, ring((i) => lower[i]!, -1.2, b.drop * 0.5)], b.paint, { closed: false });
   // Mustache.
   const lip = (x: number, y: number, off: number) => body.onHead([x, y, body.faceZ(x, y) + off]);
-  const [half, tip] = [3.5, b.drop ? 160.6 : 161.2];
+  const [half, tip] = [3.5, b.drop ? 159.4 : 159.8];
   s.piece(() => {
     for (const side of [1, -1]) {
-      const [a, c, d, e] = [lip(0, 164, b.grow * 0.9), lip(0, 162.7, b.grow * 0.9), lip(side * half, tip, b.grow * 0.6), lip(side * half * 0.8, 163.6, b.grow * 0.7)];
+      const [a, c, d, e] = [lip(0, 162, b.grow * 0.8), lip(0, 160.95, b.grow * 0.8), lip(side * half, tip, b.grow * 0.6), lip(side * half * 0.8, 161.7, b.grow * 0.7)];
       s.quad(b.paint, a, c, d, e);
-      s.quad({ ...b.paint, shade: (b.paint.shade ?? 1) * 0.8 }, c, lip(0, 162.9, -0.1), lip(side * half, tip + 0.2, -0.1), d);
-      s.quad(b.paint, a, e, lip(side * half * 0.8, 163.8, -0.1), lip(0, 164.2, -0.1));
+      s.quad({ ...b.paint, shade: (b.paint.shade ?? 1) * 0.8 }, c, lip(0, 161.1, -0.1), lip(side * half, tip + 0.2, -0.1), d);
+      s.quad(b.paint, a, e, lip(side * half * 0.8, 161.9, -0.1), lip(0, 162.2, -0.1));
     }
   });
 }

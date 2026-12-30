@@ -3,6 +3,7 @@ import type { CharacterData } from '../../core';
 import { cardigan, loafers, pleated } from '../alice/lowpoly';
 import { Body, feet, hands, strip, wrap, type Surface } from './body';
 import { lerp, type Paint, type Sculpt } from './sculpt';
+import { midi, pennyLoafers, sweater } from './knit';
 import { FORMAL_SKIRTS, FORMAL_TOPS } from './formal';
 import { SUMMER_BOTTOMS, SUMMER_TOPS, drawstring, skirt } from './summer';
 
@@ -17,7 +18,7 @@ const THICKNESS: Record<string, number> = {
   'top.shirt': 1.8, 'top.sweater': 1.2, 'top.hoodie': 2.6, 'top.tank': 1.2, 'top.openShirt': 2, 'top.tied': 1.4, 'top.bikini': 0.9, 'top.swimsuit': 0.9,
   'top.camisole': 1, 'top.halter': 1, 'top.suit': 2.2, 'top.tuxedo': 2.2, 'top.cardigan': 2.6, 'top.coat': 2.4,
   'bottom.pants': 1.1, 'bottom.fitted': 0.7, 'bottom.shorts': 1.4, 'bottom.cargo': 1.7, 'bottom.robe': 0.8,
-  'bottom.trunks': 1.6, 'bottom.denim': 1.3, 'bottom.briefs': 0.9, 'bottom.sarong': 0.9, 'bottom.skirt': 0.9, 'bottom.pleated': 0.9,
+  'bottom.trunks': 1.6, 'bottom.denim': 1.3, 'bottom.briefs': 0.9, 'bottom.sarong': 0.9, 'bottom.skirt': 0.9, 'bottom.pleated': 0.9, 'bottom.midi': 0.9,
   'bottom.dress': 1.1, 'bottom.fullSkirt': 0.9, 'bottom.pencil': 0.9, 'bottom.gown': 0.9,
 };
 const SLEEVE: Record<string, number> = { 'top.jacket': 1.7, 'top.robe': 2, 'top.padded': 1.6, 'top.field': 1.6, 'top.vest': 2, 'top.sweater': 1, 'top.hoodie': 1.9, 'top.suit': 1.6, 'top.tuxedo': 1.6, 'top.cardigan': 2.2, 'top.coat': 1.9 };
@@ -80,11 +81,7 @@ const TOPS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts']
     });
     collar(s, b, main(0.9, 'weave'), { height: 6.4, gap: 0.1, lean: 3, grow: 2.2 });
   },
-  'top.sweater': (s, b) => {
-    wrap(s, b, 'torso', { from: 91, to: 150.5, grow: ramp(91, 112, 2.2, 1.2), hem: 'from', paint: (y) => main(y < 96 ? 0.88 : 1, 'knit') });
-    s.both(() => wrap(s, b, 'arm', { from: -6, to: 53, grow: (d) => (d > 47 ? 0.9 : 1.2), hem: 'to', rows: [-6, -1, 5, 12, 20, 25.5, 30, 38, 48, 53], paint: (d) => main(d > 48 ? 0.88 : 1, 'knit') }));
-    wrap(s, b, 'neck', { from: 147, to: 156.5, grow: (y) => (y < 149 ? 1.6 : 1.1), hem: 'to', rows: [147, 150, 153.4, 156.5], paint: (y) => main(y > 153.4 ? 0.96 : 0.86, 'knit') });
-  },
+  'top.sweater': sweater,
   'top.hoodie': (s, b) => {
     const cloth = ramp(89, 120, 3.6, 2.4);
     wrap(s, b, 'torso', { from: 89, to: 150.5, grow: cloth, hem: 'from', paint: (y) => main(y < 94 ? 0.84 : 1, y < 94 ? 'knit' : 'weave') });
@@ -199,6 +196,7 @@ const BOTTOMS: Record<string, (s: Sculpt, body: Body, parts: CharacterData['part
   ...SUMMER_BOTTOMS,
   ...FORMAL_SKIRTS,
   'bottom.pleated': pleated,
+  'bottom.midi': midi,
   'bottom.trunks': (s, b) => {
     trousers(s, b, { cuff: 60, tile: 'weave', leg: (y) => lerp(2.9, 0.9, Math.min(1, (y - 60) / 28)) });
     s.both(() => strip(s, b.leg, [[[0.22, 60.4], [0.28, 60.4]], [[0.22, 74], [0.28, 74]], [[0.22, 88], [0.28, 88]]], (y) => lerp(2.9, 0.9, Math.min(1, (y - 60) / 28)), 0.3, trim(1)));
@@ -254,6 +252,7 @@ const SHOES: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts'
     s.both(() => wrap(s, b, 'leg', { from: 8.6, to: 11, grow: 0.7, hem: 'both', paint: { tint: 'shoes', shade: 0.92, tile: 'belt' } }));
   },
   'shoes.loafers': loafers,
+  'shoes.penny': pennyLoafers,
   'shoes.basic': (s, b) => {
     feet(s, b, { tint: 'shoes', tile: 'leather' }, { grow: 0.5, laces: true });
     s.both(() => wrap(s, b, 'leg', { from: 7, to: 10.6, grow: 1.1, hem: 'to', paint: { tint: 'shoes', shade: 0.8, tile: 'stitch' } }));
@@ -273,7 +272,7 @@ const SHOES: Record<string, (s: Sculpt, body: Body, parts: CharacterData['parts'
 
 /** Clothes that show the skin of the chest, and of the legs. */
 const BARE_TOPS = new Set([...Object.keys(SUMMER_TOPS), 'top.camisole', 'top.halter']);
-const BARE_LEGS = new Set([...Object.keys(SUMMER_BOTTOMS), ...Object.keys(FORMAL_SKIRTS), 'bottom.shorts', 'bottom.trunks', 'bottom.denim', 'bottom.pleated']);
+const BARE_LEGS = new Set([...Object.keys(SUMMER_BOTTOMS), ...Object.keys(FORMAL_SKIRTS), 'bottom.shorts', 'bottom.trunks', 'bottom.denim', 'bottom.pleated', 'bottom.midi']);
 /** Where the skin of the arm starts, below sleeves that end above the wrist. */
 const CUFF: Record<string, number> = { 'top.tee': 13, 'top.shirt': 15, 'top.openShirt': 17, 'top.tied': 9, ...Object.fromEntries(['none', 'bikini', 'swimsuit', 'tank', 'camisole', 'halter'].map((id) => [`top.${id}`, -6])) };
 
@@ -282,11 +281,11 @@ export function dress(s: Sculpt, body: Body, parts: CharacterData['parts']): voi
   const top = TOPS[parts.top ?? ''];
   const bottom = BOTTOMS[parts.bottom ?? ''];
   const shoes = SHOES[parts.shoes ?? ''];
-  wrap(s, body, 'torso', top && !BARE_TOPS.has(parts.top!) ? { from: 143, to: 150.5, grow: 0, paint: SKIN } : { from: 86.5, to: 150.5, grow: 0, paint: SKIN, caps: true });
+  if (parts.top !== 'top.sweater') wrap(s, body, 'torso', top && !BARE_TOPS.has(parts.top!) ? { from: 143, to: 150.5, grow: 0, paint: SKIN } : { from: 86.5, to: 150.5, grow: 0, paint: SKIN, caps: true });
   const cuff = !top ? -6 : (CUFF[parts.top!] ?? 45);
   s.both(() => wrap(s, body, 'arm', { from: cuff, to: 54, grow: 0, paint: SKIN }));
   const bare = !bottom || BARE_LEGS.has(parts.bottom!);
-  s.both(() => wrap(s, body, 'leg', { from: 7, to: bare ? 95 : 12, grow: 0, paint: SKIN }));
+  if (parts.bottom !== 'bottom.midi') s.both(() => wrap(s, body, 'leg', { from: 7, to: bare ? 95 : 12, grow: 0, paint: SKIN }));
   bottom?.(s, body, parts);
   top?.(s, body, parts);
   if (shoes) shoes(s, body, parts);
@@ -301,7 +300,7 @@ export const CLOTHES: readonly string[] = [...Object.keys(TOPS), ...Object.keys(
 const NECKWEAR: Record<string, (s: Sculpt, body: Body, lift: number) => void> = {
   'acc.scarf': (s, b, lift) => {
     const paint: Paint = { tint: 'accent', tile: 'plaid' };
-    const g = 2.6 + lift * 0.6;
+    const g = 3.4 + lift * 0.7;
     wrap(s, b, 'neck', { from: 147, to: 156, grow: (y) => g + (y < 149 ? 2.4 : y > 154 ? -0.6 : 1.4), hem: 'both', rows: [147, 151, 156], sides: 10, paint });
     const front = b.torso(0.03, 143, lift + 1.6).p;
     const tip = b.torso(0.035, 116, lift + 1.6).p;
