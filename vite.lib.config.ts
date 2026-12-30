@@ -22,6 +22,7 @@ export default defineConfig({
         'content-portrait': 'src/content/portrait/index.ts',
         'content-stylized': 'src/content/stylized/index.ts',
         'content-psx': 'src/content/psx/index.ts',
+        'content-lowanime': 'src/content/lowanime/index.ts',
         'content-vrm': 'src/content/vrm/index.ts',
         'content-stage': 'src/content/stage/index.ts',
         'content-placeholder-three': 'src/content/placeholder/three.ts',

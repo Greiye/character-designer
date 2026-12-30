@@ -73,6 +73,18 @@ function toon(surfaces: readonly Surface[]): Surface[] {
   });
 }
 
+/** Looks that take no light (`userData.unlit` on their material) don't take any in the game either. */
+function unlit(surfaces: readonly Surface[]): Surface[] {
+  const made = new Map<THREE.Material, THREE.MeshBasicMaterial>();
+  return surfaces.map((surface) => {
+    const { piece, material } = surface;
+    if (!piece.material.userData.unlit) return surface;
+    const { name, map, color, side, alphaTest, transparent, opacity, vertexColors } = material;
+    if (!made.has(material)) made.set(material, Object.assign(new THREE.MeshBasicMaterial({ map, color, side, alphaTest, transparent, opacity, vertexColors }), { name }));
+    return { piece, material: made.get(material)! };
+  });
+}
+
 /** The rig's springs as VRM has them: chains with a node at their end. Adds the ends that are missing. */
 function chainsOf(rig: ExportRig): VrmChain[] {
   const { bones } = rig;
@@ -225,7 +237,7 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
     }
     for (const face of painted) face.finish(middle, choice.textureSize);
     await breathe();
-    let surfaces = maker.finish();
+    let surfaces = unlit(maker.finish());
     const collidersOf = () => own3d?.springColliders ?? pack.springColliders ?? [];
     let avatar: Pick<Parameters<typeof toVrm>[1], 'chains' | 'colliders' | 'eyes'> | null = null;
     if (vrm !== null) {

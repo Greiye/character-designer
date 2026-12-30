@@ -7,7 +7,7 @@ const PORTRAIT = { looks: [...HEAD.looks, 'portrait'] };
 const EYES = { slot: 'eyes' };
 const MOUTH = { slot: 'mouth' };
 const FINE = { looks: ['stylized'] };
-const BODY = { category: 'body', looks: ['stylized', 'anime', 'three', 'psx', '2d'] };
+const BODY = { category: 'body', looks: ['stylized', 'anime', 'three', 'low-anime', 'psx', '2d'] };
 
 /**
  * Face and body sliders every character carries. Those with a `category` show on that tab, the rest on the face shape tab. The stylized look uses all of
@@ -34,7 +34,7 @@ export const PLACEHOLDER_SHAPE: ShapeSliderDef[] = [
   def('Eyes and brows', 'eyeTilt', 'Eye tilt', { ...EYES, ...PORTRAIT }),
   def('Eyes and brows', 'eyeWidth', 'Eye width', EYES),
   def('Eyes and brows', 'eyeHeight', 'Eye height', EYES),
-  def('Eyes and brows', 'eyeLift', 'Eye position', { ...EYES, looks: ['anime', 'three', 'psx', 'portrait', '2d'] }),
+  def('Eyes and brows', 'eyeLift', 'Eye position', { ...EYES, looks: ['anime', 'three', 'low-anime', 'psx', 'portrait', '2d'] }),
   def('Eyes and brows', 'innerCorner', 'Inner corner', EYES),
   def('Eyes and brows', 'outerCorner', 'Outer corner', EYES),
   def('Eyes and brows', 'eyeDroop', 'Droop', { ...EYES, min: 0 }),

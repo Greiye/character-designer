@@ -9,6 +9,7 @@ import { placeholderPackThree } from '../src/content/placeholder/three';
 import { Warp } from '../src/content/humanoid/physique';
 import { HUMANOID_BIND, HUMANOID_BONES } from '../src/content/humanoid/rig';
 import { Figure, shapingOf } from '../src/content/lowpoly/figure';
+import { lowAnimePack } from '../src/content/lowanime';
 import { psxPack } from '../src/content/psx';
 import { ThreeRenderer, type ThreePack } from '../src/renderers/three';
 import { HumanAsset, type GearMeta, type HumanMeta } from '../src/content/stylized/human';
@@ -175,7 +176,7 @@ async function shown(pack: ThreePack, c: CharacterData): Promise<THREE.Box3> {
   return box;
 }
 
-describe.each([['low-poly', placeholderPackThree], ['PSX', psxPack]] as const)('%s bodies', (_look, pack) => {
+describe.each([['low-poly', placeholderPackThree], ['PSX', psxPack], ['low-poly anime', lowAnimePack]] as const)('%s bodies', (_look, pack) => {
   it('stand on the floor in every build and at both ends of the sliders', async () => {
     for (const c of PEOPLE) {
       const box = await shown(pack, c);

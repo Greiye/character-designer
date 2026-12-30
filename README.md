@@ -1,6 +1,6 @@
 # Character Designer
 
-A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **anime 3D**, **low-poly 3D**, a **PSX** heroine, a moving anime **portrait** and **2D sprites facing eight directions**. Tabs (Face, Hairstyle, Body, Outfit, Armor, Accessories, Look) run along the top, a rail lists the parts of the open tab with their presets beside it, the character stands in the middle and the sliders are under **Parameters** on the right. It has swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
+A "create your character" editor built as a module. One character profile shows as **stylized 3D**, **anime 3D**, **low-poly 3D**, **low-poly anime**, a **PSX** heroine, a moving anime **portrait** and **2D sprites facing eight directions**. Tabs (Face, Hairstyle, Body, Outfit, Armor, Accessories, Look) run along the top, a rail lists the parts of the open tab with their presets beside it, the character stands in the middle and the sliders are under **Parameters** on the right. It has swappable options, color tints, a textured face with a decal set per expression and a paint layer, point-buy stats, randomize, reset, and JSON import/export. The saved character is a portable profile that other games load. The core knows nothing about pixels or meshes, so the same file drives every look.
 
 - **Core** (`src/core`): registry of slots, parts and tint channels; the character JSON format; store, randomize, import/export, migrations. No DOM, no three.js.
 - **Sprites** (`src/renderers/sprites`, `src/sprites`): draws the character as eight-direction sprite sheets, and plays them in a game. See [2D sprites](#2d-sprites).
@@ -10,6 +10,7 @@ A "create your character" editor built as a module. One character profile shows 
 - **Anime look** (`src/content/anime`): the stylized bodies and clothes with an anime head, layered hair and soft two-tone shading. No asset files of its own.
 - **Portrait look** (`src/renderers/portrait`, `src/content/portrait`): a visual-novel style bust drawn live on a canvas. It breathes, blinks, talks, and its hair sways. See [Portraits](#portraits).
 - **PSX look** (`src/content/psx`): low-poly characters in the style of late-1990s games, at most 1,357 triangles in any outfit (an apron and horns add up to 140 more). A female and a male body share one 512 px texture layout, and the hair has a 256 px texture; everything is painted in code. Tops, bottoms, shoes, gloves, scarf, hair and beard can be swapped freely: `wear.ts` says how far each garment stands off the body and where it ends, `clothes.ts` paints it (swimwear is painted only), `hair.ts` holds the hairstyles. `gear.ts` holds the apron, sewn-on patches and horns. `worn.ts` adds armor, hats, glasses, jewelry, tusks, cat ears and tails: the low-poly shapes fitted to these bodies, in a mesh of their own on top of the budget, with a coarse grain and vertex colors. Hair that stands up is held down under a hat. The Wayfarer set is the original heroine's outfit; the built-in character Kazka uses them. Races change size and skin here, with pointed ears and curled horns where they have them.
+- **Low-poly anime look** (`src/content/lowanime`): dolls of about 300 triangles plus 25 to 150 for the hair, with the anime face, blush, hair shine and hard-edged folds painted in code, no light and a thin dark outline. Files from "Export for games" are unlit too, without the outline. It shares the PSX look's texture layout, rig, garments and export (`src/content/psx/pack.ts`), so a garment added there shows here too, repainted by the brush's cel mode (`celPaint`). `figures.ts` holds the two bodies, `shapes.ts` builds them, `wear.ts` holds what differs from the PSX garments, `hair.ts` the hairstyles, `face.ts` the expressions. Armor, hats and glasses are the PSX pieces, simplified on load: wait for `slimReady` before the first render.
 - **Imported models** (`src/content/vrm`): shows imported VRM avatars, such as the built-in Alice Chan. See [Imported models](#imported-models-vrm).
 - **Backgrounds and props** (`src/content/stage`, assets in `public/stage`): ten places to stand in and things to put around the character, for every view.
 - **UI** (`src/ui`): the designer panel. It only talks to the store and the `CharacterRenderer` interface, so switching 2D/3D is a button.
@@ -27,7 +28,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in the stylized look; the list on the left (**3D Stylized**, **3D Anime/Vroid**, **3D Low Poly**, **3D Pixel** for the PSX look, **2D Vector Portrait Live2D** and **2D Pixel** for the sprites) switches the view of the same character (drag to orbit; in the portrait too, dragging sideways turns the figure all the way round, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
+The demo opens in the stylized look; the list on the left (**3D Stylized**, **3D Anime/Vroid**, **3D Low Poly**, **3D Low Poly Anime**, **3D Pixel** for the PSX look, **2D Vector Portrait Live2D** and **2D Pixel** for the sprites) switches the view of the same character (drag to orbit; in the portrait too, dragging sideways turns the figure all the way round, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -53,6 +54,7 @@ Entry points:
 | `@greiye/character-designer/content/placeholder/three` | placeholder 3D pack |
 | `@greiye/character-designer/content/portrait` | portrait art (`portraitArt`, `drawPortrait`) |
 | `@greiye/character-designer/content/psx` | PSX 3D pack |
+| `@greiye/character-designer/content/lowanime` | Low-poly anime 3D pack |
 | `@greiye/character-designer/content/stylized` | stylized 3D pack, face scan reader and store |
 | `@greiye/character-designer/stylized/*` | its asset files (about 19 MB), to serve from your own site |
 | `@greiye/character-designer/content/vrm` | imported VRM avatars (`vrmPack`, `vrmFiles`, `loadVrm`) |

@@ -5,9 +5,30 @@ import type { Region } from './regions';
 export { mix, withAlpha };
 type Point = readonly [number, number];
 
+/** What a brush's own shadows are, unless told otherwise. */
+const SHADOW = '#170f1e';
+let cel = false;
+
+/** Everything `draw` paints comes out as anime cel paint: flat colors, hard-edged violet shadows, no grain. */
+export function celPaint(draw: () => void): void {
+  cel = true;
+  try {
+    draw();
+  } finally {
+    cel = false;
+  }
+}
+/** Cel shadows keep the color of the cloth, tinted violet: this is multiplied in. */
+const CEL_SHADOW = '#6a5cb0';
+const CEL_LINE = [104, 88, 152];
+const shaded = (hex: string): string => {
+  const n = parseInt(hex.slice(1), 16);
+  return `#${CEL_LINE.map((k, i) => Math.round((((n >> (16 - 8 * i)) & 255) * k) / 255).toString(16).padStart(2, '0')).join('')}`;
+};
+
 /** Shadows lean to cool violet and lights to warm cream, like the painted textures of the time. */
-export const dark = (color: string, k: number) => mix(color, '#170f1e', k);
-export const light = (color: string, k: number) => mix(color, '#fff0d2', k);
+export const dark = (color: string, k: number) => (cel ? mix(color, shaded(color), k) : mix(color, SHADOW, k));
+export const light = (color: string, k: number) => (cel ? mix(color, '#ffffff', k * 0.8) : mix(color, '#fff0d2', k));
 
 function random(seed: number): () => number {
   let a = seed * 2654435761;
@@ -24,7 +45,7 @@ export class Brush {
   readonly h: number;
   readonly random: () => number;
   /** What shadows and lights mix toward; skin and hair have warmer ones. */
-  darkTone = '#170f1e';
+  darkTone = SHADOW;
   lightTone = '#fff0d2';
 
   constructor(
@@ -76,6 +97,7 @@ export class Brush {
 
   /** Bands of light and shadow down the region: stops of [0..1, amount], positive lighter. */
   shade(stops: readonly (readonly [number, number])[], across = false, [x, y, w, h]: Region = [0, 0, this.w, this.h]): this {
+    if (cel) return this.celShade(stops, across, [x, y, w, h]);
     const g = across ? this.ctx.createLinearGradient(x, 0, x + w, 0) : this.ctx.createLinearGradient(0, y, 0, y + h);
     for (const [at, k] of stops) g.addColorStop(at, withAlpha(k < 0 ? this.darkTone : this.lightTone, Math.abs(k)));
     this.ctx.fillStyle = g;
@@ -83,8 +105,42 @@ export class Brush {
     return this;
   }
 
+  /** The same light in cel paint: skin blushes softly, cloth gets a shadow with an edge. */
+  private celShade(stops: readonly (readonly [number, number])[], across: boolean, [x, y, w, h]: Region): this {
+    const { ctx } = this;
+    if (this.darkTone !== SHADOW) {
+      const g = across ? ctx.createLinearGradient(x, 0, x + w, 0) : ctx.createLinearGradient(0, y, 0, y + h);
+      for (const [at, k] of stops) g.addColorStop(at, withAlpha(k < 0 ? '#e0685c' : '#ffffff', Math.abs(k) * (k < 0 ? 0.62 : 0.3)));
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, w, h);
+      return this;
+    }
+    const level = (at: number) => {
+      let i = 1;
+      while (i < stops.length - 1 && stops[i]![0] < at) i++;
+      const [[a, from], [b, to]] = [stops[i - 1]!, stops[i]!];
+      return from + (to - from) * Math.min(1, Math.max(0, (at - a) / (b - a || 1)));
+    };
+    const steps = across ? w : h;
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = withAlpha(CEL_SHADOW, 0.42);
+    let from = -1;
+    for (let i = 0; i <= steps; i++) {
+      const on = i < steps && level((i + 0.5) / steps) < -0.2;
+      if (on && from < 0) from = i;
+      if (on || from < 0) continue;
+      if (across) ctx.fillRect(x + from, y, i - from, h);
+      else ctx.fillRect(x, y + from, w, i - from);
+      from = -1;
+    }
+    ctx.restore();
+    return this;
+  }
+
   /** Loose strokes that break up a flat color. */
   strokes(color: string, count: number, length: number, angle: number, [x, y, w, h]: Region = [0, 0, this.w, this.h], strength = 0.16): this {
+    if (cel) return this;
     const { ctx, random } = this;
     ctx.save();
     ctx.beginPath();
@@ -104,6 +160,21 @@ export class Brush {
   /** A fold in cloth: a soft valley with a lit ridge beside it. */
   fold(from: Point, bend: Point, to: Point, width: number, strength = 0.5): this {
     const { ctx } = this;
+    if (cel) {
+      // A blade of shadow, widest at the bend.
+      const across = Math.abs(to[0] - from[0]) > Math.abs(to[1] - from[1]);
+      const at = (k: number) => [bend[0] + (across ? 0 : k), bend[1] + (across ? k : 0)] as const;
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = withAlpha(this.darkTone === SHADOW ? CEL_SHADOW : '#d0605a', Math.min(0.55, 0.22 + strength * 0.5));
+      ctx.beginPath();
+      ctx.moveTo(...from);
+      ctx.quadraticCurveTo(...at(-width * 0.7), ...to);
+      ctx.quadraticCurveTo(...at(width * 0.9), ...from);
+      ctx.fill();
+      ctx.restore();
+      return this;
+    }
     const side = (offset: number, w: number, color: string, alpha: number) => {
       for (const k of [1, 0.6, 0.3]) {
         ctx.strokeStyle = withAlpha(color, alpha * 0.45);
@@ -122,6 +193,8 @@ export class Brush {
   /** A soft round spot. */
   spot(x: number, y: number, rx: number, ry: number, color: string, alpha: number): this {
     const { ctx } = this;
+    // Broad light and shadow on cloth is what cel paint leaves out.
+    if (cel && this.darkTone === SHADOW && rx > 6 && (color === SHADOW || color === '#fff0d2' || alpha <= 0.5)) return this;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(rx, ry);

@@ -58,6 +58,10 @@
       "types": "./dist/types/content/psx/index.d.ts",
       "import": "./dist/lib/content-psx.js"
     },
+    "./content/lowanime": {
+      "types": "./dist/types/content/lowanime/index.d.ts",
+      "import": "./dist/lib/content-lowanime.js"
+    },
     "./content/vrm": {
       "types": "./dist/types/content/vrm/index.d.ts",
       "import": "./dist/lib/content-vrm.js"

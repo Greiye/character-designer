@@ -40,8 +40,8 @@ interface Bottom {
 }
 
 /** A cuff before the shoulder: no sleeve. */
-const BARE = -20;
-const TOPS: Record<string, Top> = {
+export const BARE = -20;
+export const TOPS: Record<string, Top> = {
   'top.tee': { hem: 92, body: [[92, 1.5], [104, 1.7], [115, 1.2], [128, 0.4], [149, 0.2]], cuff: 14, sleeve: [[-7, 0], [2, 0.8], [14, 1.5]] },
   'top.jacket': { hem: 88, body: [[88, 1], [92, 1.9], [104, 2.4], [115, 2], [128, 1.2], [149, 0.6]], cuff: 49, sleeve: [[-7, 0], [2, 1], [13, 1.2], [41, 1.4], [49, 1.2]] },
   'top.robe': { hem: 86, body: [[86, 2.8], [95, 2.2], [102, 1], [110, 1], [115, 1.5], [128, 0.9], [149, 0.4]], cuff: 51, sleeve: [[-7, 0], [2, 1], [13, 1.4], [23.5, 2], [33, 3], [51, 5.2]] },
@@ -72,7 +72,7 @@ const TOPS: Record<string, Top> = {
 };
 /** The sweater ends at a high waist, loose over the band. */
 const BLOUSED: Top = { ...TOPS['top.sweater']!, hem: 97, body: [[97, 2.6], [101, 3.4], [108, 2.8], [115, 1.6], [128, 0.8], [149, 0.5]] };
-const BOTTOMS: Record<string, Bottom> = {
+export const BOTTOMS: Record<string, Bottom> = {
   'bottom.fitted': { cuff: 10, leg: [[93, 0.1], [10, 0.2]], boots: 46 },
   'bottom.pants': { cuff: 9, leg: [[93, 0.1], [62, 0.8], [38, 1.1], [22, 2.6], [9, 3.5]], boots: 9 },
   'bottom.cargo': { cuff: 11, leg: [[93, 0.3], [78, 1.2], [62, 2.2], [50, 1.9], [38, 2.4], [22, 3.6], [15, 3.4], [11, 1.4]], boots: 24 },
@@ -148,7 +148,7 @@ export function outfitOf(parts: CharacterData['parts']): Outfit {
 
 // ---------------------------------------------------------------- outlines
 
-const read = (table: Grow, at: number): number => {
+export const read = (table: Grow, at: number): number => {
   const rows = table[0]![0] > table[table.length - 1]![0] ? [...table].reverse() : table;
   let i = 1;
   while (i < rows.length - 1 && rows[i]![0] < at) i++;
@@ -232,8 +232,8 @@ const GOWN: readonly SkirtRow[] = [[106, 0.7, 0, 0, 0], [90, 1.8, 0, 0.5, 0], [4
 /** Knotted at the left hip and open below it. */
 const WRAP: readonly SkirtRow[] = [[101, 1.2, 0.2, 0, 0], [92, 2.8, 0.22, 0.45, 0], [64, 4.8, 0.29, 0.92, 0], [33, 6.6, 0.36, 0.6, 0.36]];
 /** Where its right half ends, across the middle. */
-const WRAPPED = [-0.2, -0.19, -0.13, -0.04];
-const SKIRTS = { tails: TAILS, tasset: TASSET, coat: COAT, long: LONG, short: SHORT, wrap: WRAP, full: FULL, pencil: PENCIL, gown: GOWN, pleated: PLEATED, midi: MIDI };
+export const WRAPPED = [-0.2, -0.19, -0.13, -0.04];
+export const SKIRTS = { tails: TAILS, tasset: TASSET, coat: COAT, long: LONG, short: SHORT, wrap: WRAP, full: FULL, pencil: PENCIL, gown: GOWN, pleated: PLEATED, midi: MIDI };
 
 /** How far a skirt stands off the body in front, at a height. Coat tails are open there. */
 export const skirtGrow = (kind: Outfit['skirt'], y: number): number => (kind && kind !== 'tails' && kind !== 'coat' ? read(SKIRTS[kind].map(([at, grow]) => [at, grow] as const), y) : 0);
