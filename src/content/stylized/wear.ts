@@ -39,7 +39,7 @@ const WEAR: Record<string, Garments> = {
   'top.padded': { parts: PLATE_SUIT },
   'top.field': { parts: ['field', 'fieldCollar', 'fieldTrim', 'fieldCuff', 'fieldPocket', 'fieldFlap'] },
   'top.shirt': { parts: ['shirt', 'shirtTrim', 'shirtCollar'] },
-  'top.sweater': { parts: ['sweater', 'sweaterNeck'] },
+  'top.sweater': { parts: ['sweater', 'sweaterNeck', 'sweaterRoll', 'sweaterThroat'] },
   'top.hoodie': { parts: ['hoodie', 'hoodieHem', 'hoodieCuff', 'hoodiePouch', 'hood', 'hoodCord'] },
   'top.tank': { parts: ['tank', 'tankMark'] },
   // The female bodies have something on under what is open in front.
@@ -226,7 +226,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     seen[name] = (s) => (s.along >= 0 || s.y > (skirt ? HIPS + 0.045 : waistline(s))) && (own?.(s) ?? true); // tucked in
     const cutTogether = dressSkirt && (name === 'camisole' || name === 'halter');
     if (cutTogether) lined.push(name);
-    else if (wrapped) inset[name] = (s) => (s.along >= 0 ? 0 : 0.012 * (dressSkirt ? ramp(s.y - waistline(s), 0.12, 0.08) : ramp(s.y - waistline(s), 0.1, 0.04)));
+    else if (wrapped) inset[name] = (s) => (s.along >= 0 ? 0 : (name === 'sweater' ? 0.02 : 0.012) * (dressSkirt ? ramp(s.y - waistline(s), 0.12, 0.08) : ramp(s.y - waistline(s), 0.1, 0.04)));
   }
 
   if (has('fullSkirt')) inset.briefs = () => 0.0025; // hangs close at the hips
