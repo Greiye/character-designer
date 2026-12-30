@@ -570,6 +570,12 @@ void face.react('laugh', 1500);     // shows an expression, then goes back
 - **In a game loop:** pass `{ animate: false, canvas }` and call `portrait.update(dt)`. For a texture or a single still, call `drawPortrait(ctx, character, frame)` yourself.
 - **New art style:** implement `PortraitArt` (`facePose`, `mixPose`, `draw`) and give it to the renderer.
 
+### Live2D models (on your own computer only)
+
+With `npm run dev`, the portrait view has a **Load Live2D** button (`src/demo/live2d`). Pick the [Cubism SDK for Web](https://www.live2d.com/en/sdk/download/web/) .zip once for its Core, then .zip files of models exported for the SDK (`.model3.json`, `.moc3`), such as Live2D's [samples](https://www.live2d.com/en/learn/sample/). Models blink, look at the mouse, talk, react and play their own motions and expressions. The files stay in that browser.
+
+Built pages leave this out: Live2D may ask for a contract before an app that opens other people's models is published. Its Core and sample models may not be redistributed, so keep them out of this repo, and pictures of the samples need Live2D's copyright notice.
+
 ## Low-poly 3D
 
 Simple people with smooth shading, generated in code (`src/content/lowpoly`): no model files and no image files. A character is **one skinned mesh with one material, so one draw call** (props are extra, and so is the sheet that carries face paint, only while there is some).
