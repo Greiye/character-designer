@@ -142,7 +142,7 @@ export function skirt(s: Sculpt, b: Body, rows: readonly (readonly [y: number, h
 }
 
 /** How far the hems of longer tops stand off the hips: skirts go over them, so they look tucked in. */
-const HEM: Record<string, number> = { 'top.tee': 2.5, 'top.jacket': 3, 'top.field': 3.1, 'top.padded': 2.5, 'top.robe': 3, 'top.shirt': 2.9, 'top.sweater': 2.2, 'top.hoodie': 3.6, 'top.tank': 2.3, 'top.openShirt': 3.6, 'top.camisole': 1.5, 'top.halter': 1.5, 'top.suit': 0, 'top.tuxedo': 2.6 };
+const HEM: Record<string, number> = { 'top.tee': 2.5, 'top.jacket': 3, 'top.field': 3.1, 'top.vest': 2.9, 'top.padded': 2.5, 'top.robe': 3, 'top.shirt': 2.9, 'top.sweater': 2.2, 'top.hoodie': 3.6, 'top.tank': 2.3, 'top.openShirt': 3.6, 'top.camisole': 1.5, 'top.halter': 1.5, 'top.suit': 0, 'top.tuxedo': 2.6 };
 type Rows = Parameters<typeof skirt>[2];
 export const over = (parts: CharacterData['parts'], rows: Rows): Rows => {
   const lift = HEM[parts.top ?? ''] ?? 0;

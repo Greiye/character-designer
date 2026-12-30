@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PartRegistry, createCharacter, createFromPreset } from '../src/core';
+import { PartRegistry, createCharacter, createFromPreset, type CharacterData } from '../src/core';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
 import { PLACEHOLDER_CHARACTERS, placeholderRegistry } from '../src/content/placeholder';
 import { PSX_CLOTHES, PSX_HAIR, psxModel, psxPack } from '../src/content/psx';
+import { PSX_WORN, wornSculpt } from '../src/content/psx/worn';
 import { BODY, BODY_SIZE, HAIR, HAIR_SIZE, type Region } from '../src/content/psx/regions';
 import { ThreeRenderer } from '../src/renderers/three';
 
 const registry = new PartRegistry(placeholderRegistry);
 
 const LOOKS: Record<string, string | null>[] = [
-  { body: 'body.female', hair: 'hair.swept', top: 'top.robe', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' },
+  { body: 'body.female', hair: 'hair.swept', top: 'top.laced', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' },
   { body: 'body.female', hair: 'hair.twintails', top: 'top.tee', bottom: 'bottom.robe', neck: null },
   { body: 'body.average', hair: 'hair.spiky', top: 'top.padded', bottom: 'bottom.cargo', gloves: 'gloves.full', neck: null },
   { body: 'body.broad', hair: 'hair.long', top: 'top.jacket', bottom: 'bottom.shorts', neck: null },
@@ -49,7 +50,7 @@ describe('PSX look', () => {
     const bald = outfits(body).map(count);
     const styles = [null, ...registry.partsFor('hair').map((p) => p.id)];
     const hair = styles.map((id) => count({ body, hair: id }) - count({ body }));
-    const dressed = { body, top: 'top.robe', bottom: 'bottom.sarong', shoes: 'shoes.boots', gloves: 'gloves.full', neck: 'acc.scarf' };
+    const dressed = { body, top: 'top.laced', bottom: 'bottom.sarong', shoes: 'shoes.boots', gloves: 'gloves.full', neck: 'acc.scarf' };
     expect(styles.map((id) => count({ ...dressed, hair: id }) - count(dressed))).toEqual(hair);
     expect(Math.max(...bald) + Math.max(...hair), body).toBeLessThanOrEqual(1357);
     expect(Math.min(...bald) + Math.min(...hair), body).toBeGreaterThan(900);
@@ -94,10 +95,12 @@ describe('PSX look', () => {
     }
   });
 
-  it('is two meshes on one Humanoid skeleton, with whole weights and clean texture coordinates', async () => {
+  it('is two meshes on one Humanoid skeleton, and a third for solid pieces, with whole weights and clean texture coordinates', async () => {
     for (const parts of LOOKS) {
       const { meshes, renderer } = await build(parts);
-      expect(meshes).toHaveLength(2);
+      // Only the fiendkin's tail here.
+      const worn = wornSculpt({ ...createCharacter(registry), parts: { ...createCharacter(registry).parts, ...parts } }, (x, y, z) => [x, y, z]);
+      expect(meshes).toHaveLength(parts.race === 'race.fiendkin' ? 3 : 2);
       expect(meshes[0]!.skeleton).toBe(meshes[1]!.skeleton);
       const bones = meshes[0]!.skeleton.bones.map((b) => b.name);
       expect(bones.slice(0, HUMANOID_BONES.length)).toEqual([...HUMANOID_BONES]);
@@ -106,12 +109,47 @@ describe('PSX look', () => {
         const uv = geometry.getAttribute('uv');
         for (let i = 0; i < weight.count; i++) {
           expect(weight.getX(i) + weight.getY(i) + weight.getZ(i) + weight.getW(i)).toBeCloseTo(1, 4);
-          for (const v of [uv.getX(i), uv.getY(i)]) expect(v >= 0 && v <= 1).toBe(true);
+          if (geometry !== meshes[2]?.geometry) for (const v of [uv.getX(i), uv.getY(i)]) expect(v >= 0 && v <= 1).toBe(true);
         }
         expect([...geometry.getAttribute('position').array, ...geometry.getAttribute('normal').array].every(Number.isFinite)).toBe(true);
       }
-      expect(renderer.springs.count).toBe(psxModel(parts).joints.length);
+      expect(renderer.springs.count).toBe(psxModel(parts).joints.length + worn.joints.length);
     }
+  });
+
+  it('wears every piece of armor, hat, glasses and jewelry, in its colors', async () => {
+    const slots = ['hat', 'glasses', 'earrings', 'chest', 'shoulders', 'arms', 'belt', 'legs', 'back'];
+    for (const slot of slots) {
+      for (const { id } of registry.partsFor(slot).filter((p) => p.id !== 'chest.apron')) {
+        expect(PSX_WORN, id).toContain(id);
+        const { meshes } = await build({ [slot]: id });
+        expect(meshes, id).toHaveLength(3);
+        expect(meshes[2]!.skeleton, id).toBe(meshes[0]!.skeleton);
+        expect(meshes[2]!.geometry.getAttribute('position').count, id).toBeGreaterThan(20);
+      }
+    }
+    const { meshes, renderer } = await build({ hat: 'hat.cap' });
+    const colors = () => Array.from(meshes[2]!.geometry.getAttribute('color').array);
+    const before = colors();
+    const character = createCharacter(registry);
+    await renderer.render({ ...character, parts: { ...character.parts, hat: 'hat.cap' }, tints: { ...character.tints, accent: '#12ab34' } });
+    expect(colors()).not.toEqual(before);
+  });
+
+  it('leaves out single pieces that are taken off, and grows tusks, cat ears and tails', () => {
+    const character = createCharacter(registry);
+    const corners = (parts: Record<string, string>, piecesOff?: CharacterData['piecesOff']) => wornSculpt({ ...character, parts: { ...character.parts, ...parts }, ...(piecesOff ? { piecesOff } : {}) }, (x, y, z) => [x, y, z]).corners;
+    expect(corners({})).toBe(0);
+    expect(corners({ shoulders: 'shoulders.soldier' }, ['shoulders.left'])).toBeLessThan(corners({ shoulders: 'shoulders.soldier' }));
+    for (const race of ['race.orc', 'race.catfolk', 'race.fiendkin']) expect(corners({ race }), race).toBeGreaterThan(0);
+  });
+
+  it('holds down hair that stands up under a hat', () => {
+    const tall = (hat: string | null) => {
+      const at = psxModel({ body: 'body.average', hair: 'hair.spiky', hat }).hair.geometry([...HUMANOID_BONES]).getAttribute('position').array;
+      return Math.max(...Array.from(at).filter((_, i) => i % 3 === 1));
+    };
+    expect(tall('hat.cap')).toBeLessThan(tall(null) - 0.05);
   });
 
   it('shows for every body type and hangs anchors on the head', async () => {

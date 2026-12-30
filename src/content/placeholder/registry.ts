@@ -21,7 +21,7 @@ export const CRACKED = {
 };
 export const CRACKED_TINTS = { armor: '#8c3135', outfitPrimary: '#4d4c4f', outfitSecondary: '#3a393c', pants: '#574d47', shoes: '#393433', straps: '#2f2c2d' };
 /** The PSX heroine's clothes and colors. */
-const WAYFARER = { top: 'top.robe', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' };
+const WAYFARER = { top: 'top.laced', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: 'gloves.fingerless', neck: 'acc.scarf' };
 const WAYFARER_TINTS = { outfitPrimary: '#2f6b5e', outfitSecondary: '#d8b25a', pants: '#4a3f52', shoes: '#6e4528', gloves: '#7d5535', straps: '#4d3122', accent: '#c8452f' };
 export const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
 export const VILLAGER = { top: 'top.vest', bottom: 'bottom.patched', shoes: 'shoes.leather', gloves: null, chest: 'chest.apron', hat: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
@@ -181,7 +181,9 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'top.halter', slot: 'top', label: 'Halter top', ...dressy('outfitPrimary') },
     { id: 'top.suit', slot: 'top', label: 'Suit jacket and tie' },
     { id: 'top.tuxedo', slot: 'top', label: 'Dinner jacket' },
-    { id: 'top.vest', slot: 'top', label: 'Vest over shirt', standIn: 'top.field' },
+    { id: 'top.vest', slot: 'top', label: 'Vest over shirt' },
+    { id: 'top.plates', slot: 'top', label: 'Plate suit (Stylized and Anime)', standIn: 'top.padded', random: false },
+    { id: 'top.laced', slot: 'top', label: 'Laced coat (PSX)', standIn: 'top.robe' },
     { id: 'top.tank', slot: 'top', label: 'Tank top', ...BEACH },
     { id: 'top.openShirt', slot: 'top', label: 'Open shirt', ...swimTop, ...BEACH },
     { id: 'top.tied', slot: 'top', label: 'Tied top', ...swimTop, ...BEACH },
@@ -354,6 +356,6 @@ export const placeholderRegistry: RegistryDef = {
     'outfit.tee': clothes('top.tee'),
     'outfit.jacket': clothes('top.jacket'),
     'outfit.robe': clothes('top.robe', 'bottom.robe'),
-    'outfit.armor': clothes('top.padded'),
+    'outfit.armor': clothes('top.plates'),
   },
 };

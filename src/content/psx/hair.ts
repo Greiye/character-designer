@@ -2,7 +2,7 @@
 import { sidetails } from '../alice/psx';
 import type { Figure } from './figures';
 import { chain, type Joint, type PsxMesh, type Vec3, type Vertex, type Weights } from './mesh';
-import { bangs, curtain, still, strands, type Style } from './locks';
+import { bangs, curtain, fall, still, strands, temples, type Style } from './locks';
 import { HAIR } from './regions';
 import { ON_HEAD, add, cap, lock, spot } from './shapes';
 
@@ -38,18 +38,16 @@ const ponytail: Style = (m, joints) => {
 
 const STYLES: Record<string, Style> = {
   'hair.crop': (m) => {
-    // Short and swept up to one side, with a few loose tips.
-    lock(m, 0, [[-3.4, 182.4, 6], [-1, 181.4, 10.6], [2, 177, 12.2]], [5, 6, 4], [0.9, 0.2, -0.3], still);
-    lock(m, 1, [[1, 183, 5.6], [4, 181, 9.4], [7.2, 176.4, 9.4]], [5.4, 6, 4], [0.8, 0.2, -0.55], still);
-    lock(m, 2, [[-1.6, 182.4, 5.4], [-5, 180, 9.2], [-6.8, 175.6, 9]], [5, 5.6, 3.6], [0.85, -0.1, 0.5], still);
-    lock(m, 3, [[-2.2, 182, 7.4], [-2.8, 180, 11], [-2.4, 176.2, 11.8]], [4, 4.4, 3], [1, 0.05, 0], still);
-    // Sideburns.
-    for (const s of [1, -1]) lock(m, 1, [[7.5 * s, 174, 2.4], [7.9 * s, 169, 1.8], [7.5 * s, 164.6, 1.8]], [4, 3.6, 2.6], [0.2 * s, 0, -0.98], still);
+    // Falls over the forehead in loose tips, longer at the temples.
+    fall(m, 5.2);
+    // Over the ears.
+    for (const s of [1, -1]) lock(m, 1, [[7.2 * s, 178.6, 0.6], [9.2 * s, 173, 0.2], [8.8 * s, 167.4, -0.4]], [6.4, 6.8, 5], [0.12 * s, 0, -0.99], still);
   },
   // Only the cap: see SIZE.
   'hair.buzz': () => {},
   'hair.afro': () => {},
   'hair.spiky': (m) => {
+    fall(m, 3.4);
     // Card spikes: rows of [turn from the front, height angle, length], in degrees and centimeters.
     const SPIKES: readonly (readonly [number, number, number])[] = [
       [0, 62, 8], [32, 58, 8.4], [66, 50, 7.4], [104, 46, 7], [142, 44, 7.6], [180, 42, 7.4], [16, 84, 8.6], [84, 74, 8.8], [150, 70, 8.4], [128, 18, 5.4], [164, 14, 5.4],
@@ -75,10 +73,12 @@ const STYLES: Record<string, Style> = {
   },
   'hair.bob': (m) => {
     bangs(m, []);
+    temples(m, 160);
     curtain(m, [[173, 8.9, 10.6, 0.36], [165, 10, 11.6, 0.36], [157.4, 9.4, 10.4, 0.36]], still);
   },
   'hair.long': (m, joints) => {
     bangs(m, []);
+    temples(m, 156);
     const [a, b, c] = chain(joints, 'hairBack', 'head', [[0, 160, -11.6], [0, 149, -13.8], [0, 138, -14.6], [0, 126, -13.6]], { stiffness: 16, drag: 0.25, gravity: 0.3, hitRadius: 0.03, maxAngle: 0.45 });
     const w: Weights[] = [ON_HEAD, [['head', 0.6], [a!, 0.4]], [[a!, 0.5], [b!, 0.5]], [[b!, 0.5], [c!, 0.5]], [[c!, 1]]];
     curtain(m, [[173, 8.9, 10.8, 0.46], [161, 9.8, 12, 0.5], [149, 11, 14.2, 0.66], [138, 12, 15, 0.74], [125, 10, 14.4, 0.78]], (r) => w[r]!);
@@ -86,6 +86,7 @@ const STYLES: Record<string, Style> = {
   },
   'hair.twintails': (m, joints) => {
     bangs(m, []);
+    temples(m, 163);
     const TAIL: [Vec3, number][] = [[[7.6, 175, -4.6], 1.8], [[11.6, 175, -6], 3.2], [[14.4, 164, -6.6], 3.9], [[15, 150, -5.6], 3.2], [[14.6, 136, -4.6], 0.3]];
     for (const s of [1, -1]) {
       const at = TAIL.map(([[x, y, z]]): Vec3 => [x * s, y, z]);
@@ -125,10 +126,14 @@ const STYLES: Record<string, Style> = {
 /** How far the cap stands off the skull, where it isn't the usual. */
 const SIZE: Record<string, Vec3> = { 'hair.buzz': [1, 0.95, 0.96], 'hair.halfup': [1.04, 1, 1.03], 'hair.afro': [1.62, 1.34, 1.48] };
 const SHORT = ['hair.crop', 'hair.buzz', 'hair.spiky'];
+/** Would stick out through a hat. */
+const UPRIGHT = ['hair.crop', 'hair.spiky', 'hair.afro'];
 export const PSX_HAIR: readonly string[] = Object.keys(STYLES);
 
 /** Without a hairstyle the cap is the bare scalp. */
-export function hair(m: PsxMesh, joints: Joint[], { hairline, skull }: Figure, id: string | null | undefined): void {
+export function hair(m: PsxMesh, joints: Joint[], { hairline, skull }: Figure, own: string | null | undefined, covered = false): void {
+  // A hat holds down hair that stands up.
+  const id = covered && own && UPRIGHT.includes(own) ? 'hair.buzz' : own;
   const style = STYLES[id ?? ''];
   const { center, size } = skull;
   const [w, h, d] = SIZE[id ?? ''] ?? [1, 1, 1];

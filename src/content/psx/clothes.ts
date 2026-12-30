@@ -113,14 +113,39 @@ const TOPS: Record<string, Draw> = {
     b.shape([[0, 0], [0, torsoY(145.4)], [20, torsoY(147)], [36, 0]], c.skin).line([[0, torsoY(144.8)], [20, torsoY(146.4)], [38, 0]], 4, dark(tee, 0.15));
     b.line(edge, 6, dark(cloth, 0.6)).line(edge.map(([x, v]) => [x + 3.5, v] as const), 1.4, light(cloth, 0.45), 0.6);
     b.done();
-    const a = onArm(ctx, 41, 35);
-    a.box(0, 0, a.w, armY(41), cloth).strokes(cloth, 260, 20, 1.5, [0, 0, a.w, armY(41)]);
-    for (const [at, k] of [[19, 0.4], [23, 0.55], [27, 0.6], [30.5, 0.6], [33.5, 0.55]] as const) a.fold([4, armY(at)], [a.w / 2, armY(at + 2.2)], [a.w - 4, armY(at - 1)], 6, k);
-    ribs(a, 0, armY(36.4), a.w, armY(40.6) - armY(36.4), cloth);
+    const a = onArm(ctx, 49, 35);
+    a.box(0, 0, a.w, armY(49), cloth).strokes(cloth, 260, 20, 1.5, [0, 0, a.w, armY(49)]);
+    for (const [at, k] of [[19, 0.4], [23, 0.55], [27, 0.6], [30.5, 0.6], [33.5, 0.55], [39, 0.4]] as const) a.fold([4, armY(at)], [a.w / 2, armY(at + 2.2)], [a.w - 4, armY(at - 1)], 6, k);
+    ribs(a, 0, armY(44.6), a.w, armY(48.6) - armY(44.6), cloth);
     a.shade(ROUND_ARM, true);
     a.done();
   },
   'top.robe': (ctx, c) => {
+    const [cloth, band] = [c.outfitPrimary, c.outfitSecondary];
+    const b = onTorso(ctx, 86, 2);
+    const { w, h } = b;
+    b.box(0, 0, w, h, cloth).strokes(cloth, 320, 22, 1.4).shade([[0, 0.14], [0.4, 0], [0.95, -0.28]]);
+    b.spot(128, torsoY(126), 26, 74, '#170f1e', 0.5).fold([112, torsoY(134)], [84, torsoY(124)], [52, torsoY(113)], 7, 0.45).fold([150, torsoY(132)], [164, torsoY(120)], [200, torsoY(111)], 7, 0.4);
+    // The front crosses below a V of skin, edged with a wide band.
+    const edge = torsoLine([0, 126], [16, 133], [34, 141], [52, 150]);
+    b.shape([...edge, [0, 0]], c.skin).shape([...edge, [0, 0]], 'rgba(60,20,30,0.14)').spot(0, torsoY(129), 9, 22, '#4a1a28', 0.4);
+    const outer = torsoLine([0, 116], [24, 128], [46, 139], [70, 150]);
+    b.shape([...edge, ...outer.slice().reverse()], band).line(edge, 2, dark(band, 0.6), 0.9).line(outer, 2.4, dark(cloth, 0.75), 0.9).line(torsoLine([0, 121], [20, 130.5], [40, 140], [61, 150]), 1.4, dark(band, 0.45), 0.6);
+    // Sash, tied in front.
+    const [t, u] = [torsoY(110), torsoY(101)];
+    b.box(0, t, w, u - t, band).strokes(band, 70, 20, 0.1, [0, t, w, u - t]).shade([[0, 0.12], [0.6, -0.05], [1, -0.35]], false, [0, t, w, u - t]);
+    for (const y of [t, u]) b.line([[0, y], [w, y]], 2.4, dark(cloth, 0.75), 0.9);
+    b.fold([0, t + 12], [70, t + 17], [w, t + 10], 4, 0.4).box(0, t + 2, 11, u - t - 4, dark(band, 0.16)).line([[11, t + 2], [11, u - 2]], 2, dark(band, 0.6), 0.9);
+    b.line([[0, u], [9, h]], 2, dark(cloth, 0.75), 0.9).line([[0, h - 2], [w, h - 2]], 2.4, dark(cloth, 0.7));
+    b.done();
+    const a = onArm(ctx, 51, 4);
+    a.box(0, 0, a.w, a.h, cloth).strokes(cloth, 260, 20, 1.5);
+    for (const [at, k] of [[12, 0.35], [21, 0.45], [28, 0.5], [35, 0.45], [40, 0.35]] as const) a.fold([8, armY(at)], [a.w / 2, armY(at + 3)], [a.w - 8, armY(at - 1)], 7, k);
+    a.box(0, armY(45), a.w, a.h, band).line([[0, armY(45)], [a.w, armY(45)]], 2, dark(cloth, 0.7), 0.9);
+    a.shade(ROUND_ARM, true);
+    a.done();
+  },
+  'top.laced': (ctx, c) => {
     const b = onTorso(ctx, 104, 2);
     const cloth = c.outfitPrimary;
     const { w } = b;
@@ -176,18 +201,20 @@ const TOPS: Record<string, Draw> = {
       }
     };
     rolls(b, torsoY(146), torsoY(93), 21);
-    // Yoke, zip and pockets.
-    b.box(0, 0, w, torsoY(139), c.outfitSecondary).strokes(c.outfitSecondary, 60, 14, 0.2, [0, 0, w, torsoY(139)]).line([[0, torsoY(139)], [w, torsoY(139)]], 2.4, dark(c.outfitSecondary, 0.75));
-    b.box(0, 0, 8, h, dark(cloth, 0.45)).box(0, 0, 3, h, light(c.straps, 0.5)).line([[8.5, 0], [8.5, h]], 1.2, light(cloth, 0.4), 0.6);
-    b.line([[40, torsoY(110)], [58, torsoY(98)]], 5, dark(cloth, 0.75)).line([[42, torsoY(110)], [60, torsoY(98)]], 1.6, c.accent);
-    b.box(30, torsoY(135), 22, 9, c.accent).box(30, torsoY(135), 22, 2, light(c.accent, 0.4));
+    // Front seam and pockets.
+    b.box(0, 0, 8, h, dark(cloth, 0.45)).box(0, 0, 3, h, dark(cloth, 0.7)).line([[8.5, 0], [8.5, h]], 1.2, light(cloth, 0.4), 0.6);
+    b.line([[40, torsoY(110)], [58, torsoY(98)]], 5, dark(cloth, 0.75)).line([[42, torsoY(110)], [60, torsoY(98)]], 1.6, light(cloth, 0.3));
     b.spot(128, torsoY(122), 24, 84, '#170f1e', 0.5);
     ribs(b, 0, torsoY(93.4), w, 30, cloth);
     b.done();
     const a = onArm(ctx, 50, 43);
     a.box(0, 0, a.w, a.h, cloth).strokes(cloth, 160, 18, 0.1);
     rolls(a, armY(1), armY(46), 22);
-    a.box(0, 0, a.w, armY(1), c.outfitSecondary);
+    // Pads on the shoulders, quilted too.
+    const pad = c.outfitSecondary;
+    a.box(0, 0, a.w, armY(17), pad).strokes(pad, 60, 14, 0.1, [0, 0, a.w, armY(17)]);
+    for (const at of [1, 6, 11.5]) a.shade([[0, -0.12], [0.3, 0.14], [1, -0.3]], false, [0, armY(at), a.w, armY(at + 5.4) - armY(at)]).line([[0, armY(at)], [a.w, armY(at)]], 1.6, dark(pad, 0.5), 0.7);
+    a.line([[0, armY(17)], [a.w, armY(17)]], 2.6, dark(pad, 0.75));
     ribs(a, 0, armY(46.4), a.w, 40, cloth);
     a.shade(ROUND_ARM, true);
     a.done();
@@ -787,7 +814,7 @@ const skirt: Draw = (ctx, c, o) => {
 const plainSkirt: Draw = (ctx, c, o) => {
   const b = new Brush(ctx, skirtRegion(o.apron), 72);
   const { w, h } = b;
-  const cloth = c.pants;
+  const cloth = o.skirt === 'long' ? c.outfitPrimary : c.pants;
   const wrap = o.skirt === 'wrap';
   b.box(0, 0, w, h, cloth).strokes(cloth, 220, 26, 1.5).shade([[0, -0.2], [0.15, 0.05], [0.6, 0.08], [1, -0.24]]);
   for (let i = 0; i < 6; i++) {
@@ -877,7 +904,7 @@ export const paintClothes: Draw = (ctx, c, o) => {
   if (o.gloves) gloves(ctx, c, o);
   if (o.top) TOPS[o.top.id]!(ctx, c, o);
   if (o.skirt === 'pleated') paintPleats(ctx, c, skirtRegion(o.apron));
-  else if (o.skirt) (o.skirt === 'long' || o.skirt === 'tails' ? skirt : plainSkirt)(ctx, c, o);
+  else if (o.skirt) (o.top?.id === 'top.laced' ? skirt : plainSkirt)(ctx, c, o);
   if (o.collar) COLLARS[o.collar](ctx, c, o);
   if (o.hair === 'hair.swept') ribbon(ctx, c, o);
   if (o.bow) paintBow(ctx, c);

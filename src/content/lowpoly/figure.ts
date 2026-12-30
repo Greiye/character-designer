@@ -110,7 +110,8 @@ const tagging = (character: CharacterData): BuildContext => ({
   },
 });
 
-function accessory(s: Sculpt, id: string, character: CharacterData): void {
+/** Bakes a hat or helmet into the character's mesh. */
+export function accessory(s: Sculpt, id: string, character: CharacterData): void {
   const def = ACCESSORIES[id];
   if (!def || def.binding.kind !== 'procedural') return;
   const { fit, binding } = def;
