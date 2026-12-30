@@ -41,7 +41,7 @@ export function torsoAt(TORSO: TorsoTable, y: number, around: number, grow = 0, 
   return ringAt([y, w, f, back], around, bust);
 }
 
-function ringAt([y, w, f, back]: TorsoTable[number], around: number, bust: boolean): Vec3 {
+export function ringAt([y, w, f, back]: TorsoTable[number], around: number, bust: boolean): Vec3 {
   const angle = around * Math.PI;
   const c = Math.cos(angle);
   let z = Math.sign(c) * Math.abs(c) ** 0.8 * (c > 0 ? f : back);

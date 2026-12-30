@@ -140,6 +140,20 @@ const designer = new Designer(document.getElementById('app')!, {
       },
     },
     {
+      id: 'low-anime',
+      label: '3D Low Poly Anime',
+      create: async () => {
+        const [{ ThreeRenderer }, { lowAnimePack, slimReady }] = await Promise.all([import('../renderers/three'), import('../content/lowanime')]);
+        await slimReady;
+        return onMount(new ThreeRenderer(registry, lowAnimePack, { stage }), attachAnimationTest);
+      },
+      gameExport: async () => {
+        const [{ gameExport3D }, { lowAnimePack, slimReady }] = await Promise.all([import('../export'), import('../content/lowanime')]);
+        await slimReady;
+        return gameExport3D(registry, lowAnimePack, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'low-anime' });
+      },
+    },
+    {
       id: 'psx',
       label: '3D Pixel',
       create: async () => {

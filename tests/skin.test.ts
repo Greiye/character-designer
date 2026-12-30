@@ -16,6 +16,7 @@ import {
 } from '../src/core';
 import { PLACEHOLDER_POSES, PLACEHOLDER_SHAPE, PLACEHOLDER_SKIN, placeholderRegistry } from '../src/content/placeholder';
 import { placeholderPackThree } from '../src/content/placeholder/three';
+import { lowAnimePack } from '../src/content/lowanime';
 import { psxPack } from '../src/content/psx';
 import { BODY_AREAS, framesOf, locate, type Joints } from '../src/content/skin';
 import { DRAWINGS } from '../src/content/skin/designs';
@@ -190,7 +191,7 @@ describe('skin art', () => {
     marked.set(plain.get());
     for (const { id } of PLACEHOLDER_SKIN.designs) marked.addSkinDetail(id);
     for (const { id, palette } of PLACEHOLDER_SKIN.makeup) marked.setMakeup(id, { color: palette[0]!, strength: 1 });
-    for (const pack of [placeholderPackThree, psxPack]) {
+    for (const pack of [placeholderPackThree, psxPack, lowAnimePack]) {
       const before = await count(pack, plain.get());
       expect(before.triangles).toBeGreaterThan(300);
       expect(await count(pack, marked.get())).toEqual(before);
