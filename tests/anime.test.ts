@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { PartRegistry, checkCoverage, createCharacter } from '../src/core';
 import { PLACEHOLDER_EXPRESSIONS, placeholderRegistry } from '../src/content/placeholder';
 import { FACE_ATLAS, atlasKey, faceCells } from '../src/content/anime/face';
-import { ANIME_HAIR, hairGeometry } from '../src/content/anime/hair';
+import { ANIME_HAIR, hairGeometry, inkGeometry } from '../src/content/anime/hair';
 import { EYE_X, EYE_Y, headGeometry, onSkull } from '../src/content/anime/head';
-import { belowHead, headFrame, slimBody } from '../src/content/anime/look';
+import { animePhysique, belowHead, headFrame, slimBody } from '../src/content/anime/look';
+import { physiqueOf } from '../src/content/placeholder/bodies';
 import { HumanAsset, type HumanMeta } from '../src/content/stylized/human';
 import type { LiveState } from '../src/renderers/three/types';
 import { stylizedPack, type StylizedAssets } from '../src/content/stylized/pack';
@@ -68,7 +69,7 @@ describe('anime head', () => {
     const [at, dir] = [new THREE.Vector3(), new THREE.Vector3()];
     for (let i = 0; i < p.count; i++) {
       at.fromBufferAttribute(p, i).sub(center);
-      if (at.y < -0.05 || at.length() < 0.06 || Math.abs(at.x) > 0.075) continue; // jaw, neck and ears
+      if (at.y < -0.05 || at.length() < 0.06 || Math.abs(at.x) > 0.06) continue; // jaw, neck and ears
       expect(dir.fromBufferAttribute(n, i).dot(at.normalize()), `vertex ${i}`).toBeGreaterThan(0);
     }
   });
@@ -80,6 +81,43 @@ describe('anime head', () => {
       return g.boundingBox!.max.x;
     };
     expect(width({ faceWidth: 1 })).toBeGreaterThan(width({}));
+  });
+});
+
+describe('anime proportions', () => {
+  const person = (body: string, shape = {}) => {
+    const c = createCharacter(registry);
+    return { ...c, parts: { ...c.parts, body }, shape };
+  };
+  it('makes every build longer in the leg and slimmer, without thinning the slim ones further', () => {
+    for (const { id } of registry.partsFor('body')) {
+      const [plain, anime] = [physiqueOf(person(id)), animePhysique(person(id))];
+      expect(anime.legLength, id).toBeGreaterThanOrEqual(plain.legLength);
+      for (const limb of ['arm', 'leg'] as const) {
+        expect(anime[limb], id).toBeLessThanOrEqual(plain[limb]);
+        expect(anime[limb], id).toBeGreaterThanOrEqual(0.74);
+      }
+    }
+  });
+  it('keeps the sliders working', () => {
+    for (const [slider, of] of [['legLength', 'legLength'], ['armSize', 'arm']] as const) {
+      const [less, more] = [-1, 1].map((v) => animePhysique(person('body.female-kori', { [slider]: v }))[of]);
+      expect(more, slider).toBeGreaterThan(less! * 1.2);
+    }
+  });
+  it('stands about seven heads tall', () => {
+    const info = meta.bodies['body.average']!;
+    const legs = (info.joints.leftUpperLeg![1] - info.joints.leftFoot![1]) * (animePhysique(person('body.average')).legLength - 1);
+    const { chin, size = 1 } = headFrame(info);
+    const head = (size * 27) / 100; // with the hair on it
+    expect((chin + head + legs) / head).toBeGreaterThan(6.7);
+    expect((chin + head + legs) / head).toBeLessThan(7.8);
+  });
+});
+
+describe('the drawn line', () => {
+  it('uses the points of the shape it goes around', () => {
+    for (const g of [headGeometry(frame, {}), hairGeometry('hair.tousled', false, frame)!]) sound(inkGeometry(g), 'ink');
   });
 });
 
@@ -98,7 +136,7 @@ describe('anime hair', () => {
       expect(g.getIndex()!.count / 3, id).toBeLessThan(40000);
       const p = g.getAttribute('position');
       for (let i = 0; i < p.count; i++) {
-        const [x, y, z] = [Math.abs(p.getX(i)) * 100, (p.getY(i) - frame.chin) * 100, (p.getZ(i) - frame.z) * 100];
+        const [x, y, z] = [Math.abs(p.getX(i)), p.getY(i) - frame.chin, p.getZ(i) - frame.z].map((v) => (v * 100) / frame.size!) as [number, number, number];
         // Nothing across the middle of the face below the eyes.
         if (z > 7) expect(x < EYE_X && y < EYE_Y - 3, `${id} vertex ${i}`).toBe(false);
       }

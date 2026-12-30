@@ -3,41 +3,80 @@ import * as THREE from 'three';
 import type { CharacterData } from '../../core';
 import type { LiveState } from '../../renderers/three/types';
 import { HUMANOID_BONES } from '../humanoid/rig';
+import { isFemale, physiqueOf, type Physique } from '../placeholder/bodies';
 import { raceOf } from '../placeholder/races';
 import type { FaceFrame } from '../skin/chart';
 import type { SkinLayer } from '../skin/layer';
 import type { BodyInfo } from '../stylized/human';
 import type { HairPinch } from '../stylized/materials';
 import { atlasKey, baseKey, drawFaceAtlas, drawFaceBase, faceCells } from './face';
-import { hairGeometry } from './hair';
+import { hairGeometry, inkGeometry } from './hair';
 import { EYE_X, EYE_Y, MOUTH_Y, headGeometry, paintArea, type HeadFrame } from './head';
-import { animeShading, faceMaterial, hairMaterial, strandTexture, type FaceUniforms, type Tone } from './shading';
+import { animeShading, faceMaterial, hairMaterial, inkMaterial, strandTexture, type FaceUniforms, type Tone } from './shading';
 
 const HEAD = HUMANOID_BONES.indexOf('head');
 const NECK = HUMANOID_BONES.indexOf('neck');
 const CHEST = HUMANOID_BONES.indexOf('chest');
 
-/** The head is a little larger than the body's own, on the same neck. */
-const CHIN_BELOW_EYES = 0.125;
+/** Drawn size of the head, which makes grown figures about seven heads tall. */
+const HEAD_SIZE = 0.94;
+const CHIN_BELOW_EYES = 0.113;
 const NECK_FORWARD = 0.01;
 export function headFrame(info: BodyInfo): HeadFrame {
   const z = info.eye[2] - 0.072;
-  return { chin: info.eye[1] - CHIN_BELOW_EYES, z, neck: { z: (info.joints.neck![2] + NECK_FORWARD - z) * 100, r: info.sex === 'm' ? 5.1 : 4.4 } };
+  return {
+    chin: info.eye[1] - CHIN_BELOW_EYES,
+    z,
+    neck: { z: ((info.joints.neck![2] + NECK_FORWARD - z) * 100) / HEAD_SIZE, r: (info.sex === 'm' ? 4.7 : 4) / HEAD_SIZE },
+    size: HEAD_SIZE,
+    soft: info.sex === 'f',
+  };
+}
+
+/** A spot of the head, in its centimeters, on the body. */
+const onBody = ({ chin, z, size = 1 }: HeadFrame, x: number, y: number, depth: number): [number, number, number] => [(x * size) / 100, chin + (y * size) / 100, z + (depth * size) / 100];
+
+/** What the anime look does to a build: long legs, narrow shoulders and hips, slim limbs. `least` keeps builds that are slim already from getting thin. */
+const FIGURE = {
+  male: { chest: [0.87, 0.92], waist: [0.94, 0.94], hips: [0.93, 0.94], neck: 1, arm: 0.88, leg: 0.92, armLength: 0.99, legLength: 1.1 },
+  female: { chest: [0.95, 0.94], waist: [0.96, 0.96], hips: [0.85, 0.9], neck: 0.97, arm: 0.86, leg: 0.86, armLength: 0.98, legLength: 1.1 },
+} as const;
+const LEAST = { width: 0.78, limb: 0.74, reach: 1.16 };
+
+/** The proportions of a character in the anime look. The sliders still work on top. */
+export function animePhysique(character: CharacterData): Physique {
+  const now = physiqueOf(character);
+  const own = physiqueOf({ parts: character.parts });
+  const by = FIGURE[isFemale(character.parts) ? 'female' : 'male'];
+  /** The slider's share, on the build's own number after the look has changed it. */
+  const slim = (v: number, build: number, k: number, least: number) => (v / build) * Math.max(build * k, Math.min(build, least));
+  const wide = (part: 'chest' | 'waist' | 'hips'): [number, number] => [0, 1].map((i) => slim(now[part][i]!, own[part][i]!, by[part][i]!, LEAST.width)) as [number, number];
+  return {
+    chest: wide('chest'), waist: wide('waist'), hips: wide('hips'),
+    neck: now.neck * by.neck,
+    arm: slim(now.arm, own.arm, by.arm, LEAST.limb),
+    leg: slim(now.leg, own.leg, by.leg, LEAST.limb),
+    armLength: now.armLength * by.armLength,
+    legLength: (now.legLength / own.legLength) * Math.max(own.legLength, Math.min(LEAST.reach, own.legLength * by.legLength)),
+  };
 }
 
 /** Where the face-paint square is on the head. */
-export const facePlace = ({ chin }: HeadFrame): FaceFrame => ({ unit: [EYE_X / 2160, (EYE_Y - MOUTH_Y) / 5900], at: [chin + EYE_Y / 100, 104] });
+export const facePlace = (frame: HeadFrame): FaceFrame => {
+  const k = frame.size ?? 1;
+  return { unit: [(EYE_X * k) / 2160, ((EYE_Y - MOUTH_Y) * k) / 5900], at: [onBody(frame, 0, EYE_Y, 0)[1], 104] };
+};
 
 /** Measures of a body wearing the anime head, for hats, glasses and earrings. */
 export function animeBody(info: BodyInfo): BodyInfo {
-  const { chin, z } = headFrame(info);
+  const frame = headFrame(info);
   const side = info.eye[1] - 0.02;
   return {
     ...info,
-    eye: [0, chin + EYE_Y / 100, z + 0.085],
-    top: chin + 0.272,
-    headMin: [-0.093, side, z - 0.107],
-    headMax: [0.093, side, z + 0.095],
+    eye: onBody(frame, 0, EYE_Y, 8.8),
+    top: onBody(frame, 0, 25.6, 0)[1],
+    headMin: [-onBody(frame, 8.8, 0, 0)[0], side, onBody(frame, 0, 0, -11.1)[2]],
+    headMax: [onBody(frame, 8.8, 0, 0)[0], side, onBody(frame, 0, 0, 10)[2]],
   };
 }
 
@@ -115,6 +154,9 @@ export class AnimeHead {
   private readonly strands = strandTexture();
   private readonly hairMaterial: THREE.MeshStandardMaterial;
   private readonly face: THREE.SkinnedMesh;
+  /** The drawn line around the head and around every lock. */
+  private readonly faceInk: THREE.SkinnedMesh;
+  private readonly hairInk: THREE.Material;
   private readonly keys: Record<string, string> = {};
   private readonly hair = new Map<string, THREE.SkinnedMesh>();
   private customAtlas: Promise<HTMLImageElement | null> | null = null;
@@ -142,6 +184,15 @@ export class AnimeHead {
     this.hairMaterial = hairMaterial(this.strands, sway, pinch);
     this.face = this.add('face', this.skin(new THREE.BufferGeometry()), details.patch(faceMaterial(this.baseMap, this.uniforms)));
     this.face.userData.skin = details;
+    this.faceInk = this.ink('face.ink', new THREE.BufferGeometry(), inkMaterial('skin'));
+    this.hairInk = inkMaterial('hair', sway, pinch);
+  }
+
+  private ink(name: string, geometry: THREE.BufferGeometry, material: THREE.Material): THREE.SkinnedMesh {
+    const mesh = this.add(name, geometry, material);
+    mesh.castShadow = mesh.receiveShadow = false;
+    mesh.raycast = () => {}; // the mesh it surrounds is there to be hit
+    return mesh;
   }
 
   /** Everything rides on the head; long hair goes partly with the chest, and the neck with its own bone. */
@@ -151,7 +202,7 @@ export class AnimeHead {
     const index = new Uint8Array(count * 4);
     const weight = new Uint8Array(count * 4);
     for (let i = 0; i < count; i++) {
-      const y = (position!.getY(i) - this.frame.chin) * 100;
+      const y = ((position!.getY(i) - this.frame.chin) * 100) / (this.frame.size ?? 1);
       const low = hanging ? 0.6 * ease(-y, 2, 14) : ease(-y, 0, 5);
       index[i * 4] = HEAD;
       index[i * 4 + 1] = hanging ? CHEST : NECK;
@@ -179,17 +230,24 @@ export class AnimeHead {
     if (this.changed('shape', JSON.stringify([character.shape ?? {}, ears === undefined ? 'round' : ears]))) {
       this.face.geometry.dispose();
       this.face.geometry = this.skin(headGeometry(this.frame, character.shape ?? {}, ears));
+      this.faceInk.geometry.dispose();
+      this.faceInk.geometry = inkGeometry(this.face.geometry);
       this.details.prepare(this.face.geometry, HUMANOID_BONES, { measure: false });
     }
     for (const slot of ['hair', 'beard']) {
       const part = character.parts[slot] ?? '';
       if (!this.changed(slot, `${part}|${slot === 'hair' && hat}`)) continue;
-      const old = this.hair.get(slot);
-      old?.removeFromParent();
-      old?.geometry.dispose();
-      this.hair.delete(slot);
+      for (const name of [slot, `${slot}.ink`]) {
+        const old = this.hair.get(name);
+        old?.removeFromParent();
+        old?.geometry.dispose();
+        this.hair.delete(name);
+      }
       const made = hairGeometry(part, slot === 'hair' && hat, this.frame);
-      if (made) this.hair.set(slot, this.add(slot, this.skin(made, true), this.hairMaterial));
+      if (made) {
+        this.hair.set(slot, this.add(slot, this.skin(made, true), this.hairMaterial));
+        this.hair.set(`${slot}.ink`, this.ink(`${slot}.ink`, inkGeometry(made), this.hairInk));
+      }
     }
     if (this.changed('base', baseKey(character))) {
       drawFaceBase(this.base.getContext('2d')!, character);

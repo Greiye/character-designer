@@ -140,13 +140,32 @@ export function hairMaterial(strands: THREE.Texture, sway: { value: THREE.Vector
       .replace(
         '#include <map_fragment>',
         `vec2 strand = texture2D(map, vMapUv).rg;
-        diffuseColor.rgb *= 0.8 + 0.42 * strand.r;
-        // The shine sits at one height of the head and ends in strands.
-        float shine = smoothstep(0.34, 0.0, abs(vRing - 0.62 + (strand.g - 0.5) * 0.34)) * smoothstep(0.25, 0.7, strand.g);
+        diffuseColor.rgb *= 0.88 + 0.24 * strand.r;
+        // The shine is painted: a band at one height of the head, broken up between strands.
+        float shine = smoothstep(0.17, 0.12, abs(vRing - 0.6 + (strand.g - 0.5) * 0.3)) * smoothstep(0.42, 0.5, strand.g);
         vec3 bright = min(diffuseColor.rgb * 1.7 + 0.035, mix(diffuseColor.rgb, vec3(1.0), 0.6));
-        diffuseColor.rgb = mix(diffuseColor.rgb, bright, shine * 0.75);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, bright, shine * 0.65);`,
       );
   };
   material.customProgramCacheKey = () => 'anime-hair';
   return animeShading(material, 'hair');
+}
+
+/**
+ * The drawn line: the same shape a little larger, seen from inside. It stays
+ * about as thick on screen from close up to a full figure.
+ */
+export function inkMaterial(tone: 'skin' | 'hair', sway?: { value: THREE.Vector3 }, pinch?: HairPinch): THREE.MeshBasicMaterial {
+  const material = new THREE.MeshBasicMaterial({ side: THREE.BackSide });
+  material.userData = { tintChannel: tone, shade: tone === 'skin' ? 0.13 : 0.22 };
+  material.onBeforeCompile = (shader) => {
+    if (sway && pinch) swayShader(shader, sway, pinch, false);
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <skinning_vertex>',
+      `transformed += normal * clamp(0.00042 * distance(cameraPosition, (modelMatrix * vec4(position, 1.0)).xyz), 0.0004, 0.0022);
+      #include <skinning_vertex>`,
+    );
+  };
+  material.customProgramCacheKey = () => `anime-ink:${!!sway}`;
+  return material;
 }

@@ -8,27 +8,29 @@ import * as THREE from 'three';
 
 /** Rings from the crown to under the jaw: height and depth in front and behind, half width. */
 const ROWS: readonly (readonly [yf: number, zf: number, yb: number, zb: number, w: number])[] = [
-  [27, -1, 27, -1, 0],
-  [26.2, 3, 26.2, -5, 4.1],
-  [24, 6.3, 24, -8.4, 7],
-  [20.5, 8.4, 20.5, -10.3, 8.7],
-  [16.5, 9.1, 16.5, -10.7, 9.25],
-  [13.2, 9.05, 13.4, -10.1, 9.15],
-  [10.8, 8.75, 11.2, -9.1, 8.9],
-  [8.6, 8.9, 9.3, -7.9, 8.5],
-  [6.4, 9, 7.8, -6.6, 7.95],
-  [4.3, 9, 6.6, -5.4, 7.2],
-  [2.4, 8.8, 5.6, -4.6, 6.1],
-  [0.9, 8.4, 4.8, -4.1, 4.7],
-  [0.1, 7.5, 4.3, -3.8, 3.7],
-  [0.5, 5, 4, -3.6, 3.3],
-  [2.5, 1, 4, -2, 0],
+  [25, -1, 25, -1, 0],
+  [24.3, 2.7, 24.3, -4.9, 3.9],
+  [22.3, 6.2, 22.3, -8.2, 6.6],
+  [19.2, 8.6, 19.2, -10.2, 8.05],
+  [15.8, 9.5, 15.8, -10.6, 8.3],
+  [12.9, 9.55, 13.2, -10.1, 7.95],
+  [10.6, 9.15, 11.2, -9.3, 7.4],
+  [8.4, 9.2, 9, -8.5, 6.95],
+  [6.2, 9.4, 6.8, -7.6, 6.5],
+  [4.6, 9.55, 6, -5.5, 5.95],
+  [3.3, 9.5, 5.2, -4.2, 5.1],
+  [2, 9.25, 4.6, -3.4, 4.15],
+  [1, 9.15, 4, -2, 3.2],
+  [0.3, 8.75, 3.4, -1, 2.5],
+  [0, 7.9, 3, -0.5, 1.9],
+  [0.4, 5.5, 2.8, 0, 1.5],
+  [2, 3, 3, 1, 0],
 ];
 export const EYE_Y = 10.4;
-export const EYE_X = 4.45;
-export const MOUTH_Y = 4.05;
-export const NOSE_Y = 6.9;
-const TOP = 27;
+export const EYE_X = 3.95;
+export const MOUTH_Y = 3.55;
+export const NOSE_Y = 5.85;
+const TOP = 25;
 
 /** Where the head sits on a body, in meters. */
 export interface HeadFrame {
@@ -36,6 +38,10 @@ export interface HeadFrame {
   z: number;
   /** Neck: middle (depth) and half width, cm in the head's space. */
   neck: { z: number; r: number };
+  /** Size of the head: 1 is 25 cm from chin to crown. */
+  size?: number;
+  /** Smaller nose and chin, for women. */
+  soft?: boolean;
 }
 
 export type Shape = Readonly<Record<string, number>>;
@@ -53,8 +59,8 @@ function shaped(shape: Shape): number[][] {
   const s = (id: string) => shape[id] ?? 0;
   return ROWS.map((row, i) => {
     let [yf, zf, yb, zb, w] = row;
-    const jaw = smooth(i, 6.5, 9);
-    const chin = smooth(i, 9, 10.5);
+    const jaw = smooth(i, 7.5, 10);
+    const chin = smooth(i, 10.5, 12);
     w *= 1 + 0.07 * s('faceWidth') + 0.13 * s('jaw') * jaw + 0.16 * s('chinWidth') * chin;
     yf -= (0.9 * s('chinLength') + 0.7 * s('faceLength')) * chin;
     zf += 0.6 * s('chinForward') * chin;
@@ -62,8 +68,8 @@ function shaped(shape: Shape): number[][] {
   });
 }
 
-/** A point of the head at `row` (0 crown to 14 under the jaw) and angle `a` (0 in front). `relief` scales the nose and sockets. */
-function onHead(rows: number[][], shape: Shape, row: number, a: number, relief: number): [number, number, number] {
+/** A point of the head at `row` (0 crown to 16 under the jaw) and angle `a` (0 in front). `relief` scales the nose and sockets. */
+function onHead(rows: number[][], shape: Shape, row: number, a: number, relief: number, soft = false): [number, number, number] {
   const i = Math.min(rows.length - 2, Math.floor(row));
   const t = row - i;
   const at = (k: number) => rows[Math.min(rows.length - 1, Math.max(0, k))]!;
@@ -78,10 +84,14 @@ function onHead(rows: number[][], shape: Shape, row: number, a: number, relief: 
     const front = Math.cos(a);
     const nose = NOSE_Y - 0.5 * s('noseLength');
     const dy = y - nose;
-    const size = 1 + 0.35 * s('noseDepth');
-    z += front * relief * size * (1.05 * bump(x, 0.62) * bump(dy, dy > 0 ? 1.35 : 0.5) + 0.28 * bump(x, 0.75) * bump(dy - 2.6, 1.8));
-    z -= front * relief * (0.55 * bump(Math.abs(x) - eyeX, 1.7) * bump(y - EYE_Y, 1.25));
-    z += front * relief * (0.22 * bump(x, 1.3) * bump(y - MOUTH_Y, 0.75) - 0.16 * bump(x, 1.4) * bump(y - MOUTH_Y + 1.35, 0.5));
+    // A straight ridge from between the eyes down to a pointed tip, short under it.
+    const size = (soft ? 0.62 : 1) * (1 + 0.35 * s('noseDepth'));
+    const ridge = Math.max(0, 1 - Math.max(0, dy) / 4.4);
+    const under = dy > 0 ? 1 : bump(dy, 0.42);
+    z += front * relief * size * under * (2.1 * ridge ** 1.35 * bump(x, 0.5 + 0.32 * ridge) + 0.35 * bump(Math.abs(x) - 0.75, 0.3) * bump(dy, 0.5));
+    z -= front * relief * (0.6 * bump(Math.abs(x) - eyeX, 1.6) * bump(y - EYE_Y, 1.1));
+    // Lips stand forward of the chin, with a crease under them.
+    z += front * relief * (0.55 * bump(x, 1.5) * bump(y - MOUTH_Y - 0.15, 0.85) - 0.12 * bump(x, 1.2) * bump(y - MOUTH_Y, 0.16) - 0.3 * bump(x, 1.5) * bump(y - MOUTH_Y + 1.45, 0.5));
   }
   return [x, y, z];
 }
@@ -90,8 +100,8 @@ function onHead(rows: number[][], shape: Shape, row: number, a: number, relief: 
 export const FACE_CM = 16;
 export const FACE_BOTTOM = 0.6;
 
-const AROUND = 72;
-const DOWN = 64;
+const AROUND = 96;
+const DOWN = 80;
 
 /** Head and ears, pointed when a race has an ear `tip` (centimeters out, up and back; `null` leaves them out). `uv` projects the face texture from the front, `front` says where it shows, `color` shades the ears. */
 export function headGeometry(frame: HeadFrame, shape: Shape, tip?: EarTip): THREE.BufferGeometry {
@@ -102,10 +112,11 @@ export function headGeometry(frame: HeadFrame, shape: Shape, tip?: EarTip): THRE
   const front: number[] = [];
   const color: number[] = [];
   const index: number[] = [];
+  const bowls: number[] = [];
   const grid = (relief: number) => {
     const out: THREE.Vector3[] = [];
     for (let r = 0; r <= DOWN; r++) {
-      for (let k = 0; k <= AROUND; k++) out.push(new THREE.Vector3(...onHead(rows, shape, (r / DOWN) * (ROWS.length - 1), (k / AROUND) * Math.PI * 2, relief)));
+      for (let k = 0; k <= AROUND; k++) out.push(new THREE.Vector3(...onHead(rows, shape, (r / DOWN) * (ROWS.length - 1), (k / AROUND) * Math.PI * 2, relief, frame.soft)));
     }
     return out;
   };
@@ -137,13 +148,9 @@ export function headGeometry(frame: HeadFrame, shape: Shape, tip?: EarTip): THRE
     }
   }
   addNeck(frame.neck, { position, normal, uv, front, color, index });
-  if (tip !== null) addEars(rows, 1 + 0.22 * (shape.ears ?? 0), tip ?? [0, 0, 0], { position, normal, uv, front, color, index });
+  if (tip !== null) addEars(rows, 1 + 0.22 * (shape.ears ?? 0), tip ?? [0, 0, 0], { position, normal, uv, front, color, index }, bowls);
 
-  for (let i = 0; i < position.length; i += 3) {
-    position[i] = position[i]! / 100;
-    position[i + 1] = position[i + 1]! / 100 + frame.chin;
-    position[i + 2] = position[i + 2]! / 100 + frame.z;
-  }
+  placeOn(frame, position);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
@@ -151,17 +158,30 @@ export function headGeometry(frame: HeadFrame, shape: Shape, tip?: EarTip): THRE
   g.setAttribute('front', new THREE.Float32BufferAttribute(front, 1));
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   g.setIndex(index);
+  // The line around the head runs round the rims of the ears, not inside them.
+  const inside = new Set(bowls);
+  g.userData.ink = index.filter((_, i) => !inside.has(i - (i % 3)));
   return g;
 }
 
 interface Buffers { position: number[]; normal: number[]; uv: number[]; front: number[]; color: number[]; index: number[] }
+
+/** From centimeters on the head to meters on the body. */
+export function placeOn({ chin, z, size = 1 }: Pick<HeadFrame, 'chin' | 'z' | 'size'>, position: number[]): void {
+  const k = size / 100;
+  for (let i = 0; i < position.length; i += 3) {
+    position[i] = position[i]! * k;
+    position[i + 1] = position[i + 1]! * k + chin;
+    position[i + 2] = position[i + 2]! * k + z;
+  }
+}
 
 /** A plain column from inside the head down into the body's own neck. */
 function addNeck({ z, r }: HeadFrame['neck'], o: Buffers): void {
   const start = o.position.length / 3;
   const around = 32;
   // Height, size, how far it leans back, and shade: darker right under the jaw.
-  const rings = [[5.5, 0.95, 0.3, 0.9], [2.5, 0.95, 0.2, 0.9], [0.5, 0.96, 0.1, 0.92], [-1.5, 0.98, 0, 0.97], [-3.5, 1.02, -0.2, 1], [-6, 1.12, -0.5, 1], [-9, 1.3, -1, 1]] as const;
+  const rings = [[5.5, 0.95, 0.3, 0.9], [2.5, 0.95, 0.2, 0.9], [0.5, 0.96, 0.1, 0.92], [-1.5, 0.98, 0, 0.97], [-3.5, 1, -0.1, 1], [-6, 1.02, -0.2, 1], [-9, 1.04, -0.3, 1]] as const;
   for (const [y, k, lean, shade] of rings) {
     for (let i = 0; i <= around; i++) {
       const a = (i / around) * Math.PI * 2;
@@ -186,12 +206,12 @@ const EAR: readonly (readonly [number, number])[] = [[0.35, -2.7], [-0.45, -2.75
 
 export type EarTip = readonly [out: number, up: number, back: number] | null | undefined;
 
-function addEars(rows: number[][], size: number, tip: NonNullable<EarTip>, o: Buffers): void {
+function addEars(rows: number[][], size: number, tip: NonNullable<EarTip>, o: Buffers, bowls: number[]): void {
   const outline = new THREE.CatmullRomCurve3(EAR.map(([z, y]) => new THREE.Vector3(0, y, z)), true).getSpacedPoints(28);
   outline.pop();
   // Radius, and how far it stands out: behind the rim, over it, into the bowl.
   const rings = [[0.72, -0.9, 0.86], [1, 0.1, 1], [0.97, 0.42, 1], [0.84, 0.45, 0.97], [0.68, 0.08, 0.78], [0.4, -0.12, 0.72], [0.02, -0.12, 0.74]] as const;
-  const x0 = rows[7]![4]! - 0.35;
+  const x0 = rows[7]![4]! - 0.3;
   for (const side of [1, -1]) {
     const start = o.position.length / 3;
     const ear: THREE.Vector3[] = [];
@@ -203,7 +223,7 @@ function addEars(rows: number[][], size: number, tip: NonNullable<EarTip>, o: Bu
         const pull = up ** 1.9;
         const z = p.z * k * size * (tip[1] ? 1 - 0.7 * up ** 3 : 1);
         // Hinged at the front edge, fanning out toward the back.
-        ear.push(new THREE.Vector3(side * (x0 + out * size + (0.8 - z) * 0.5 + y * 0.06 + tip[0] * pull), 8.7 + y + tip[1] * pull, -0.9 + z * 0.92 - y * 0.1 + tip[2] * pull));
+        ear.push(new THREE.Vector3(side * (x0 + out * size + (0.8 - z) * 0.72 + y * 0.06 + tip[0] * pull), 8.5 + y + tip[1] * pull, -1.5 + z * 0.92 - y * 0.1 + tip[2] * pull));
       }
     }
     const n = outline.length;
@@ -227,13 +247,17 @@ function addEars(rows: number[][], size: number, tip: NonNullable<EarTip>, o: Bu
       const shade = rings[Math.floor(i / n)]![2];
       o.color.push(1 - (1 - shade) * 0.35, shade, shade);
     });
-    for (const i of index) o.index.push(start + i);
+    // Of the ears only the band over the rim counts: the rest is their inside and back.
+    index.forEach((i, at) => {
+      if ((at < n * 6 || at >= n * 12) && at % 3 === 0) bowls.push(o.index.length);
+      o.index.push(start + i);
+    });
     g.dispose();
   }
 }
 
 /** Skull that hair lies on. `turn` goes round from the front to the left, `down` from the crown (0) past the widest part (1). */
-const SKULL = { y: 16, z: -0.8, up: TOP - 16 + 0.1, side: 9.35, front: 9.9, back: 10 };
+const SKULL = { y: 15.2, z: -0.8, up: TOP - 15.2 + 0.1, side: 8.45, front: 10.4, back: 9.95 };
 /** Centimeters a lock hangs per unit of `down` past 1. */
 const HANG_CM = 16;
 

@@ -18,7 +18,7 @@ import { Warp, recent } from '../humanoid/physique';
 import { animationsFor, clipShouldersFor, propsFor } from '../humanoid/retarget';
 import { HUMANOID_BONES, type BindPose, type HumanoidBone, type HumanoidPose } from '../humanoid/rig';
 import { animeGlasses } from '../anime/glasses';
-import { AnimeHead, animeBody, facePlace, headFrame, belowHead, shadeAnime, slimBody, type AnimeOptions } from '../anime/look';
+import { AnimeHead, animeBody, animePhysique, facePlace, headFrame, belowHead, shadeAnime, slimBody, type AnimeOptions } from '../anime/look';
 import { BUILDS, DEFAULT_BODY, bodyKey, buildOf, isFemale, physiqueOf, type Physique } from '../placeholder/bodies';
 import { DESIGN_HEAD, type Fit } from '../placeholder/design';
 import { OPTION_SHOTS } from '../placeholder/icons';
@@ -55,6 +55,7 @@ import { WORN_PARTS, WORN_SLOTS, dress, ramp, showsSkin, type BodySpot, type Out
 const HAIR: Record<string, string> = {
   // The asset has no ragged long hair; the anime look draws its own.
   'hair.mane': 'long',
+  'hair.tousled': 'spiky',
   'hair.crop': 'parted', 'hair.long': 'long', 'hair.spiky': 'spiky', 'hair.bob': 'bob', 'hair.twintails': 'twintails', 'hair.swept': 'swept', 'hair.buzz': 'buzz', 'hair.afro': 'buzz',
 };
 /** Styles made of loose locks, worn over the close-cut one. */
@@ -122,10 +123,10 @@ interface Shaped {
 }
 
 const bodies = new WeakMap<HumanAsset, ReturnType<typeof recent<Shaped>>>();
-function shapedBody(human: HumanAsset, character: CharacterData): Shaped {
+function shapedBody(human: HumanAsset, character: CharacterData, anime = false): Shaped {
   let kept = bodies.get(human);
   if (!kept) bodies.set(human, (kept = recent<Shaped>(12)));
-  const key = bodyKey(character);
+  const key = `${anime ? 'anime:' : ''}${bodyKey(character)}`;
   return kept(key, () => {
     const { base, blend, sex: who } = buildOf(character.parts.body);
     const at = human.meta.bodies[base]!;
@@ -143,7 +144,7 @@ function shapedBody(human: HumanAsset, character: CharacterData): Shaped {
       return [name, Array.isArray(v) ? mixed(v, b as number[] | undefined) : v];
     })) as unknown as BodyInfo;
     const joints = Object.fromEntries(Object.entries(at.joints).map(([name, v]) => [name, mixed(v, other?.joints[name])])) as BodyInfo['joints'];
-    const physique = physiqueOf(character);
+    const physique = (anime ? animePhysique : physiqueOf)(character);
     const warp = new Warp(joints, physique);
     const tips = Object.fromEntries(Object.entries(joints).filter(([name]) => name.endsWith('Tip')).map(([name, v]) => [name, warp.byBone(name.slice(0, -3) as HumanoidBone, v)]));
     const skin = `skin.${at.sex}`;
@@ -308,7 +309,7 @@ class Figure {
     private readonly anime?: AnimeOptions,
   ) {
     const { human } = assets;
-    this.body = shapedBody(human, character);
+    this.body = shapedBody(human, character, !!anime);
     this.info = this.body.info;
     this.cage = this.body.cage;
     this.modeledOn = human.floats(`pos.${MODELED_ON[this.sex]}`);
@@ -1040,7 +1041,7 @@ class Figure {
       });
     }
     this.racial = (['head', 'hips'] as const).map((on) => {
-      const group = raceMeshes(character, this.anime ? animeBody(this.info) : this.info, on, this.anime ? 0.56 : 1);
+      const group = raceMeshes(character, this.anime ? animeBody(this.info) : this.info, on, this.anime ? 0.8 : 1, this.anime ? 0.52 : 1);
       if (this.anime) group.traverse((o) => { if ((o as THREE.Mesh).isMesh) shadeAnime((o as THREE.Mesh).material as THREE.Material, 'cloth'); });
       this.bones[on]!.add(group);
       return group;
@@ -1304,8 +1305,8 @@ function neckLoop({ cage, info }: Shaped, anime: boolean, back: number, front: n
     const skin = total > 1e-6 ? sum / total : 0.07;
     if (!anime) return skin;
     // Around the anime head's own neck, too.
-    const { z, neck } = headFrame(info);
-    const [r, ahead] = [neck.r * 0.0108, z + neck.z / 100 - nz];
+    const { z, neck, size = 1 } = headFrame(info);
+    const [r, ahead] = [neck.r * size * 0.0108, z + (neck.z * size) / 100 - nz];
     return Math.max(skin, ahead * Math.cos(a) + Math.sqrt(r * r - (ahead * Math.sin(a)) ** 2));
   });
   return new THREE.CatmullRomCurve3(
@@ -1327,7 +1328,7 @@ function neckParts(human: HumanAsset, anime: boolean): Record<string, ThreeBindi
     variantKey: bodyKey,
     anchor: 'neck',
     build: (ctx) => {
-      const body = shapedBody(human, ctx.character);
+      const body = shapedBody(human, ctx.character, anime);
       const group = new THREE.Group();
       const inner = new THREE.Group();
       inner.position.fromArray(anchorsFor(body.info).neck!).negate();
@@ -1478,7 +1479,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
   });
   const rigs = recent<BodyRig>(8);
   const rig = (character: CharacterData): BodyRig => {
-    const { key, info, floor } = shapedBody(human, character);
+    const { key, info, floor } = shapedBody(human, character, !!options.anime);
     return rigs(key, () => {
       const bind = { ...bindOf(info), floor };
       const anchors = Object.fromEntries(Object.entries(anchorsFor(wearing(info))).map(([name, [x, y, z]]) => [name, [x, y - floor, z] as [number, number, number]]));
@@ -1509,9 +1510,9 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
   const f = fits(wearing(average));
   Object.assign(parts, headAccessories(f.head), neckParts(human, !!options.anime));
   if (options.anime) {
-    const { chin, z } = headFrame(average);
+    const { chin, z, size = 1 } = headFrame(average);
     const eyes = anchorsFor(wearing(average)).eyes!;
-    Object.assign(parts, animeGlasses([eyes[0] * 100, (eyes[1] - chin) * 100, (eyes[2] - z) * 100]));
+    Object.assign(parts, animeGlasses([(eyes[0] * 100) / size, ((eyes[1] - chin) * 100) / size, ((eyes[2] - z) * 100) / size], size));
   }
 
   const anchors: Record<string, AnchorDef> = Object.fromEntries(

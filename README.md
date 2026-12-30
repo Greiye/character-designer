@@ -466,7 +466,8 @@ const assets = await loadStylizedAssets('/stylized/'); // same files as the styl
 const view = new ThreeRenderer(registry, stylizedPack(assets, { anime: {} }));
 ```
 
-- **Same bodies, clothes, armor, clips and bones** as the stylized look, with a slimmer build. `src/content/anime` adds the rest, all made in code: `head.ts` (head, ears, neck), `face.ts` (features), `hair.ts` (every hairstyle as layered, tapering locks) and `shading.ts` (flat ambient light and one soft step to shadow).
+- **Same bodies, clothes, armor, clips and bones** as the stylized look, in anime proportions: about seven heads tall, with long legs, narrow shoulders and slim limbs (`animePhysique` in `look.ts`). Builds and sliders work on top. `src/content/anime` adds the rest, all made in code: `head.ts` (head, ears, neck), `face.ts` (features), `hair.ts` (every hairstyle as layered, tapering locks) and `shading.ts` (flat ambient light and one soft step to shadow).
+- **Drawn line:** the head and every lock of hair have a thin dark outline, a larger copy of the mesh seen from inside (`inkMaterial`). It follows the skin and hair colors.
 - **Expressions come from a texture atlas.** `FACE_ATLAS` is a 4 x 9 sheet of 512 x 256 cells: six lid positions per eye, ten mouths, and a brow for each expression. An expression, a blink or a viseme only changes which cells the shader reads (`faceCells`), so nothing is redrawn while a character talks.
 - **Your own sheet:** `stylizedPack(assets, { anime: { faceAtlas: 'my-face.png' } })` takes a transparent PNG in the same layout. `FACE_ATLAS.names` lists the cells row by row; `drawFaceAtlas(canvas, character)` draws the built-in sheet to start from. A sheet of your own keeps its own colors.
 - **New expression:** add it to `EXPRESSIONS` in `src/content/placeholder/face.ts` and its brow to `BROWS` in `face.ts`; without a brow it uses the neutral one.
