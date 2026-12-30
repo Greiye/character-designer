@@ -1581,7 +1581,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
       const group = root.getObjectByName('human');
       return (group && figures.get(group)?.grab(hit)) ?? null;
     },
-    viewOptions: ['clothPhysics', 'clothLooseness', 'bodyPhysics', 'bodySoftness', 'fabricDetail', ...(options.anime ? [] : (['skinDetail'] as const)), 'shadows'],
+    viewOptions: ['clothPhysics', 'clothLooseness', 'bodyPhysics', 'bodySoftness', 'fabricDetail', ...(options.anime ? (['cinematic'] as const) : (['skinDetail'] as const)), 'shadows'],
     setOptions(root, options) {
       const group = root.getObjectByName('human');
       if (group) figures.get(group)?.setOptions(options);

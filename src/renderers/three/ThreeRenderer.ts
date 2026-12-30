@@ -49,7 +49,7 @@ const MAX_DISTANCE = 8;
 const HOVER_EVERY = 80;
 const COMMON_OPTIONS = [
   'idle', 'blink', 'speed', 'hairPhysics', 'hairBounce', 'wind', 'windStrength', 'windDirection',
-  'hidden', 'brightness', 'lightAngle', 'zoom', 'background', 'quality', 'filter', 'outline',
+  'hidden', 'brightness', 'lightAngle', 'zoom', 'background', 'quality', 'filter', 'outline', 'wireframe',
 ] as const satisfies readonly ViewOptionKey[];
 
 interface SlotEntry {
@@ -228,6 +228,8 @@ export class ThreeRenderer implements CharacterRenderer {
     this.changeRest();
     if (this.idleAction) this.idleAction.timeScale = v.idle ? 1 : 0;
     this.filters.set(v.filter, v.outline, v.brightness);
+    this.filters.wireframe = v.wireframe;
+    this.filters.cinematic = v.cinematic && v.quality !== 'low' && this.viewOptions.includes('cinematic');
     this.springs.bounce = v.hairBounce;
     if (!v.hairPhysics) this.springs.reset();
     this.pack.setOptions?.(this.root, v);

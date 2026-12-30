@@ -302,7 +302,10 @@ export function fabricMaterial(kind: Fabric, tint: string, shade: number): THREE
         `#include <color_fragment>
         float seams = max(groove(vStitch.y, 0.7), groove(vStitch.z, 0.7)) * detail * ${f.stitch.toFixed(2)};
         float hem = groove(vStitch.x - 17.0, 0.5) * detail * ${f.stitch.toFixed(2)};
-        float thread = (texture2D(bumpMap, vBumpMapUv).g - 0.5) * detail * ${f.heather.toFixed(2)};
+        float thread = 0.0;
+        #ifdef USE_BUMPMAP // three.js drops it for wireframes
+          thread = (texture2D(bumpMap, vBumpMapUv).g - 0.5) * detail * ${f.heather.toFixed(2)};
+        #endif
         float worn = smoothstep(4.0, 0.0, vStitch.x) * detail * ${(0.12 * f.stitch).toFixed(3)};
         // Broad brush strokes, and folds that lean warm in the light and cool in the shade.
         float brush = (sin(vShadeUv.x * 23.0 + 2.4 * sin(vShadeUv.y * 17.0)) * sin(vShadeUv.y * 29.0 + 1.9 * sin(vShadeUv.x * 13.0))) * 0.045 * detail;

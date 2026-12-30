@@ -12,7 +12,7 @@ import type { HairPinch } from '../stylized/materials';
 import { atlasKey, baseKey, drawFaceAtlas, drawFaceBase, faceCells } from './face';
 import { hairGeometry, inkGeometry } from './hair';
 import { EYE_X, EYE_Y, MOUTH_Y, TOP, headGeometry, paintArea, type HeadFrame } from './head';
-import { animeShading, faceMaterial, hairMaterial, inkMaterial, strandTexture, type FaceUniforms, type Tone } from './shading';
+import { animeShading, faceMaterial, hairMaterial, inkMaterial, innerShadow, strandTexture, type FaceUniforms, type Tone } from './shading';
 
 const HEAD = HUMANOID_BONES.indexOf('head');
 const NECK = HUMANOID_BONES.indexOf('neck');
@@ -184,6 +184,7 @@ export class AnimeHead {
     this.hairMaterial = hairMaterial(this.strands, sway, pinch);
     this.face = this.add('face', this.skin(new THREE.BufferGeometry()), details.patch(faceMaterial(this.baseMap, this.uniforms)));
     this.face.userData.skin = details;
+    this.face.customDepthMaterial = innerShadow();
     this.faceInk = this.ink('face.ink', new THREE.BufferGeometry(), inkMaterial('skin'));
     this.hairInk = inkMaterial('hair', sway, pinch);
   }
