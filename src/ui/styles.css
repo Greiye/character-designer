@@ -1689,10 +1689,24 @@
   }
 }
 
-/* Seven actions and the name in one row. */
+@media (min-width: 900px) {
+  .cd-main-actions .cd-export-button {
+    flex: 0 0 auto;
+  }
+}
+
+/* The actions and the name in one row. */
 @media (min-width: 900px) and (max-width: 1160px) {
+  .cd-main-actions {
+    gap: 4px;
+  }
+
   .cd-main-actions .cd-btn {
-    padding-inline: 9px;
-    font-size: 13px;
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+
+  .cd-top .cd-name-row {
+    width: 230px;
   }
 }
