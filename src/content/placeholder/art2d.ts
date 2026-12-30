@@ -241,6 +241,18 @@ const HAIR: Record<string, Part2DAsset> = {
       ),
     ],
   },
+  'hair.layered': {
+    layers: [
+      layer(hairFill('M 150 240 C 138 110 374 110 362 240 L 372 292 L 350 316 L 338 344 L 300 330 H 212 L 174 344 L 162 316 L 140 292 Z'), Z.HAIR_BACK, 'hair'),
+      layer(
+        hairFill(
+          `${CAP_TOP} L 366 286 L 344 258 L 336 214 L 326 262 L 300 212 L 288 236 L 278 200 L 250 272 L 236 204 L 216 240 L 204 210 L 184 266 L 178 218 L 148 288 L 162 252 Z`,
+        ) + strands('M 250 118 Q 226 150 216 196', 'M 262 118 Q 292 150 300 190', 'M 200 140 Q 184 170 180 204', 'M 316 140 Q 334 170 336 200'),
+        Z.HAIR_FRONT,
+        'hair',
+      ),
+    ],
+  },
   'hair.spiky': {
     layers: [
       layer(hairFill(spikes(256, 230, 168, 112, 150, 390, 9)), Z.HAIR_BACK, 'hair'),
@@ -612,6 +624,25 @@ const TOPS: Record<string, OutfitDraw> = {
     ...tailored(shape, 'outfitPrimary', `L ${CX - shape.nw - 50} 462 L ${CX - shape.nw - 28} 474 L ${CX - shape.nw - 46} 492`),
     layer(fill(`M ${CX - 13} 430 H ${CX + 13} L ${CX + 9} 456 L ${CX + 20} 560 L ${CX} 600 L ${CX - 20} 560 L ${CX - 9} 456 Z`, BASE, 3) + ink(`M ${CX - 9} 456 H ${CX + 9}`, LINE, 3), Z.OUTFIT_TRIM, 'accent'),
   ],
+  'top.coat': (shape, female) => {
+    const { nw, sw } = shape;
+    const [chest, waist, hem] = shape.sides ?? FLARE;
+    const wide = sw + 12;
+    return [
+      ...TOPS['top.sweater']!(shape, female).map((l) => ({ ...l, tint: 'outfitSecondary' as const })),
+      layer(
+        mirrored(
+          fill(`M ${CX - nw - 14} 398 C ${CX - nw - 44} 410 ${CX - wide + 18} 418 ${CX - wide - 2} 448 C ${CX - wide - chest} 500 ${CX - wide - waist} 640 ${CX - wide - hem} 768 H ${CX - 40} Q ${CX - 36} 600 ${CX - nw - 8} 420 Z`) +
+            crease(shape) +
+            fill(`M ${CX - nw - 14} 346 L ${CX - nw - 44} 362 L ${CX - nw - 48} 428 L ${CX - nw - 18} 462 L ${CX - nw - 6} 420 Z`, LIGHT, 3),
+        ),
+        Z.OUTFIT_TRIM,
+        'outfitPrimary',
+      ),
+      layer(mirrored(fill(`M ${CX - nw - 10} 440 L ${CX - nw - 46} 446 L ${CX - nw - 84} 456 L ${CX - nw - 58} 560 L ${CX - 42} 690 Q ${CX - 42} 560 ${CX - nw - 10} 440 Z`, LIGHT, 3)), Z.OUTFIT_TRIM, 'outfitSecondary'),
+      layer(mirrored([704, 748].map((y) => `<circle cx="${CX - 66}" cy="${y}" r="8" fill="${BASE}" stroke="${LINE}" stroke-width="3"/>`).join('')), Z.OUTFIT_DETAIL, 'accent'),
+    ];
+  },
   'top.tuxedo': (shape) => [
     ...tailored(shape, 'accent', `Q ${CX - shape.nw - 52} 500 ${CX - shape.nw - 24} 540`),
     layer(
