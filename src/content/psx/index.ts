@@ -182,8 +182,6 @@ function build(ctx: BuildContext, id: string): THREE.Object3D {
     bare.texture.dispose();
   });
   body.userData.skin = skin;
-  body.userData.paintedFace = true; // expressions are on its texture
-  body.material.userData.plain = true;
   body.userData.paintDetails = (character: CharacterData) => {
     bare.update(character);
     skin.update(character);

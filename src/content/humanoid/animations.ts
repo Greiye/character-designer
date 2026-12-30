@@ -184,6 +184,38 @@ export const HUMANOID_CLIP_SHOULDERS = {
   right: joints.rightUpperArm.clone().sub(joints.chest).toArray(),
 };
 
+type ClipSet = Record<string, THREE.AnimationClip>;
+/** Clips from files, and every set of clips in use, each with how it fits a Humanoid clip to its body. */
+const added = new Map<string, THREE.AnimationClip>();
+const sets = new Set<{ clips: WeakRef<ClipSet>; fit(clip: THREE.AnimationClip): THREE.AnimationClip }>();
+
+function include(clips: ClipSet, name: string, clip: THREE.AnimationClip, fit: (clip: THREE.AnimationClip) => THREE.AnimationClip): void {
+  let fitted: THREE.AnimationClip | undefined;
+  Object.defineProperty(clips, name, { enumerable: true, configurable: true, get: () => (fitted ??= fit(clip)) });
+}
+
+/** Keeps a set of clips up to date with `addAnimation`. */
+export function followAdded(clips: ClipSet, fit: (clip: THREE.AnimationClip) => THREE.AnimationClip): void {
+  for (const [name, clip] of added) include(clips, name, clip, fit);
+  for (const set of sets) if (!set.clips.deref()) sets.delete(set);
+  sets.add({ clips: new WeakRef(clips), fit });
+}
+
+/**
+ * Adds a clip for the Humanoid's bones (see `readMixamo`) to every 3D look,
+ * imported models and the sprites, until the page closes. It can't take the
+ * name of one that ships.
+ */
+export function addAnimation(name: string, clip: THREE.AnimationClip, info: AnimationInfo): void {
+  if (Object.hasOwn(HUMANOID_ANIMATIONS, name) && !added.has(name)) throw new Error(`There is already an animation "${name}"`);
+  added.set(name, clip);
+  HUMANOID_ANIMATIONS[name] = info;
+  for (const { clips, fit } of sets) {
+    const set = clips.deref();
+    if (set) include(set, name, clip, fit);
+  }
+}
+
 /** All clips by name. Each is decoded or built the first time it is asked for. */
 export function humanoidAnimations(): Record<string, THREE.AnimationClip> {
   const basics = humanoidClips();
@@ -201,5 +233,6 @@ export function humanoidAnimations(): Record<string, THREE.AnimationClip> {
   for (const name of [...built.keys(), ...LIBRARY_CLIPS, ...Object.keys(actions)]) {
     Object.defineProperty(out, name, { enumerable: true, configurable: true, get: () => get(name) });
   }
+  followAdded(out, (clip) => clip);
   return out;
 }

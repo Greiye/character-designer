@@ -38,7 +38,6 @@ export function curlCloud(info: BodyInfo, hat: boolean): THREE.Mesh {
   const mesh = new THREE.Mesh(mergeGeometries(curls), material);
   for (const g of [ball, ...curls]) g.dispose();
   mesh.name = 'curls';
-  mesh.userData.exportSlack = 3;
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }

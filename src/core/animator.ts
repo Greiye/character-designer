@@ -126,6 +126,12 @@ export class FaceAnimator {
     });
   }
 
+  /** One mouth shape until the next, for lips that follow a sound (`LipSync`). A line being said stops. */
+  mouth(viseme: Viseme): void {
+    this.stopTalking();
+    this.update({ mouth: viseme });
+  }
+
   /** Shows `expression` for `ms`, then goes back (e.g. `react('angry')` when hit). */
   react(expression: string, ms = 900): Promise<void> {
     if (this.reactTimer !== null) this.clear(this.reactTimer);

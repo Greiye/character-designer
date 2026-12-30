@@ -1,7 +1,5 @@
 import { FaceAnimator, PartRegistry, type CharacterRenderer, type FaceAnimationTarget } from '../core';
 import type { StylizedAssets, StylizedOptions } from '../content/stylized';
-import type { PortraitRenderer } from '../renderers/portrait';
-import type { SpriteRenderer } from '../renderers/sprites';
 import type { ThreePack } from '../renderers/three/types';
 import type { AnimationInfo, ThreeRenderer as ThreeRendererType } from '../renderers/three';
 import {
@@ -9,6 +7,7 @@ import {
   PLACEHOLDER_EXPRESSIONS,
   PLACEHOLDER_POSES,
   PLACEHOLDER_SHAPE,
+  PLACEHOLDER_SHAPE_PRESETS,
   PLACEHOLDER_SKIN,
   aliceChan,
   drawFace,
@@ -26,6 +25,7 @@ import { vrmFiles } from '../content/vrm/files';
 import { readFaceScan } from '../content/stylized/likeness';
 import { Designer } from '../ui';
 import { demoFaceScans } from './faces';
+import { fileButton, importMixamo, soundTalk } from './files';
 
 const registry = new PartRegistry(placeholderRegistry);
 const cache = new ImageCache();
@@ -53,25 +53,6 @@ async function stylizedRenderer(options: StylizedOptions): Promise<ThreeRenderer
   return onMount(renderer, attachAnimationTest);
 }
 
-/** What the looks are made with. None of it asks for credit; parts and models that do carry their own. */
-const CC0 = { license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' };
-const QUATERNIUS_CLIPS = { text: 'Many animations from the Universal Animation Library by Quaternius', url: 'https://quaternius.com', ...CC0 };
-const HUMANS = [
-  { text: 'Universal Base Characters by Quaternius', url: 'https://quaternius.com', ...CC0 },
-  { text: 'Bodies and clothes from MakeHuman', url: 'http://www.makehumancommunity.org', ...CC0 },
-  QUATERNIUS_CLIPS,
-];
-
-const stylizedExport = (view: string, options: StylizedOptions) => async () => {
-  const [{ gameExport3D }, { stylizedPack }] = await Promise.all([import('../export'), import('../content/stylized/pack')]);
-  return gameExport3D(registry, stylizedPack(await stylizedAssets!, options), { expressions: PLACEHOLDER_EXPRESSIONS, sources: HUMANS, view, details: ['balanced', 'full', 'light'] });
-};
-
-const spriteExport = async (renderer: SpriteRenderer) => {
-  const [{ gameExportSprites }, { placeholderPackThree }] = await Promise.all([import('../export'), import('../content/placeholder/three')]);
-  return gameExportSprites(registry, renderer, { sources: [QUATERNIUS_CLIPS], drawn: (id) => !!placeholderPackThree.parts[id] });
-};
-
 /** Kept, so that coming back to an imported model doesn't read the file again. */
 let avatars: ThreePack | null = null;
 
@@ -84,6 +65,16 @@ const designer = new Designer(document.getElementById('app')!, {
   face: { expressions: PLACEHOLDER_EXPRESSIONS, draw: (ctx, c, o) => drawFace(ctx, c, { ...o, layout: HUMANOID_FACE_LAYOUT }) },
   skin: { ...PLACEHOLDER_SKIN, draw: drawSkinDesign },
   shape: PLACEHOLDER_SHAPE,
+  shapePresets: PLACEHOLDER_SHAPE_PRESETS,
+  tabs: [
+    { id: 'tab.face', label: 'Face', pages: ['face', 'shape', 'skin'] },
+    { id: 'tab.hair', label: 'Hairstyle', pages: ['hair'] },
+    { id: 'tab.body', label: 'Body', pages: ['body', 'race'] },
+    { id: 'tab.outfit', label: 'Outfit', pages: ['outfit', 'outfits'] },
+    { id: 'tab.armor', label: 'Armor', pages: ['armor'] },
+    { id: 'tab.accessories', label: 'Accessories', pages: ['extras'] },
+    { id: 'tab.look', label: 'Look', pages: ['poses', 'personality', 'stats'] },
+  ],
   poses: PLACEHOLDER_POSES,
   characters: [...PLACEHOLDER_CHARACTERS, aliceChan(`${import.meta.env.BASE_URL}models/alice-chan/card.jpg`)],
   models,
@@ -107,9 +98,8 @@ const designer = new Designer(document.getElementById('app')!, {
       id: 'stylized',
       label: '3D Stylized',
       create: () => stylizedRenderer({ scans }),
-      gameExport: stylizedExport('stylized', { scans }),
     },
-    { id: 'anime', label: '3D Anime/Vroid', create: () => stylizedRenderer({ anime: {} }), gameExport: stylizedExport('anime', { anime: {} }) },
+    { id: 'anime', label: '3D Anime/Vroid', create: () => stylizedRenderer({ anime: {} }) },
     {
       id: 'three',
       label: '3D Low Poly',
@@ -122,10 +112,6 @@ const designer = new Designer(document.getElementById('app')!, {
         const renderer = new ThreeRenderer(registry, placeholderPackThree, { stage });
         return onMount(renderer, attachAnimationTest);
       },
-      gameExport: async () => {
-        const [{ gameExport3D }, { placeholderPackThree }] = await Promise.all([import('../export'), import('../content/placeholder/three')]);
-        return gameExport3D(registry, placeholderPackThree, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'low-poly' });
-      },
     },
     {
       id: 'psx',
@@ -133,10 +119,6 @@ const designer = new Designer(document.getElementById('app')!, {
       create: async () => {
         const [{ ThreeRenderer }, { psxPack }] = await Promise.all([import('../renderers/three'), import('../content/psx')]);
         return onMount(new ThreeRenderer(registry, psxPack, { stage }), attachAnimationTest);
-      },
-      gameExport: async () => {
-        const [{ gameExport3D }, { psxPack }] = await Promise.all([import('../export'), import('../content/psx')]);
-        return gameExport3D(registry, psxPack, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'psx' });
       },
     },
     {
@@ -149,10 +131,6 @@ const designer = new Designer(document.getElementById('app')!, {
         const [{ ThreeRenderer }, { vrmPack }] = await Promise.all([import('../renderers/three'), import('../content/vrm')]);
         return onMount(new ThreeRenderer(registry, (avatars ??= vrmPack(models)), { stage }), attachAnimationTest);
       },
-      gameExport: async () => {
-        const { gameExport3D } = await import('../export');
-        return gameExport3D(registry, avatars!, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'model', details: ['full', 'balanced', 'light'], original: async ({ model }) => (model ? models.get(model.id) : null) });
-      },
     },
     {
       id: 'portrait',
@@ -161,10 +139,6 @@ const designer = new Designer(document.getElementById('app')!, {
         const [{ PortraitRenderer }, { portraitArt }] = await Promise.all([import('../renderers/portrait'), import('../content/portrait')]);
         const renderer = new PortraitRenderer(registry, portraitArt, { scenes: stage.scenes });
         return onMount(renderer, attachTalkTest);
-      },
-      gameExport: async (renderer) => {
-        const [{ gameExportPortrait }, { portraitArt }] = await Promise.all([import('../export'), import('../content/portrait')]);
-        return gameExportPortrait(registry, portraitArt, { expressions: PLACEHOLDER_EXPRESSIONS, turn: () => (renderer as PortraitRenderer).turn });
       },
     },
     {
@@ -178,10 +152,9 @@ const designer = new Designer(document.getElementById('app')!, {
         ]);
         const renderer = new SpriteRenderer(registry, placeholderPackThree, { scenes: stage.scenes });
         void renderer.setSpriteOptions(savedSpriteOptions());
-        attachSpriteControls(renderer, { character: () => designer.store.get(), view: () => designer.viewOptions, gameExport: spriteExport, download: window.self === window.top });
+        attachSpriteControls(renderer, { name: () => designer.store.get().name, download: window.self === window.top });
         return renderer;
       },
-      gameExport: (renderer) => spriteExport(renderer as SpriteRenderer),
     },
   ],
 });
@@ -255,12 +228,20 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     return b;
   };
 
-  const groups = [...new Set(Object.values(info).map((i) => i.group))];
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  status.className = 'sprite-status';
+  const report = (message: string) => (status.textContent = message);
+
   const select = document.createElement('select');
   select.setAttribute('aria-label', 'Animation group');
   select.className = 'cd-roll-select';
-  select.hidden = groups.length < 2;
-  select.append(...groups.map((g) => new Option(g, g)));
+  const listGroups = () => {
+    const groups = [...new Set(Object.values(info).map((i) => i.group))];
+    select.hidden = groups.length < 2;
+    select.replaceChildren(...groups.map((g) => new Option(g, g)));
+  };
+  listGroups();
   const clips = row('Animations');
   const showGroup = () =>
     clips.replaceChildren(
@@ -270,7 +251,17 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
     );
   select.onchange = showGroup;
   showGroup();
-  row().append(select, btn('Stop', stop), input, btn('Talk', talk));
+  const addClip = fileButton('Import Mixamo .fbx', '.fbx', async (file) => {
+    const name = await importMixamo(file);
+    listGroups();
+    select.value = 'Imported';
+    showGroup();
+    playClip(name);
+  }, report);
+  addClip.title = 'Pick an animation downloaded from Mixamo as FBX. It plays in every 3D section and in 2D Pixel.';
+  const sound = soundTalk(current, report);
+  row().append(select, btn('Stop', stop), addClip, input, btn('Talk', talk), sound.element);
+  panel.append(status);
 
   function playClip(name: string) {
     renderer.setProps(info[name]?.props ?? []);
@@ -282,10 +273,12 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
   }
   /** Back to standing: the idle clip, or the T-pose while that option is on. */
   function stop() {
+    sound.stop();
     renderer.setProps([]);
     renderer.stop();
   }
   function talk() {
+    sound.stop();
     void current.talk(input.value);
     // Mid-ride or aiming, only the face talks.
     if (renderer.playing === 'idle') void renderer.play('talk');
@@ -295,6 +288,7 @@ function attachAnimationTest(renderer: ThreeRendererType): void {
   // Gone with the 3D view.
   const dispose = renderer.dispose.bind(renderer);
   renderer.dispose = () => {
+    sound.dispose();
     current.stop();
     panel.remove();
     dispose();
@@ -322,13 +316,21 @@ function attachTalkTest(renderer: CharacterRenderer & FaceAnimationTarget): void
     b.onclick = run;
     return b;
   };
-  const talk = () => void current.talk(input.value);
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  status.className = 'sprite-status';
+  const sound = soundTalk(current, (message) => (status.textContent = message));
+  const talk = () => {
+    sound.stop();
+    void current.talk(input.value);
+  };
   input.addEventListener('keydown', (e) => e.key === 'Enter' && talk());
   const reactions = PLACEHOLDER_EXPRESSIONS.filter((e) => e.id !== 'neutral');
-  panel.append(input, btn('Talk', talk), ...reactions.map((e) => btn(e.label, () => void current.react(e.id, 1600))));
+  panel.append(input, btn('Talk', talk), sound.element, status, ...reactions.map((e) => btn(e.label, () => void current.react(e.id, 1600))));
   document.querySelector('.cd-stage-footer')?.append(panel);
   const dispose = renderer.dispose.bind(renderer);
   renderer.dispose = () => {
+    sound.dispose();
     current.stop();
     panel.remove();
     dispose();

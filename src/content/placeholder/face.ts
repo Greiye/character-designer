@@ -12,6 +12,7 @@
  * Face space: a square canvas over the front of the head. Its center is the
  * head center and its edges are the head's silhouette (see `FACE_LAYOUT`).
  */
+import { carryEyes, type EyeCarry } from './eyes';
 import type { CharacterData, ExpressionDef, PartId } from '../../core';
 import { drawFaceSkin, lipColor } from '../skin/face';
 import { drawAnimeFace } from './face-anime';
@@ -161,6 +162,8 @@ export interface DrawFaceOptions {
   mouth?: string | null;
   /** Blink amount, 0 (open) to 1 (shut). */
   blink?: number;
+  /** The caller draws the fine eye sliders itself, so leave them out of the eye style. */
+  ownEyes?: boolean;
   /** Freckles, scars and the like on the face, and makeup (default true). */
   skin?: boolean;
 }
@@ -187,6 +190,8 @@ export interface ResolvedFace {
   brows: [BrowPose, BrowPose];
   mouth: MouthKind;
   eyeStyle: EyeStyle;
+  /** What the fine sliders do to the eyes, for styles that draw them at a size of their own. */
+  eyeFit: EyeCarry;
   browStyle: BrowStyle;
   mouthWidth: number;
 }
@@ -197,13 +202,15 @@ export function resolveFace(character: CharacterData, options: DrawFaceOptions =
   const expression = animated(EXPRESSIONS[options.expression ?? character.face?.expression ?? 'neutral'] ?? EXPRESSIONS.neutral!, options);
   const eye = EYE_STYLES[character.parts.eyes ?? ''] ?? EYE_STYLES['eyes.round']!;
   const eyeScale = 1 + 0.25 * (shape.eyeSize ?? 0);
+  const fit = carryEyes(options.ownEyes ? undefined : shape);
   const mouth = MOUTH_STYLES[character.parts.mouth ?? ''] ?? MOUTH_STYLES['mouth.smile']!;
   return {
     layout: shapedLayout(options.layout ?? FACE_LAYOUT, character.shape),
     eyes: expression.eyes,
     brows: expression.brows,
     mouth: expression.mouth ?? mouth.rest,
-    eyeStyle: { ...eye, rx: eye.rx * eyeScale, ry: eye.ry * eyeScale },
+    eyeStyle: { ...eye, rx: eye.rx * eyeScale * fit.wide, ry: eye.ry * eyeScale * fit.high, tilt: eye.tilt + 0.3 * fit.tilt },
+    eyeFit: fit,
     browStyle: BROW_STYLES[character.parts.brows ?? ''] ?? BROW_STYLES['brows.soft']!,
     mouthWidth: mouth.width * (1 + 0.28 * (shape.mouthWidth ?? 0)),
   };
@@ -268,6 +275,7 @@ export function drawFace(ctx: CanvasRenderingContext2D, character: CharacterData
       brows: expression.brows,
       mouth,
       eyeStyle,
+      eyeFit: resolved.eyeFit,
       browStyle,
       mouthWidth,
       skin: tints.skin ?? '#f2d0b5',
@@ -301,6 +309,7 @@ function shapedLayout(layout: FaceLayout, shape: CharacterData['shape']): FaceLa
   return {
     ...layout,
     eyeX: layout.eyeX * (1 + 0.16 * (shape.eyeSpacing ?? 0)),
+    eyeY: layout.eyeY - 7 * f * carryEyes(shape).lift,
     browY: layout.browY - 9 * f * (shape.browHeight ?? 0),
     mouthY: layout.mouthY - 10 * f * (shape.mouthHeight ?? 0),
   };

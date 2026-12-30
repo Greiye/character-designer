@@ -197,11 +197,6 @@ export class SkinLayer {
     return arm! > 0.5 ? 2 + side : leg! > 0.5 ? 4 + side : neck! > 0.5 ? 1 : torso! > 0.5 ? 0 : -1;
   }
 
-  /** Whether anything is drawn right now. */
-  get active(): boolean {
-    return !!this.key || !!this.faceKey;
-  }
-
   /** Adds the layer to a skin material, over its texture and under its light. Its meshes must have been through `prepare`. */
   patch<T extends THREE.Material>(material: T): T {
     const before = material.onBeforeCompile;

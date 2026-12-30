@@ -1,4 +1,5 @@
 /** Head, eyes, brows and mouth. All of it is numbers, so any two faces blend into each other. */
+import { carryEyes } from '../placeholder/eyes';
 import type { Viseme } from '../../core/animator';
 import type { CharacterData } from '../../core/types';
 import { raceOf, racePieces } from '../placeholder/races';
@@ -301,6 +302,7 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
   const skin = skinRamp(c.tints.skin!);
   const color = c.tints.eyes!;
   const size = 1 + 0.18 * slider(c, 'eyeSize');
+  const fit = carryEyes(c.shape);
   const { face } = state;
   const { eyeshadow, eyeliner } = c.skin?.makeup ?? {};
   const liner = eyeliner?.strength ?? 0;
@@ -308,11 +310,12 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
   for (const s of [-1, 1] as const) {
     const open = Math.max(0, (s < 0 ? face.openL : face.openR) * (1 - state.blink) * (1 + 0.25 * slider(c, 'eyeOpen')));
     const cx = CX + s * (EYE_X + 7 * slider(c, 'eyeSpacing'));
-    const w = look.w * size;
-    const up = look.up * size * (1 - 0.17 * body.masc);
-    const down = look.down * size * (1 - 0.5 * face.squint);
-    const tilt = look.tilt + 6 * slider(c, 'eyeTilt');
-    const at = (o: number, y: number): Pt => [cx + s * o, EYE_Y + y];
+    const w = look.w * size * fit.wide;
+    const up = look.up * size * fit.high * (1 - 0.17 * body.masc);
+    const down = look.down * size * fit.high * (1 - 0.5 * face.squint);
+    const tilt = look.tilt + 6 * slider(c, 'eyeTilt') + 6 * fit.tilt;
+    const eyeY = EYE_Y - 7 * fit.lift;
+    const at = (o: number, y: number): Pt => [cx + s * o, eyeY + y];
     const inner = at(-w * 0.92, 6);
     const outer = at(w, -2 - tilt);
     // The lid travels from its open curve down to the lower lid (or up into a happy arc).
@@ -343,10 +346,10 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
     if (open > 0.06) {
       fill(ctx, eye, '#fdfbff');
       inside(ctx, eye, () => {
-        const r = 18.5 * size * face.iris;
+        const r = 18.5 * size * face.iris * fit.iris;
         const ry = r * 1.32;
         const ix = cx + state.lookX * 7 - s * 1.5;
-        const iy = EYE_Y - 1 + state.lookY * 4 + (look.up < 20 ? 3 : 0);
+        const iy = eyeY - 1 + state.lookY * 4 + (look.up < 20 ? 3 : 0);
         const dark = mix(multiply(color, '#5b5a72'), INK, 0.25);
         const iris = ellipse(ix, iy, r, ry);
         fill(ctx, iris, vertical(ctx, iy - ry, iy + ry, [[0, dark], [0.36, multiply(color, '#a9a8bd')], [0.62, color], [1, mix(color, '#fffff2', 0.62)]]));

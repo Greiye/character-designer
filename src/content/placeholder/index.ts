@@ -6,6 +6,7 @@ export { placeholderPersonality } from './personality';
 export { placeholderStats } from './stats';
 export { PLACEHOLDER_CHARACTERS, aliceChan } from './characters';
 export { PLACEHOLDER_POSES } from './poses';
-export { PLACEHOLDER_SHAPE } from './shape';
+export { carryEyes, type EyeCarry } from './eyes';
+export { PLACEHOLDER_SHAPE, PLACEHOLDER_SHAPE_PRESETS } from './shape';
 export { PLACEHOLDER_SKIN, drawDesign as drawSkinDesign, drawFaceSkin, type FaceFit } from '../skin';
 export { PLACEHOLDER_EXPRESSIONS, FACE_LAYOUT, drawFace, faceThumbnails, type DrawFaceOptions, type FaceLayout, type FaceStyle } from './face';

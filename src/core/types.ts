@@ -8,7 +8,7 @@
  */
 
 import type { FaceData } from './face';
-import type { Credit, ModelData } from './model';
+import type { ModelData } from './model';
 import type { Personality } from './personality';
 import type { PoseId } from './pose';
 import type { LikenessData, ShapeData } from './shape';
@@ -91,8 +91,6 @@ export interface PartDef {
    * place, or null for nothing. The character still stores the part itself.
    */
   standIn?: PartId | null;
-  /** Who made it, where its license asks for that. Exports carry it along. */
-  credit?: Credit;
   /** False leaves it out of Randomize: clothes for one occasion. */
   random?: boolean;
   /** Pieces that can be worn one by one. The slot must be optional. */

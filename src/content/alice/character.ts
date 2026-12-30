@@ -5,16 +5,7 @@
 import type { PartDef, PresetDef } from '../../core';
 
 /** Left out of Randomize, so nobody gets share-alike parts without choosing them. */
-const BY_SA = {
-  tags: ['cc-by-sa'],
-  random: false,
-  credit: {
-    text: 'Adapted from Alice Chan (Uniform ver) by edisonlee55',
-    url: 'https://hub.vroid.com/en/characters/8722809851642259362/models/3746498118724430196',
-    license: 'CC BY-SA 4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-  },
-};
+const BY_SA = { tags: ['cc-by-sa'], random: false };
 
 /** The low-poly and the PSX look draw these (the eyes only PSX); the others show the stand-ins. */
 export const ALICE_PARTS: PartDef[] = [

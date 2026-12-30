@@ -16,7 +16,6 @@ export default defineConfig({
         'renderer-sprites': 'src/renderers/sprites/index.ts',
         sprites: 'src/sprites/index.ts',
         'renderer-portrait': 'src/renderers/portrait/index.ts',
-        export: 'src/export/index.ts',
         ui: 'src/ui/index.ts',
         'content-placeholder': 'src/content/placeholder/index.ts',
         'content-portrait': 'src/content/portrait/index.ts',

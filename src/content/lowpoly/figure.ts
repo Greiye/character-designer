@@ -216,8 +216,6 @@ export class Figure {
     this.mesh.add(root);
     this.mesh.position.y = -warp.floor / 100; // stands on the floor
     this.mesh.userData.figure = this;
-    this.mesh.userData.redrawnFace = true; // new triangles for every expression
-    this.mesh.userData.plainUv = (geometry: THREE.BufferGeometry) => (this.skin.active ? null : this.material.plainUv(geometry));
     // What people paint on the face lies over it, and is only drawn when there is some.
     this.paint = new THREE.SkinnedMesh(new THREE.BufferGeometry(), faceMaterial);
     this.paint.name = 'face';

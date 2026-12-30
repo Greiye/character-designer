@@ -1,9 +1,11 @@
 import { SPRITE_ANGLES, SPRITE_STYLES, type SpriteOptions, type SpriteRenderer } from '../renderers/sprites';
 import { DIRECTIONS, DIRECTION_LABELS, type Direction } from '../sprites';
-import type { CharacterData, GameExport, ViewOptions } from '../core';
-import { GAME_SET } from '../core/gameExport';
+import { zip } from '../sprites/zip';
 import { button, el } from '../ui/dom';
+import { fileButton, importMixamo } from './files';
 
+/** The clips most games start with. */
+const GAME_SET = ['idle', 'walk', 'run', 'jump', 'attack', 'hit', 'death'];
 const STORAGE_KEY = 'character-designer:sprites';
 
 /** Settings survive a reload; they belong to the browser, not the character. */
@@ -20,8 +22,13 @@ export function savedSpriteOptions(): Partial<SpriteOptions> {
   }
 }
 
+const png = (canvas: HTMLCanvasElement) =>
+  new Promise<Uint8Array>((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? void blob.arrayBuffer().then((b) => resolve(new Uint8Array(b))) : reject(new Error('the image is too large for this browser'))), 'image/png'),
+  );
+
 /** Directions, animation, style and export, under the 2D view. */
-export function attachSpriteControls(renderer: SpriteRenderer, options: { character(): CharacterData; view(): ViewOptions; gameExport(renderer: SpriteRenderer): Promise<GameExport>; download: boolean }): void {
+export function attachSpriteControls(renderer: SpriteRenderer, options: { name(): string; download: boolean }): void {
   const footer = document.querySelector('.cd-stage-footer');
   if (!footer) return;
   footer.querySelector('.sprite-controls')?.remove();
@@ -57,14 +64,23 @@ export function attachSpriteControls(renderer: SpriteRenderer, options: { charac
     }
   };
 
-  const clips = Object.entries(renderer.clips);
-  const groups = [...new Set(clips.map(([, i]) => i.group))];
   const animation = select('Animation', [], (value) => void renderer.play(value).catch(report));
-  for (const group of groups) {
-    const section = el('optgroup', { label: group });
-    section.append(...clips.filter(([, i]) => i.group === group).map(([name, i]) => new Option(group === 'Basics' || group === 'Move' ? i.label : `${group}: ${i.label}`, name)));
-    animation.append(section);
-  }
+  const listClips = () => {
+    const clips = Object.entries(renderer.clips);
+    animation.replaceChildren(
+      ...[...new Set(clips.map(([, i]) => i.group))].map((group) => {
+        const section = el('optgroup', { label: group });
+        section.append(...clips.filter(([, i]) => i.group === group).map(([name, i]) => new Option(group === 'Basics' || group === 'Move' ? i.label : `${group}: ${i.label}`, name)));
+        return section;
+      }),
+    );
+  };
+  listClips();
+  const addClip = fileButton('Import Mixamo .fbx', '.fbx', async (file) => {
+    const name = await importMixamo(file);
+    listClips();
+    await renderer.play(name);
+  }, (message) => (status.textContent = message));
   const style = select('Style', [['pixel', 'Pixel'], ['smooth', 'Smooth']], (value) => set({ style: value as SpriteOptions['style'] }));
   const size = select('Size', [32, 48, 64, 96, 128, 192, 256].map((n) => [String(n), `${n} px`]), (value) => set({ size: Number(value) }));
   const angle = select('Camera', [['side', 'Side'], ['quarter', '3/4 view'], ['top', 'Top-down']], (value) => set({ angle: value as SpriteOptions['angle'] }));
@@ -75,23 +91,24 @@ export function attachSpriteControls(renderer: SpriteRenderer, options: { charac
   const exportRow = el('div', { class: 'sprite-row' }, options.download ? [what, save, status] : [status]);
 
   const chosen = (): string[] => {
-    if (what.value === 'game') return [...GAME_SET];
+    if (what.value === 'game') return GAME_SET;
     if (what.value === 'group') {
       const group = renderer.clips[renderer.playing]?.group;
-      return clips.filter(([, i]) => i.group === group).map(([name]) => name);
+      return Object.entries(renderer.clips).filter(([, i]) => i.group === group).map(([name]) => name);
     }
     return [renderer.playing];
   };
   async function exportSheet(): Promise<void> {
     save.disabled = true;
     try {
-      const source = await options.gameExport(renderer);
-      const choice = { clips: chosen(), textureSize: 0, props: true, view: options.view() };
-      const file = await source.run(options.character(), choice, (done) => (status.textContent = `Drawing ${Math.round(done * 100)}%`));
-      const url = URL.createObjectURL(new Blob([file.data], { type: 'application/zip' }));
-      el('a', { href: url, download: file.name }).click();
+      const { canvas, data } = await renderer.exportSheet(chosen(), (done) => (status.textContent = `Drawing ${Math.round(done * 100)}%`));
+      const name = options.name().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'character';
+      data.meta.image = `${name}.png`;
+      const file = zip({ [`${name}.png`]: await png(canvas), [`${name}.json`]: new TextEncoder().encode(JSON.stringify(data)) });
+      const url = URL.createObjectURL(new Blob([file], { type: 'application/zip' }));
+      el('a', { href: url, download: `${name}-sprites.zip` }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      status.textContent = `Saved ${file.summary}`;
+      status.textContent = `Saved ${canvas.width} × ${canvas.height} px, 8 directions.`;
     } catch (error) {
       report(error);
     } finally {
@@ -117,7 +134,7 @@ export function attachSpriteControls(renderer: SpriteRenderer, options: { charac
   const stop = renderer.subscribe(sync);
   sync();
 
-  const panel = el('div', { class: 'sprite-controls' }, [compass, el('div', { class: 'sprite-row' }, [animation, style, size, angle]), exportRow]);
+  const panel = el('div', { class: 'sprite-controls' }, [compass, el('div', { class: 'sprite-row' }, [animation, addClip, style, size, angle]), exportRow]);
   footer.append(panel);
   const dispose = renderer.dispose.bind(renderer);
   renderer.dispose = () => {
