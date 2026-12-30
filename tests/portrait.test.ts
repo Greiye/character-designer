@@ -4,7 +4,7 @@ import { DEFAULT_VIEW_OPTIONS, PartRegistry, createCharacter, type CharacterData
 import { PLACEHOLDER_EXPRESSIONS, placeholderRegistry } from '../src/content/placeholder';
 import { PORTRAIT_HAIR, facePose, mixPose, portraitArt } from '../src/content/portrait';
 import { bodyLook, bodySurface } from '../src/content/portrait/body';
-import { headSurface } from '../src/content/portrait/face';
+import { fitFarEye, headSurface, seeFace, seeHead } from '../src/content/portrait/face';
 import { lay, spotOf, type Tile } from '../src/content/portrait/skin';
 import { PLACEHOLDER_SKIN } from '../src/content/skin';
 import { Seen, curve, onto, project, viewAt, wrapAngle, type Surface } from '../src/content/portrait/space';
@@ -197,6 +197,34 @@ describe('head shape', () => {
     const { bump, cheek } = headSurface(c, bodyLook(c));
     expect(bump!(66, 356)).toBeLessThan(-5);
     expect(cheek(70, 396)).toBeGreaterThan(cheek(66, 440) + 5);
+  });
+});
+
+describe('the far eye', () => {
+  const fit = (yaw: number, parts: Record<string, string> = {}) => {
+    const c = wearing({ body: 'body.female', ...parts });
+    const [body, view] = [bodyLook(c), viewAt(yaw)];
+    return fitFarEye(c, seeFace(c, body, view), seeHead(c, body, view));
+  };
+
+  it('is left alone from the front', () => expect(fit(0)).toBeNull());
+
+  it.each([1, -1])('narrows, then goes behind the nose (side %i)', (side) => {
+    const [part, more, gone] = [0.45, 0.75, 1.2].map((yaw) => fit(side * yaw)!);
+    expect(part!.side).toBe(side);
+    expect(part!.shown).toBe(true);
+    expect(more!.width).toBeLessThan(part!.width);
+    expect(more!.shown).toBe(true);
+    expect(gone!.shown).toBe(false);
+  });
+
+  it('changes without jumps while turning', () => {
+    let last = 1;
+    for (let yaw = 0.1; yaw < 0.95; yaw += 0.02) {
+      const width = fit(yaw)?.width ?? 1;
+      expect(Math.abs(width - last)).toBeLessThan(0.09);
+      last = width;
+    }
   });
 });
 

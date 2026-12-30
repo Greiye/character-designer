@@ -396,6 +396,47 @@ export interface EyeState {
   lash?: number;
   sparkX?: number;
   sparkY?: number;
+  /** The eye on the side turned away, see `fitFarEye`. */
+  far?: FarEye | null;
+}
+
+export interface FarEye {
+  side: -1 | 1;
+  /** How much of its width it keeps, so its outer corner stays on the face. */
+  width: number;
+  /** How far it slides toward the nose. */
+  shift: number;
+  /** False once it is behind the bridge of the nose. All or nothing: a half-faded eye looks like a ghost when the head stops there. */
+  shown: boolean;
+}
+
+/**
+ * As the head turns, the far eye slides toward the nose and gets narrower, so
+ * it stays a whole eye until the bridge of the nose covers it.
+ */
+export function fitFarEye(c: CharacterData, flat: Seen, edge: Seen): FarEye | null {
+  const { view } = flat;
+  const turned = Math.min(1, Math.max(0, (Math.abs(view.sin) - 0.15) / 0.25));
+  if (!turned) return null;
+  const side = view.sin > 0 ? 1 : -1;
+  const look = EYES[c.parts.eyes ?? ''] ?? EYES['eyes.round']!;
+  const w = look.w * (1 + 0.18 * slider(c, 'eyeSize'));
+  const shift = 20 * Math.min(1, Math.max(0, (Math.abs(view.sin) - 0.15) / 0.65));
+  const inner = EYE_X + 7 * slider(c, 'eyeSpacing') - w * 0.92 - shift;
+  const whole = w * 1.92 + 2;
+  const half = flat.surface.half(EYE_Y);
+  const rim = (seen: Seen) => (side > 0 ? seen.row(EYE_Y).r : -seen.row(EYE_Y).l);
+  // Distances toward the far side, as seen.
+  const out = (o: number) => side * (flat.at(side * Math.asin(Math.min(1, o / half)) + view.yaw, EYE_Y)[0] - CX);
+  const limit = side * (edge.at(side * rim(edge), EYE_Y)[0] - CX) - 1;
+  let room = 0;
+  for (let o = 0; o <= whole; o++) {
+    const b = Math.asin(Math.min(1, (inner + o) / half)) + Math.abs(view.yaw);
+    if (b > rim(flat) - 0.05 || out(inner + o) > limit) break;
+    room = o + Math.min(1, whole - o);
+  }
+  const seen = room ? out(inner + room) - out(inner) : 0;
+  return { side, shift, width: lerp(1, room / whole, turned), shown: seen > 12.5 };
 }
 
 export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeState): void {
@@ -409,11 +450,16 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
   const liner = eyeliner?.strength ?? 0;
   const ink = eyeliner ? mix(INK, eyeliner.color, 0.3 + 0.7 * liner) : INK;
   for (const s of [-1, 1] as const) {
+    const far = state.far?.side === s ? state.far : null;
+    if (far && !far.shown) continue;
+    const k = far?.width ?? 1;
     const open = Math.max(0, (s < 0 ? face.openL : face.openR) * (1 - state.blink) * (1 + 0.25 * slider(c, 'eyeOpen')));
-    const cx = CX + s * (EYE_X + 7 * slider(c, 'eyeSpacing'));
-    const w = look.w * size;
-    const up = look.up * size * (1 - 0.17 * body.masc);
-    const down = look.down * size * (1 - 0.5 * face.squint);
+    const w = look.w * size * k;
+    const cx = CX + s * (EYE_X + 7 * slider(c, 'eyeSpacing') - look.w * size * 0.92 * (1 - k) - (far?.shift ?? 0));
+    // A narrow eye is a little lower too, or it reads as a slit.
+    const low = 0.72 + 0.28 * Math.min(1, k * 1.5);
+    const up = look.up * size * low * (1 - 0.17 * body.masc);
+    const down = look.down * size * low * (1 - 0.5 * face.squint);
     const tilt = look.tilt + 6 * slider(c, 'eyeTilt');
     const at = (o: number, y: number): Pt => [cx + s * o, EYE_Y + y];
     const inner = at(-w * 0.92, 6);
@@ -433,13 +479,13 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
     };
     if (eyeshadow) {
       // From the lid up to the crease and out past the corner. The lid carries it down when the eye shuts.
-      const high = (o: number, k: number) => at(o, -up * k);
+      const high = (o: number, rise: number) => at(o, -up * rise);
       const lifts = [[1, 0.17], [0.72, 0.22], [0.42, 0.26]] as const;
-      for (const [k, alpha] of lifts) fill(ctx, (p) => {
+      for (const [rise, alpha] of lifts) fill(ctx, (p) => {
         p.moveTo(...inner);
         p.bezierCurveTo(...t1, ...t2, ...outer);
-        p.lineTo(outer[0] + s * 17 * k, outer[1] - 9 * k);
-        p.bezierCurveTo(...at(w * 0.75, -up * 1.5 - tilt - 17 * k), ...high(-w * 0.45, 1.25 + 0.6 * k), ...inner);
+        p.lineTo(outer[0] + s * 17 * k * rise, outer[1] - 9 * rise);
+        p.bezierCurveTo(...at(w * 0.75, -up * 1.5 - tilt - 17 * rise), ...high(-w * 0.45, 1.25 + 0.6 * rise), ...inner);
         p.closePath();
       }, rgba(eyeshadow.color, (alpha + 0.12) * eyeshadow.strength));
     }
@@ -447,9 +493,11 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
       fill(ctx, eye, painted ? vertical(ctx, EYE_Y - up, EYE_Y + down, [[0, '#d8cade'], [0.55, '#fdfbff'], [1, '#fdfbff']]) : '#fdfbff');
       inside(ctx, eye, () => {
         // A blink squashes the iris for a moment, and it springs back.
-        const r = (painted ? 20 : 19 - 1.5 * Math.min(1, body.masc)) * size * face.iris * (1 + 0.1 * jump);
-        const ry = (r * 1.32 * (1 - 0.16 * jump)) / (1 + 0.1 * jump);
-        const ix = cx + state.lookX * 7 - s * 1.5;
+        const full = (painted ? 20 : 19 - 1.5 * Math.min(1, body.masc)) * size * face.iris * (1 + 0.1 * jump);
+        // The iris keeps more of its width than the white does.
+        const r = full * k ** 0.55;
+        const ry = (full * low * 1.32 * (1 - 0.16 * jump)) / (1 + 0.1 * jump);
+        const ix = cx + (state.lookX * 7 - s * 1.5) * k;
         const iy = EYE_Y - 1 + state.lookY * 4 + (look.up < 20 ? 3 : 0) + jump * 1.5;
         const stone = { x: ix, y: iy, r, ry, color, shakeX: sparkX, shakeY: sparkY };
         const dark = mix(multiply(color, '#5b5a72'), INK, 0.25);
@@ -479,7 +527,7 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
       });
       // Lower lashes, only toward the outer corner.
       pen(ctx, [at(w * 0.9, 1), at(w * 0.55, down * 0.9), at(-w * 0.1, down * 1.08)], 1.9 + 1.8 * liner, eyeliner ? mix(skin.line, eyeliner.color, 0.4 + 0.6 * liner) : skin.line);
-      if (body.masc < 0.5 && open > 0.3) for (const k of [0.62, 0.8]) pen(ctx, [at(w * k, down * (1.2 - k * 0.55)), at(w * k + 6, down * (1.2 - k * 0.55) + 6)], 2.4, INK, 'end');
+      if (body.masc < 0.5 && open > 0.3) for (const o of [0.62, 0.8]) pen(ctx, [at(w * o, down * (1.2 - o * 0.55)), at(w * o + 6 * k, down * (1.2 - o * 0.55) + 6)], 2.4, INK, 'end');
     }
     // Upper lash: thick at the outer end, with a small wing.
     const lash = (look.lash * (1 - 0.38 * body.masc) + 3 * liner) * (0.62 + 0.38 * Math.min(1, open));
@@ -491,15 +539,15 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
       under.push([x, y + 1]);
       over.push([x, y - lash * (0.22 + 0.78 * t ** 0.8) * (t > 0.96 ? 0.8 : 1)]);
     }
-    const wing = 13 * (1 - 0.75 * body.masc) + 8 * liner;
+    const wing = (13 * (1 - 0.75 * body.masc) + 8 * liner) * k;
     // The ends of the lashes overshoot when the lid stops.
     const drop = (joy > 0.5 ? 5 : -3) + flick * 7;
     fill(ctx, poly([...under, [outer[0] + s * wing, outer[1] + drop - 3 - 4 * liner], ...over.reverse()]), ink);
     if (painted) paintLash(ctx, [3, 6, 9, 12].map((i): Pt => [under[i]![0], (under[i]![1] + over[16 - i]![1]) / 2 - 0.5]), lash * 0.28, color);
     if (body.masc < 0.5 && open > 0.3) {
       // Two loose lashes above the wing.
-      pen(ctx, [[outer[0] - s * 5, outer[1] - 5], [outer[0] + s * 5, outer[1] - 9 + flick * 4], [outer[0] + s * 13, outer[1] - 15 + flick * 9]], 3.4, INK, 'end');
-      pen(ctx, [[outer[0] - s * 13, outer[1] - 11], [outer[0] - s * 5, outer[1] - 17 + flick * 4], [outer[0] + s * 1, outer[1] - 24 + flick * 9]], 2.8, INK, 'end');
+      pen(ctx, [[outer[0] - s * 5 * k, outer[1] - 5], [outer[0] + s * 5 * k, outer[1] - 9 + flick * 4], [outer[0] + s * 13 * k, outer[1] - 15 + flick * 9]], 3.4, INK, 'end');
+      pen(ctx, [[outer[0] - s * 13 * k, outer[1] - 11], [outer[0] - s * 5 * k, outer[1] - 17 + flick * 4], [outer[0] + s * k, outer[1] - 24 + flick * 9]], 2.8, INK, 'end');
     }
     // Crease above the lid.
     if (open > 0.25) {
@@ -513,7 +561,7 @@ export function drawEyes(ctx: Ctx, c: CharacterData, body: BodyLook, state: EyeS
   }
 }
 
-export function drawBrows(ctx: Ctx, c: CharacterData, body: BodyLook, face: FacePose): void {
+export function drawBrows(ctx: Ctx, c: CharacterData, body: BodyLook, face: FacePose, far?: FarEye | null): void {
   const look = BROWS[c.parts.brows ?? ''] ?? BROWS['brows.soft']!;
   const hair = hairRamp(c.tints.hair!);
   const color = luma(hair.base) > 0.6 ? multiply(hair.deep, '#c9a9a0') : hair.line;
@@ -521,6 +569,7 @@ export function drawBrows(ctx: Ctx, c: CharacterData, body: BodyLook, face: Face
   const width = look.width * (0.62 + 0.85 * body.masc);
   for (const s of [-1, 1]) {
     const x = (o: number) => CX + s * (o + 7 * slider(c, 'eyeSpacing'));
+    if (far?.side === s && !far.shown) continue;
     const inner = y + look.inner - face.browIn;
     const outer = y + look.outer - face.browOut;
     const line = spline([[x(31), inner], [x(62), (inner + outer) / 2 - look.arch], [x(88), outer - look.arch * 0.45], [x(110), outer + 5]], 14);
