@@ -781,6 +781,13 @@ class Figure {
         p[i * 3 + 1] = Math.max(this.body.floor + 0.001, y + ny * l + off[i * 3 + 1]!); // soles rest on the floor
         p[i * 3 + 2] = z + nz * l + off[i * 3 + 2]!;
       }
+      // Skirts bridge the gap between the legs they hang on, so their folds go by their own shape.
+      if (half === 'skirt' || half === 'pencil') {
+        const crease = geometry.getAttribute('crease');
+        const { hips } = this.info.joints;
+        for (let i = 0; i < count; i++) crease.setXYZW(i, p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]! - hips![2], 0);
+        crease.needsUpdate = true;
+      }
       move(null);
     };
     this.bound.set(id, { mesh, update, face: false });

@@ -42,15 +42,38 @@ const LEG: readonly Fold[] = [
   [[0.12, 0.22], [0.236, 0.185], 0.006, 0.01], [[-0.12, 0.165], [-0.236, 0.14], 0.006, -0.009],
 ];
 
+/** Across a tight skirt, measured like the trunk, where the hips and thighs pull at it. */
+const PENCIL: readonly Fold[] = [
+  [[0.22, 0.875], [0.05, 0.845], 0.0065, -0.01], [[-0.22, 0.855], [-0.07, 0.815], 0.0065, 0.01],
+  [[0.2, 0.76], [0.03, 0.725], 0.007, -0.012], [[-0.2, 0.735], [-0.02, 0.69], 0.0065, 0.012], [[0.2, 0.655], [0.07, 0.63], 0.006, -0.008],
+  [[0.25, 0.835], [0.41, 0.79], 0.0065, -0.01], [[-0.25, 0.79], [-0.4, 0.74], 0.0065, 0.01], [[0.25, 0.69], [0.38, 0.65], 0.006, -0.008],
+];
+/** Hanging folds of skirts: the angle around the body, 0 is the front, the height they start at, how they lean, and half their width at most. */
+type Pleat = readonly [angle: number, top: number, lean: number, width: number];
+const PLEATS: readonly Pleat[] = [
+  [0.12, 0.84, 0.05, 0.009], [0.46, 0.92, 0.12, 0.013], [0.92, 0.88, 0.1, 0.011], [1.36, 0.93, 0.05, 0.013], [1.85, 0.89, -0.04, 0.011], [2.35, 0.93, -0.08, 0.013], [2.86, 0.87, -0.03, 0.011],
+  [-0.27, 0.9, -0.1, 0.012], [-0.68, 0.86, -0.08, 0.01], [-1.1, 0.93, -0.08, 0.013], [-1.62, 0.89, 0.03, 0.011], [-2.1, 0.93, 0.08, 0.013], [-2.62, 0.88, 0.05, 0.012],
+];
+/** On shoes and boots, around the ankle like a leg. */
+const ANKLE: readonly Fold[] = [
+  [[0.1, 0.15], [-0.025, 0.128], 0.004, -0.006], [[-0.1, 0.132], [0.03, 0.112], 0.0042, 0.006], [[0.1, 0.112], [0.005, 0.096], 0.0036, -0.004],
+  [[-0.1, 0.18], [0.0, 0.163], 0.0036, 0.005], [[0.11, 0.205], [0.02, 0.19], 0.0036, -0.004],
+  [[0.13, 0.125], [0.225, 0.145], 0.0036, 0.004], [[-0.13, 0.15], [-0.22, 0.17], 0.0036, 0.004],
+];
+
+export type Creased = 'top' | 'bottom' | 'skirt' | 'pencil' | 'shoes';
 /** Garments of the asset that crease, and which way. What is cut from them does too. */
-const CREASED: Record<string, 'top' | 'bottom'> = Object.fromEntries([
-  ...['tee', 'teeRib', 'teeS', 'under', 'jacket', 'jacketTrim', 'jacketHem', 'field', 'fieldTrim', 'fieldPocket', 'robeTop', 'suitShirt', 'suitJacket', 'tuxShirt', 'tuxJacket'].map((n) => [n, 'top']),
+const CREASED: Record<string, Creased> = Object.fromEntries([
+  ...['tee', 'teeRib', 'teeS', 'under', 'jacket', 'jacketTrim', 'jacketHem', 'field', 'fieldTrim', 'fieldPocket', 'robeTop', 'suitShirt', 'suitJacket', 'tuxShirt', 'tuxJacket', 'camisole', 'halter'].map((n) => [n, 'top']),
   ...['pants', 'cargo', 'suitPants'].map((n) => [n, 'bottom']),
+  ...['robeSkirt', 'fullSkirt', 'gown'].map((n) => [n, 'skirt']),
+  ['pencil', 'pencil'],
+  ...['shoes', 'boots'].map((n) => [n, 'shoes']),
 ]);
-/** Leather, plates and webbing keep their shape. */
+/** Plates and webbing keep their shape, and leather does except on the feet. */
 const STIFF = new Set(['leather', 'metal', 'plate', 'cracked', 'webbing', 'rubber']);
 
-export const creases = (garment: string, fabric: string): 'top' | 'bottom' | undefined => (STIFF.has(fabric) ? undefined : CREASED[garment]);
+export const creases = (garment: string, fabric: string): Creased | undefined => (CREASED[garment] === 'shoes' || !STIFF.has(fabric) ? CREASED[garment] : undefined);
 
 /**
  * Where a garment's vertices are: on the trunk and legs as measured on the
@@ -100,8 +123,40 @@ float crease(vec2 p, vec2 a, vec2 b, float w, float bow) {
 }
 `;
 
-/** Paints the folds on a clothing material. `creases` says on which half of the body it is worn, `long` that it hangs past the hips. */
-export function paintFolds(material: THREE.Material, half: 'top' | 'bottom', long = false): void {
+const pleats = `float pleats(float a, float y) {
+  float d = -1.0;
+${PLEATS.map(([a, top, lean, w]) => `  d = max(d, pleat(a, y, ${n(a)}, ${n(top)}, ${n(lean)}, ${n(w)}));`).join('\n')}
+  return d;
+}`;
+const PLEAT = /* glsl */ `
+// A fold that opens from a point toward the hem, however far down that is.
+float pleat(float a, float y, float at, float top, float lean, float w) {
+  float down = top - y;
+  if (down <= 0.0) return -1.0;
+  float off = mod(a - at - lean * down - 0.035 * sin(down * 17.0 + at * 5.0) + 3.14159, 6.28319) - 3.14159;
+  return w * (1.0 - exp(-down * 5.0)) - abs(off) * 0.17;
+}
+`;
+
+/** What each kind paints: its functions, and metres inside a fold at `vCrease` moved up by `by`. */
+const PAINT: Record<Creased, { code: string; at: (by: string) => string }> = {
+  top: { code: `${list('trunkFolds', TRUNK)}\n${list('sleeveFolds', SLEEVE)}`, at: (by) => `trunkFolds(vec2(atan(vCrease.x, vCrease.z + 0.02) * 0.14, vCrease.y + ${by}))` },
+  bottom: { code: list('legFolds', LEG), at: (by) => `legFolds(vec2(atan(abs(vCrease.x) - 0.106, vCrease.z) * 0.076, vCrease.y + sign(vCrease.x) * 0.011 + ${by}))` },
+  shoes: {
+    // Over the ankle, and across the foot where the toes bend.
+    code: `${list('ankleFolds', ANKLE)}\nfloat toeFolds(float by) {
+      float x = abs(vCrease.x) - 0.11;
+      float bend = max(0.0032 * (1.0 - x * x * 700.0) - abs(vCrease.z - 0.092 - 2.4 * x * x + by), 0.0026 * (1.0 - x * x * 900.0) - abs(vCrease.z - 0.112 - 1.2 * x * x + by));
+      return vCrease.y > 0.03 ? bend : -1.0;
+    }`,
+    at: (by) => `max(toeFolds(${by}), ankleFolds(vec2(atan(abs(vCrease.x) - 0.106, vCrease.z) * 0.076, vCrease.y + ${by})))`,
+  },
+  skirt: { code: `${PLEAT}${pleats}`, at: (by) => `pleats(atan(vCrease.x, vCrease.z + 0.02) + ${by} * 6.0, vCrease.y)` },
+  pencil: { code: list('pullFolds', PENCIL), at: (by) => `pullFolds(vec2(atan(vCrease.x, vCrease.z + 0.02) * 0.14, vCrease.y + ${by}))` },
+};
+
+/** Paints the folds on a clothing material. `creases` says what kind of garment it is, `long` that it hangs past the hips. */
+export function paintFolds(material: THREE.Material, half: Creased, long = false): void {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   const top = half === 'top';
@@ -111,20 +166,17 @@ export function paintFolds(material: THREE.Material, half: 'top' | 'bottom', lon
       .replace('#include <common>', '#include <common>\nattribute vec4 crease;\nvarying vec4 vCrease;')
       // Fine wrinkles baked into the garment would look like cracks between the drawn ones.
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCrease = crease;')
-      .replace('vShade = shade;', 'vShade = mix(shade, 1.0, mix(0.55, 0.92, crease.w));')
+      .replace('vShade = shade;', `vShade = mix(shade, 1.0, mix(${half === 'shoes' ? '0.0' : '0.55'}, 0.92, crease.w));`)
       // The seam of the rolled sleeve wanders about the forearm.
       .replace('vStitch = stitch.xyz * 63.5;', 'vStitch = stitch.xyz * 63.5;\nif (crease.w > 0.5 && crease.x > 0.45) vStitch.yz = vec2(60.0);');
-    const on = top
-      ? `vec2(atan(vCrease.x, vCrease.z + 0.02) * 0.14, vCrease.y)`
-      : `vec2(atan(abs(vCrease.x) - 0.106, vCrease.z) * 0.076, vCrease.y + sign(vCrease.x) * 0.011)`;
+    const paint = PAINT[half];
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FOLDS}${top ? `${list('trunkFolds', TRUNK)}\n${list('sleeveFolds', SLEEVE)}` : list('legFolds', LEG)}`)
+      .replace('#include <common>', `#include <common>\n${FOLDS}${paint.code}`)
       .replace(
         '#include <roughnessmap_fragment>',
         `{
-          vec2 onBody = ${on};
-          float inside = ${top ? 'trunkFolds(onBody)' : 'legFolds(onBody)'};
-          float ridge = ${top ? 'trunkFolds(onBody + vec2(0.0, 0.0075))' : 'legFolds(onBody + vec2(0.0, 0.0075))'};
+          float inside = ${paint.at('0.0')};
+          float ridge = ${paint.at(half === 'shoes' ? '0.004' : '0.0075')};
           ${top ? `if (vCrease.w > 0.999) {
             vec2 onArm = vec2(atan(vCrease.y, vCrease.z) * 0.055, vCrease.x * 0.49);
             inside = sleeveFolds(onArm);
