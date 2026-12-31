@@ -10,3 +10,12 @@
 - Run only tests covering the change
 - Stop after 2 failed fixes; report findings
 - No subagents unless asked
+
+## Before and after
+- Every change you can see gets the same view (or the same moves, as a clip) before and after, in `progress/` and in the pull request
+- Add selectors after `"$OUT"` to click through to another screen. Setup: `npm i --no-save --ignore-scripts playwright && npx playwright install chromium`
+- Only real captures: never edit, redo or restage an old one. If nothing can be captured, say so in the pull request
+
+```bash
+scripts/progress.sh origin/main designer 'npx vite build --logLevel error && WAIT=9000 node "$ROOT/scripts/shot.mjs" dist/demo "$OUT"'
+```

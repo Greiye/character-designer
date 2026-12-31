@@ -1,7 +1,7 @@
 /** Glasses, earrings and the headband, cut to the low-poly head. Hats and the helmet are solid objects baked in (`figure.ts`). */
 import { faceUnitToCm } from '../humanoid';
 import { lowPolyLayout } from './features';
-import { HEAD_SIDES, ON_HEAD, strip, wrap, type Body } from './body';
+import { ON_HEAD, strip, wrap, type Body } from './body';
 import type { Corner, Paint, Sculpt, Vec3, Weights } from './sculpt';
 
 /** A wire ring: `at(turn, radius)` gives its points, `out` is across the ring. */
@@ -30,7 +30,7 @@ function glasses(s: Sculpt, body: Body, frame: Paint, lens: Paint | null): void 
     ring(s, at, [0, 0, 1], r, 0.2, 8, ON_HEAD, frame);
     if (lens) s.piece(() => s.fan(Array.from({ length: 8 }, (_, i) => ({ p: at(i / 8, r), w: ON_HEAD })), lens));
     const hinge = at(0, r);
-    const temple = [body.head(1 / HEAD_SIDES + 0.03, y, 1.1).p, body.head(2 / HEAD_SIDES, y, 0.9).p, body.head(0.245, y, 0.7).p];
+    const temple = [body.head(0.08, y, 1.1).p, body.head(0.1, y, 0.9).p, body.head(0.245, y, 0.7).p];
     s.tube([hinge, ...temple].map((p) => ({ p, w: ON_HEAD, size: [0.24, 0.16] })), [1, 0, 0.3], [[-1, -1], [1, -1], [1, 1], [-1, 1]], frame, true);
   });
   s.piece(() => s.tube([-1, 0, 1].map((k) => ({ p: [k * (cx - r), y + 0.5 - Math.abs(k) * 0.3, z + 0.1], w: ON_HEAD, size: [0.2, 0.2] })), [0, 0, 1], [[-1, -1], [1, -1], [1, 1], [-1, 1]], frame));

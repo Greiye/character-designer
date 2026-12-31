@@ -38,7 +38,7 @@ describe('female body', () => {
       }
       return box;
     };
-    for (const [lo, hi] of [[1.43, 1.44], [1.07, 1.09]] as const) {
+    for (const [lo, hi] of [[1.42, 1.44], [1.07, 1.09]] as const) {
       expect(extent('body.female', lo, hi).left).toBeLessThan(extent('body.average', lo, hi).left);
     }
     const all = extent('body.female', 0, 2);
