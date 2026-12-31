@@ -184,7 +184,7 @@ const designer = new Designer(document.getElementById('app')!, {
     {
       id: 'unstandardized',
       label: 'Unstandardized Models',
-      note: 'Finished models, shown exactly as their artists made them. They have their own bodies and animations, so clothes, hair, poses and expressions from the maker only change the other sections.',
+      note: 'Finished models, shown exactly as their artists made them until you change them with Sliders and paint. They have their own bodies and animations, so clothes, hair, poses and expressions from the maker only change the other sections.',
       create: async () => {
         const { ModelRenderer } = await import('../renderers/models');
         return onMount(new ModelRenderer(), (renderer) => attachModels(renderer, () => designer.syncCredit()));
