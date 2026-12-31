@@ -28,7 +28,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in the stylized look; the list on the left (**3D Stylized**, **3D Anime/Vroid**, **3D Low Poly**, **3D Low Poly Anime**, **3D Pixel** for the PSX look, **2D Vector Portrait Live2D** and **2D Pixel** for the sprites) switches the view of the same character (drag to orbit; in the portrait too, dragging sideways turns the figure all the way round, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
+The demo opens in the stylized look; the list on the left (**3D Stylized**, **3D Anime/Vroid**, **3D Low Poly**, **3D Low Poly Anime**, **3D Pixel** for the PSX look, **Unstandardized Models** for finished models of other artists, **2D Vector Portrait Live2D** and **2D Pixel** for the sprites) switches the view of the same character (drag to orbit; in the portrait too, dragging sideways turns the figure all the way round, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -45,6 +45,7 @@ Entry points:
 | `@greiye/character-designer` | core: types, `PartRegistry`, `CharacterStore`, `importCharacter`, `serializeCharacter`, `CharacterRenderer` |
 | `@greiye/character-designer/renderer-2d` | `Layered2DRenderer`, `planLayers`, `Z` layer constants |
 | `@greiye/character-designer/renderer-three` | `ThreeRenderer` and pack types (needs `three` installed) |
+| `@greiye/character-designer/renderer-models` | `ModelRenderer`: any GLB as it is, see [Unstandardized models](#unstandardized-models) (needs `three`) |
 | `@greiye/character-designer/sprites` | `SpritePlayer`, directions and sheet types for games (no three.js) |
 | `@greiye/character-designer/renderer-sprites` | `SpriteBaker`, `SpriteRenderer`: draw the sheets (needs `three`) |
 | `@greiye/character-designer/export` | Characters as GLB, portrait and sprite files for games, see [Export for games](#export-for-games) (needs `three`) |
@@ -318,6 +319,14 @@ const files = vrmFiles({ 'alice-chan': '/models/alice-chan.vrm' });
 const view = new ThreeRenderer(registry, vrmPack(files));
 await view.render({ ...character, model: { id: 'alice-chan', name: 'Alice Chan' } });
 ```
+
+## Unstandardized models
+
+The **Unstandardized Models** section shows finished GLB models exactly as their artists made them: own size, skeleton, materials and animations. Nothing is fitted to the maker's bodies, so clothes, hair, poses and expressions don't work on them, and they don't change with the character. **Export for games** hands out the same file, unchanged.
+
+- **Built in:** [Little Red (version 2)](https://sketchfab.com/3d-models/little-red-version-2-07364e40b9824c65b5ddc2683cf7e82f) by fangzhangmnm and [Detective Girl](https://sketchfab.com/3d-models/detective-girl-434581dbb7a84abf9cc86b5da4db6eec) by borobon, both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), unchanged, in `public/models/little-red` and `public/models/detective-girl`. Credit the authors when you share them. They are not in the library build.
+- **Your own:** **Add model (.glb)** keeps a file in the browser (IndexedDB). Author and license show under the preview when the file names them, as Sketchfab's downloads do. Files packed with Draco, Meshopt or KTX2 don't open.
+- **To ship another one:** put the GLB with its license in `public/models/<id>/` and add it to `SHIPPED` in `src/demo/models.ts`.
 
 ## Editor layout, sliders and presets
 

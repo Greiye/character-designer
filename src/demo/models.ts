@@ -1,0 +1,126 @@
+/** The "Unstandardized Models" section: which model is on stage, its own animations, and files people add. */
+import type { Credit } from '../core';
+import type { GameExport } from '../core/gameExport';
+import type { ModelRenderer } from '../renderers/models';
+import { readGlb } from '../renderers/models/glb';
+import { vrmFiles } from '../content/vrm/files';
+import { button } from '../ui/dom';
+import { fileButton } from './files';
+
+const BY = { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' };
+const SHIPPED: Record<string, { name: string; credit: Credit }> = {
+  'little-red': {
+    name: 'Little Red',
+    credit: { text: 'Little Red (version 2) by fangzhangmnm', url: 'https://sketchfab.com/3d-models/little-red-version-2-07364e40b9824c65b5ddc2683cf7e82f', ...BY },
+  },
+  'detective-girl': {
+    name: 'Detective Girl',
+    credit: { text: 'Detective Girl by borobon', url: 'https://sketchfab.com/3d-models/detective-girl-434581dbb7a84abf9cc86b5da4db6eec', ...BY },
+  },
+};
+
+const files = vrmFiles(
+  Object.fromEntries(Object.keys(SHIPPED).map((id) => [id, `${import.meta.env.BASE_URL}models/${id}/${id}.glb`])),
+  { database: 'character-designer-glb', nameOf: (data) => readGlb(data).title },
+);
+
+/** What is on stage; kept while people look at other sections. */
+let shown = Object.keys(SHIPPED)[0]!;
+let open: { name: string; data: ArrayBuffer; credit: Credit | null; clips: number } | null = null;
+
+export function attachModels(renderer: ModelRenderer, creditChanged: () => void): void {
+  const footer = document.querySelector('.cd-stage-footer');
+  if (!footer) return;
+  footer.querySelector('.anim-test')?.remove();
+  const row = (label: string) => {
+    const r = document.createElement('div');
+    r.style.cssText = 'display:flex;gap:6px;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:3px';
+    r.setAttribute('role', 'group');
+    r.setAttribute('aria-label', label);
+    return r;
+  };
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  status.className = 'sprite-status';
+  const report = (message: string) => (status.textContent = message);
+  const pick = document.createElement('select');
+  pick.className = 'cd-roll-select';
+  pick.setAttribute('aria-label', 'Model');
+  const clips = row('Animations');
+
+  const mark = () => clips.querySelectorAll('button').forEach((b) => {
+    const on = b.dataset.clip === (renderer.playing ?? '');
+    b.setAttribute('aria-pressed', String(on));
+    b.classList.toggle('cd-btn-primary', on);
+  });
+  const clip = (label: string, name: string | null) => {
+    const b = button(label, () => {
+      renderer.play(name);
+      mark();
+    }, 'cd-btn cd-btn-small');
+    b.dataset.clip = name ?? '';
+    return b;
+  };
+
+  const show = async (id: string) => {
+    shown = pick.value = id;
+    remove.hidden = id in SHIPPED;
+    report('Loading…');
+    try {
+      const data = await files.get(id);
+      if (!data) throw new Error('its file is not here');
+      const own = readGlb(data).credit;
+      const credit = SHIPPED[id]?.credit ?? own;
+      if (!(await renderer.show(data, credit))) return; // another one was picked meanwhile
+      open = { name: pick.selectedOptions[0]!.text, data, credit, clips: renderer.clips.length };
+      clips.replaceChildren(...(renderer.clips.length ? [clip('Stand still', null), ...renderer.clips.map((name) => clip(name.replace(/^.*\|/, '').replace(/_/g, ' ') || 'Animation', name))] : []));
+      mark();
+      creditChanged();
+      report('');
+    } catch (error) {
+      report(`Couldn't open this model: ${error instanceof Error ? error.message : String(error)}.`);
+    }
+  };
+  const list = async () => {
+    const added = await files.list();
+    pick.replaceChildren(...Object.entries(SHIPPED).map(([id, { name }]) => new Option(name, id)), ...added.map(({ id, name }) => new Option(name, id)));
+    if (!(shown in SHIPPED) && !added.some(({ id }) => id === shown)) shown = Object.keys(SHIPPED)[0]!;
+  };
+
+  const add = fileButton('Add model (.glb)', '.glb', async (file) => {
+    const { id } = await files.add(await file.arrayBuffer(), file.name.replace(/\.glb$/i, ''));
+    await list();
+    await show(id);
+  }, report);
+  add.title = 'The file stays in this browser.';
+  const remove = button('Remove', () => {
+    void files.remove(shown).then(list).then(() => show(shown));
+  }, 'cd-btn cd-btn-small');
+  remove.hidden = true;
+  pick.addEventListener('change', () => void show(pick.value));
+
+  const controls = row('Model');
+  controls.append(pick, add, remove);
+  const panel = document.createElement('div');
+  panel.className = 'anim-test';
+  panel.style.cssText = 'display:flex;flex-direction:column;gap:6px;max-width:100%';
+  panel.append(clips, controls, status);
+  footer.append(panel);
+  void list().then(() => show(shown));
+}
+
+/** The file itself: nothing is converted, so nothing is lost. */
+export function modelExport(): GameExport {
+  return {
+    about: 'The GLB file of the model on stage, unchanged, with its own skeleton, textures and animations.',
+    async run() {
+      if (!open) throw new Error('no model is open');
+      const { name, data, credit, clips } = open;
+      return {
+        name: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'model'}.glb`,
+        data: new Uint8Array(data),
+        summary: `${clips} ${clips === 1 ? 'animation' : 'animations'}, ${(data.byteLength / 1e6).toFixed(1)} MB.${credit ? ` Credit: ${[credit.text, credit.license, credit.url].filter(Boolean).join(', ')}.` : ''}`,
+      };
+    },
+  };
+}
