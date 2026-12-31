@@ -581,6 +581,10 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
       paper = null;
       sheet = null;
       sliders = old?.sliders ?? { bones: {}, pieces: {} };
+      if (!next) {
+        panel.hidden = true;
+        open.setAttribute('aria-expanded', 'false');
+      }
       if (old) {
         if (hasSliders()) {
           renderer.reshape(sliders);

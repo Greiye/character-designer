@@ -101,6 +101,13 @@ export class ModelRenderer implements CharacterRenderer {
     return true;
   }
 
+  /** Takes the model off the stage. */
+  hide(): void {
+    this.loading++;
+    this.clear();
+    this.draw();
+  }
+
   credit(): Credit | null {
     return this.by;
   }

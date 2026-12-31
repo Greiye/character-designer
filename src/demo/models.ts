@@ -9,16 +9,20 @@ import { fileButton } from './files';
 import { download, modelEditor } from './modelEditor';
 
 const BY = { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' };
-const SHIPPED: Record<string, { name: string; credit: Credit }> = {
+/** `here` once its file is in public/models: the others are not listed. */
+const CREDITED: Record<string, { name: string; here: boolean; credit: Credit }> = {
   'little-red': {
     name: 'Little Red',
+    here: false,
     credit: { text: 'Little Red (version 2) by fangzhangmnm', url: 'https://sketchfab.com/3d-models/little-red-version-2-07364e40b9824c65b5ddc2683cf7e82f', ...BY },
   },
   'detective-girl': {
     name: 'Detective Girl',
+    here: false,
     credit: { text: 'Detective Girl by borobon', url: 'https://sketchfab.com/3d-models/detective-girl-434581dbb7a84abf9cc86b5da4db6eec', ...BY },
   },
 };
+const SHIPPED = Object.fromEntries(Object.entries(CREDITED).filter(([, { here }]) => here));
 
 const files = vrmFiles(
   Object.fromEntries(Object.keys(SHIPPED).map((id) => [id, `${import.meta.env.BASE_URL}models/${id}/${id}.glb`])),
@@ -26,7 +30,7 @@ const files = vrmFiles(
 );
 
 /** What is on stage; kept while people look at other sections. */
-let shown = Object.keys(SHIPPED)[0]!;
+let shown = '';
 let open: { name: string; data: ArrayBuffer; credit: Credit | null; clips: number; edited: () => Promise<Uint8Array<ArrayBuffer>> | null } | null = null;
 
 export function attachModels(renderer: ModelRenderer, creditChanged: () => void): void {
@@ -65,6 +69,18 @@ export function attachModels(renderer: ModelRenderer, creditChanged: () => void)
 
   const show = async (id: string) => {
     shown = pick.value = id;
+    const none = !id;
+    pick.hidden = editor.button.hidden = none;
+    if (none) {
+      remove.hidden = true;
+      open = null;
+      renderer.hide();
+      await editor.load('');
+      clips.replaceChildren();
+      creditChanged();
+      report('Add a .glb file to see it here. It stays in this browser.');
+      return;
+    }
     remove.hidden = id in SHIPPED;
     report('Loading…');
     try {
@@ -86,7 +102,7 @@ export function attachModels(renderer: ModelRenderer, creditChanged: () => void)
   const list = async () => {
     const added = await files.list();
     pick.replaceChildren(...Object.entries(SHIPPED).map(([id, { name }]) => new Option(name, id)), ...added.map(({ id, name }) => new Option(name, id)));
-    if (!(shown in SHIPPED) && !added.some(({ id }) => id === shown)) shown = Object.keys(SHIPPED)[0]!;
+    if (!(shown in SHIPPED) && !added.some(({ id }) => id === shown)) shown = Object.keys(SHIPPED)[0] ?? added[0]?.id ?? '';
   };
 
   const add = fileButton('Add model (.glb)', '.glb', async (file) => {
