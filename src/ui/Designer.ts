@@ -1025,7 +1025,8 @@ export class Designer {
         const worn = this.registry.part(this.store.get().parts[slot.id] ?? '');
         if (worn?.group === group.id) return;
         const parts = this.registry.partsFor(slot.id).filter((p) => p.group === group.id);
-        const next = parts.find((p) => p.label === worn?.label) ?? parts[0];
+        const like = (id: PartId | undefined) => parts.find((p) => p.id === id);
+        const next = (worn?.id === slot.defaultPart ? like(group.preferred) : undefined) ?? parts.find((p) => p.label === worn?.label) ?? like(slot.defaultPart) ?? parts[0];
         if (next) this.store.setPart(slot.id, next.id);
       }, 'cd-chip');
       chip.setAttribute('role', 'radio');

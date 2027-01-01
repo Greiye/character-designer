@@ -49,7 +49,7 @@ const WEAR: Record<string, Garments> = {
   'top.openShirt': { parts: ['openShirt', 'openShirtTrim'], female: ['swimBandTrim'] },
   'top.tied': { parts: ['tied', 'tiedEdge', 'tiedKnot'], female: ['swimBandTrim'] },
   'top.bikini': { parts: ['bikini', 'bikiniCord', 'bikiniKnot'] },
-  'top.swimsuit': { parts: ['suitTop'] },
+  'top.swimsuit': { parts: ['suitTop', 'suitEdge'] },
   'top.camisole': { parts: ['camisole'] },
   'top.halter': { parts: ['halter'], female: ['swimBand'] },
   'top.suit': { parts: ['suitShirt', 'suitTie', 'suitJacket', 'suitButton'] },

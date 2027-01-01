@@ -47,12 +47,15 @@ export const BUILDS: Record<string, Build> = {
   'body.female-heavy': { label: 'Heavy', sex: 'female', base: 'body.female', physique: { chest: [1.14, 1.15], waist: [1.4, 1.48], hips: [1.18, 1.18], neck: 1.12, arm: 1.24, leg: 1.2 } },
   // Measured on two figures Mike picked: joint to joint lengths, and widths and depths of the torso and limbs.
   'body.female-hourglass': { label: 'Hourglass', sex: 'female', base: 'body.female', height: 0.925, physique: { chest: [1.03, 0.92], waist: [0.95, 0.83], hips: [0.92, 1], arm: 0.87, leg: 0.86, armLength: 0.92, legLength: 1.16 } },
+  // The same way, on the swimmer that Mike picked for women: full hips and bust, a narrow waist, strong thighs and arms, shorter legs.
+  'body.female-swimmer': { label: 'Swimmer', sex: 'female', base: 'body.female', height: 1.03, physique: { chest: [1.12, 1.11], waist: [0.89, 0.94], hips: [1.14, 1.05], arm: 1.13, leg: 0.97, armLength: 0.95, legLength: 0.93 } },
   'body.female-kori': { label: 'Kori', sex: 'female', base: 'body.female', physique: { chest: [0.98, 0.9], waist: [0.89, 0.83], hips: [0.82, 0.84], neck: 0.88, arm: 0.88, leg: 0.85, armLength: 0.96, legLength: 0.985 } },
 };
 
 export const DEFAULT_BODY = 'body.average';
 
-export const BODY_GROUPS: PartGroupDef[] = [{ id: 'male', label: 'Male' }, { id: 'female', label: 'Female' }];
+/** New characters start as the average man; switched to female they get Mike's preferred proportions. */
+export const BODY_GROUPS: PartGroupDef[] = [{ id: 'male', label: 'Male' }, { id: 'female', label: 'Female', preferred: 'body.female-swimmer' }];
 export const BODY_PARTS: PartDef[] = Object.entries(BUILDS).map(([id, { label, sex }]) => ({ id, slot: 'body', label, group: sex }));
 
 type Parts = CharacterData['parts'];

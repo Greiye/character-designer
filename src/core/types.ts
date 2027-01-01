@@ -59,6 +59,8 @@ export interface SlotDef {
 export interface PartGroupDef {
   id: string;
   label: string;
+  /** Put on instead of the part with the same label when someone switches to this group from the slot's default part. */
+  preferred?: PartId;
 }
 
 /** A piece of a part that can be left off, e.g. one of two shoulder caps. */
