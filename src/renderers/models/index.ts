@@ -33,13 +33,21 @@ export const restingClip = (names: readonly string[]): string | null => names.fi
 
 const FOV = 28;
 
+/** What a file can't say about how its artist shows it. */
+export interface ModelLook {
+  /** Only the painted colors, without light or shade. */
+  flat?: boolean;
+  /** It looks toward -z, so the front is seen from there. */
+  backward?: boolean;
+}
+
 export class ModelRenderer implements CharacterRenderer {
   readonly kind = 'models';
   readonly poses = false;
   readonly viewOptions: readonly ViewOptionKey[] = ['speed', 'rotate', 'rotateSpeed', 'wireframe', 'brightness', 'background'];
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.01, 100);
-  private readonly lights = [new THREE.HemisphereLight(0xffffff, 0xb8b8c4, 2.2), new THREE.DirectionalLight(0xffffff, 1.6)];
+  private readonly lights: [THREE.HemisphereLight, THREE.DirectionalLight] = [new THREE.HemisphereLight(0xffffff, 0xb8b8c4, 2.2), new THREE.DirectionalLight(0xffffff, 1.6)];
   private renderer: THREE.WebGLRenderer | null = null;
   private controls: OrbitControls | null = null;
   private observer: ResizeObserver | null = null;
@@ -51,6 +59,7 @@ export class ModelRenderer implements CharacterRenderer {
   private view: ViewOptions = { ...DEFAULT_VIEW_OPTIONS };
   private animations = new Map<string, THREE.AnimationClip>();
   private by: Credit | null = null;
+  private look: ModelLook = {};
   private loading = 0;
   private frame = 0;
   private time = 0;
@@ -76,7 +85,7 @@ export class ModelRenderer implements CharacterRenderer {
   }
 
   /** Puts a GLB on stage. False when another one was asked for meanwhile. */
-  async show(data: ArrayBuffer, by: Credit | null = null): Promise<boolean> {
+  async show(data: ArrayBuffer, by: Credit | null = null, look: ModelLook = {}): Promise<boolean> {
     const turn = ++this.loading;
     const { scene, animations, parser } = await new GLTFLoader().parseAsync(data, '');
     if (turn !== this.loading) {
@@ -85,6 +94,7 @@ export class ModelRenderer implements CharacterRenderer {
     }
     this.clear();
     this.by = by;
+    this.look = look;
     this.model = scene;
     this.scene.add(scene);
     scene.traverse((o) => (o.frustumCulled = false)); // bones move shapes past their resting bounds
@@ -333,7 +343,7 @@ export class ModelRenderer implements CharacterRenderer {
     this.camera.near = distance / 100;
     this.camera.far = distance * 20;
     this.camera.updateProjectionMatrix();
-    this.camera.position.copy(target).add(new THREE.Vector3(0, 0, distance));
+    this.camera.position.copy(target).add(new THREE.Vector3(0, 0, this.look.backward ? -distance : distance));
     this.camera.lookAt(target);
     if (this.controls) {
       this.controls.target.copy(target);
@@ -370,11 +380,18 @@ export class ModelRenderer implements CharacterRenderer {
   private applyOptions(): void {
     const { speed, brightness, rotate, rotateSpeed, background, wireframe } = this.view;
     if (this.mixer) this.mixer.timeScale = speed;
-    this.lights[0]!.intensity = 2.2 * brightness;
-    this.lights[1]!.intensity = 1.6 * brightness;
+    const { flat } = this.look;
+    // Even light from everywhere at this strength gives back a texture's own colors.
+    this.lights[0].groundColor.set(flat ? 0xffffff : 0xb8b8c4);
+    this.lights[0].intensity = (flat ? Math.PI : 2.2) * brightness;
+    this.lights[1].intensity = flat ? 0 : 1.6 * brightness;
     this.scene.background = background ? new THREE.Color(background) : null;
     this.model?.traverse((o) => {
-      for (const m of [(o as THREE.Mesh).material ?? []].flat()) (m as THREE.MeshBasicMaterial).wireframe = wireframe !== 'off';
+      for (const m of [(o as THREE.Mesh).material ?? []].flat() as THREE.MeshStandardMaterial[]) {
+        m.wireframe = wireframe !== 'off';
+        // Colors that glow need no lit white under them.
+        if (flat && m.emissiveMap && !m.map) m.color.set(0);
+      }
     });
     if (this.controls) Object.assign(this.controls, { autoRotate: rotate, autoRotateSpeed: 4 * rotateSpeed });
     this.draw();
