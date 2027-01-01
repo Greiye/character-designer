@@ -35,4 +35,10 @@ export const lowAnimePack: ThreePack = paintedPack({
   drawFace: drawDollFace,
   worn: wornMesh,
   cheeks: 1,
+  // The eyes are higher up and larger.
+  fits: {
+    'acc.glasses': { by: [1, 1.3, 1], move: [0, -47.2, 0.3] },
+    'glasses.shades': { by: [1, 1.3, 1], move: [0, -47.2, 0.3] },
+    'glasses.goggles': { by: [0.87, 1, 1], move: [0, 0.7, 0] },
+  },
 });

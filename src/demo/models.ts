@@ -10,7 +10,7 @@ import { download, modelEditor } from './modelEditor';
 
 const BY = { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' };
 /** `here` once its file is in public/models: the others are not listed. */
-const CREDITED: Record<string, { name: string; here: boolean; look?: ModelLook; credit: Credit }> = {
+const CREDITED: Record<string, { name: string; here: boolean; look?: ModelLook; credit?: Credit }> = {
   // Original, built by assets-src/ultra-low-poly.
   courier: { name: 'Courier', here: true, credit: { text: 'Courier, an original model of this project' } },
   nagi: { name: 'Nagi', here: true, credit: { text: 'Nagi, made for this project' } },
@@ -26,6 +26,8 @@ const CREDITED: Record<string, { name: string; here: boolean; look?: ModelLook; 
     look: { flat: true, backward: true },
     credit: { text: 'Detective Girl by borobon', url: 'https://sketchfab.com/3d-models/detective-girl-434581dbb7a84abf9cc86b5da4db6eec', ...BY },
   },
+  // Mike's own upload. The file names no author or license.
+  'navy-swimmer': { name: 'Navy Swimmer', here: true },
 };
 const SHIPPED = Object.fromEntries(Object.entries(CREDITED).filter(([, { here }]) => here));
 

@@ -439,6 +439,29 @@ const STYLES: Record<string, (h: Hair) => void> = {
       h.ribbon(path, path.map(() => new THREE.Vector3(0, 0.5, -0.85)), 1.1, 0.98, 0.4, null);
     }
   },
+  // Parted in the middle and swept to the cheeks; the rest is pinned into a full bun at the nape.
+  'hair.updo': (h) => {
+    h.cap(0.9, 1.15, 1.62);
+    // From the part over the sides, back to the bun.
+    for (const s of [1, -1]) {
+      for (let i = 0; i < 8; i++) h.lock({ from: s * (10 + i * 15), to: s * (150 + i * 4), root: 0.04 + i * 0.02, tip: 1.34, width: 2.5, off: [0.9, 1.7, 1.5], hug: 1, shade: 0.97 - (i % 2) * 0.06, belly: 0.45 });
+      for (let i = 0; i < 4; i++) h.lock({ from: s * (100 + i * 18), to: s * 172, root: 1.66, tip: 1.3, width: 1.8, off: [0.4, 0.9, 1.4], hug: 1, shade: 0.82, belly: 0.4 });
+      // Combed back from the hairline, under them.
+      for (const a of [5, 16, 28, 40, 52]) h.lock({ from: s * a, to: s * (a * 0.8 + 6), root: 0.9, tip: 0.05, width: 2.2, off: [0.3, 1.4, 1.1], hug: 1, shade: 0.86, belly: 0.4 });
+      // Three long locks a side, the longest to the jaw.
+      h.lock({ from: s * 3, to: s * 66, root: 0.16, tip: 1.78, width: 2.1, off: [1.2, 3.1, 1.6], bow: s * 7, hug: 0.7, shade: 0.94, belly: 0.5 });
+      h.lock({ from: s * 2, to: s * 54, root: 0.18, tip: 1.5, width: 2.2, off: [1.3, 3.3, 1.9], bow: s * 9, hug: 0.8, shade: 1, belly: 0.5 });
+      h.lock({ from: s * 2, to: s * 38, root: 0.22, tip: 1.2, width: 1.8, off: [1.2, 2.7, 1.6], bow: s * 9, hug: 0.9, shade: 0.97, belly: 0.5 });
+      h.lock({ from: s * 84, to: s * 88, root: 1.1, tip: 2, width: 0.7, off: [0.8, 1.2, 1], bow: s * 5, hug: 0.6, shade: 0.9, belly: 0.4 });
+    }
+    const { p, n } = onSkull(Math.PI, 1.34, 2.6, 0.9);
+    for (const [x, y, z, r, shade] of [[0, 0, 0, 4.6, 0.84], [4.2, 0.6, 0.8, 3.7, 0.9], [-4.2, 0.6, 0.8, 3.7, 0.9], [2, 2.4, 0.2, 3.5, 0.97], [-2, 2.2, 0.2, 3.5, 0.95], [0, -2.4, 0.6, 3.5, 0.82]] as const) h.puff(p.clone().add(new THREE.Vector3(x, y, z)), n, r, shade);
+    // Strands wound around it.
+    for (const [y, lift, shade] of [[2.4, 1.6, 1.02], [0, 2.2, 0.96], [-2.4, 1.6, 0.88]] as const) {
+      const path = Array.from({ length: 13 }, (_, i) => { const a = (i / 12 - 0.5) * 2.7; return p.clone().add(new THREE.Vector3(Math.sin(a) * 7.6, y + Math.sin(a) * 1.2, -Math.cos(a) * (3 + lift) + 1)); });
+      h.ribbon(path, path.map((_, i) => { const a = (i / 12 - 0.5) * 2.7; return new THREE.Vector3(Math.sin(a), y * 0.1, -Math.cos(a)).normalize(); }), 1.8, shade, 0.5, null);
+    }
+  },
   'hair.afro': (h) => {
     h.cap(0.9, 1.25, 1.62);
     const count = 230;

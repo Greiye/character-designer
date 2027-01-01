@@ -45,7 +45,7 @@ import {
 import { scavengerGear, packAnchor } from './gear';
 import { HERITAGE, RACES, hidesBeard, raceOf, racePieces, raceStature, withRaceShape } from '../placeholder/races';
 import { curlCloud } from './curls';
-import { hairKnot } from './knot';
+import { hairKnot, withoutSideBuns } from './knot';
 import { raceMeshes, shapeEars } from './race';
 import { decodeBase64, type FaceScan, type FaceScanStore } from './likeness';
 import { PINCH_FLEX, eyeTexture, fabricMaterial, outfitMaterial, setDetail, skinMaterial, grayingHair, swayingHair, swayingShadow, type Fabric, type HairPinch } from './materials';
@@ -60,8 +60,8 @@ const HAIR: Record<string, string> = {
   // The asset has no ragged long hair; the anime look draws its own.
   'hair.mane': 'long',
   'hair.tousled': 'spiky',
-  // With a knot of its own, see `hairKnot`.
-  'hair.halfup': 'long',
+  // With knots of their own, see `hairKnot`.
+  'hair.halfup': 'long', 'hair.updo': 'buns',
   'hair.layered': 'parted',
   'hair.crop': 'parted', 'hair.long': 'long', 'hair.spiky': 'spiky', 'hair.bob': 'bob', 'hair.twintails': 'twintails', 'hair.swept': 'swept', 'hair.buzz': 'buzz', 'hair.afro': 'buzz',
 };
@@ -953,7 +953,8 @@ class Figure {
     geometry.setAttribute('position', position);
     geometry.setAttribute('normal', new THREE.BufferAttribute(human.raw(`${id}.nrm`) as Int8Array, 3, true));
     geometry.setAttribute('uv', new THREE.BufferAttribute(human.raw(`${id}.uv`) as Uint16Array, 2, true));
-    geometry.setIndex(new THREE.BufferAttribute(human.raw(`${id}.idx`) as Uint16Array, 1));
+    const index = human.raw(`${id}.idx`) as Uint16Array;
+    geometry.setIndex(new THREE.BufferAttribute(style === 'buns' ? withoutSideBuns(index, rest) : index, 1));
     // The head carries hair; what hangs below the neck goes partly with the chest, and sways.
     const HEAD = HUMANOID_BONES.indexOf('head');
     const CHEST = HUMANOID_BONES.indexOf('chest');
@@ -1075,7 +1076,7 @@ class Figure {
       this.curls.geometry.dispose();
       (this.curls.material as THREE.Material).dispose();
     }
-    this.curls = hair === 'hair.afro' ? curlCloud(this.info, this.hat) : hair === 'hair.halfup' && !this.hat ? hairKnot(this.info) : null;
+    this.curls = hair === 'hair.afro' ? curlCloud(this.info, this.hat) : hair === 'hair.updo' || (hair === 'hair.halfup' && !this.hat) ? hairKnot(this.info, hair === 'hair.updo') : null;
     if (this.curls) this.bones.head!.add(this.curls);
   }
 

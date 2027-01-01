@@ -1,3 +1,4 @@
+import { SWIMMER_FACE } from './shape';
 import type { PresetDef } from '../../core/presets';
 import { ALICE } from '../alice/character';
 import { CRACKED, CRACKED_TINTS, NO_ARMOR, VILLAGER, VILLAGER_TINTS } from './registry';
@@ -24,6 +25,25 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
         skin: '#efd3c8', hair: '#b4bcc4', eyes: '#4a5058', outfitPrimary: '#8a7654', outfitSecondary: '#77767c',
         pants: '#26262c', shoes: '#232327', straps: '#5c3a26', accent: '#484b42',
       },
+    },
+  },
+  {
+    // Shows off the Swimmer build and face.
+    id: 'marina',
+    name: 'Marina',
+    description: 'Swimmer in a navy one-piece',
+    character: {
+      parts: {
+        ...NO_ARMOR, race: 'race.human', heritage: null, body: 'body.female-swimmer',
+        hair: 'hair.updo', beard: null, eyes: 'eyes.sharp', brows: 'brows.soft', mouth: 'mouth.neutral',
+        top: 'top.swimsuit', bottom: 'bottom.briefs', shoes: 'shoes.sandals', gloves: null, belt: null,
+        glasses: null, mask: null, earrings: null, neck: null,
+      },
+      tints: {
+        skin: '#f0cbb8', hair: '#2b2628', eyes: '#77726e', outfitPrimary: '#272d58', outfitSecondary: '#f2f2f0',
+        pants: '#272d58', shoes: '#272d58',
+      },
+      shape: SWIMMER_FACE,
     },
   },
   {

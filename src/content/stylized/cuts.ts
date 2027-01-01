@@ -259,6 +259,7 @@ const CUTS: Record<string, CutDef> = {
   bikiniCord: { from: 'drape', keep: halter, lift: 0.0042, tint: 'outfitSecondary', mat: 'webbing', fine: 3 },
   suitTop: { from: 'drape', keep: (s) => min(suitTop(s), s.y - 0.9), lift: 0.0045, tint: 'outfitPrimary', mat: 'cloth', hides: true },
   suit: { from: 'drape', keep: (s) => min(suitTop(s), briefs(2)(s)), lift: smooth, tint: 'outfitPrimary', mat: 'cloth', hides: 0.04 },
+  suitEdge: { from: 'drape', keep: (s) => min(suitTop(s), 0.0055 - suitTop(s), s.y - 1.1), lift: (s) => smooth(s) + 0.0025, tint: 'outfitSecondary', mat: 'cloth', fine: 3, thick: 0.0015 },
   briefs: { from: 'drape', keep: briefs(0.975), lift: smooth, tint: 'pants', mat: 'cloth', hides: true },
   tank: { from: 'tee', keep: tank, lift: 0, tint: 'outfitPrimary', mat: 'cloth', fine: 1, hides: true },
   tankMark: { from: 'tee', keep: ({ x, y, z }) => (z < 0.03 ? -1 : (0.05 - Math.abs(x) - Math.abs(y - 1.17) * 0.95) * 0.8), lift: 0.0012, tint: 'outfitSecondary', mat: 'cloth', fine: 1 },

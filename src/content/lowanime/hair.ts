@@ -111,6 +111,15 @@ function flowing(m: PsxMesh, joints: Joint[], end: number, wide: number): void {
   curtain(m, [[174, 7.2, 10, 0.56], [168, 8.7, 11.8, 0.53], [158, 9, 12, 0.52], [mid, wide, 13.2, 0.6], [end, wide * 0.8, 12.6, 0.68]], (r) => w[r]!);
 }
 
+/** A faceted ball of wound-up hair. */
+function bun(m: PsxMesh, at: Vec3, size: Vec3): void {
+  m.loft([-0.94, -0.5, 0.1, 0.62, 0.96].map((k, r) => Array.from({ length: 8 }, (_, i): Vertex => {
+    const a = (i / 7) * Math.PI * 2;
+    const flat = Math.sqrt(1 - k * k);
+    return { p: [at[0] + Math.sin(a) * flat * size[0], at[1] + k * size[1], at[2] + Math.cos(a) * flat * size[2]], t: spot(LOCKS.tail, i / 7, 0.1 + 0.15 * (4 - r)), w: ON_HEAD };
+  })));
+}
+
 const tufts = (m: PsxMesh) => {
   lock(m, [[0.5, 175, 0.9], [0.2, 177.4, 2.5], [-0.3, 178.2, 2.9]], [1.7, 2.1, TIP], 0.8);
   lock(m, [[-1, 174, 0.9], [-1.4, 176.6, 2.4], [-2.1, 177.3, 3.3]], [1.7, 2.1, TIP], 0.8);
@@ -182,6 +191,15 @@ const STYLES: Record<string, { line: readonly number[]; draw: Style; off?: reado
       pair(m, [[2.4, 177, 1.3], [3.9, 174, 1.7], [5.7, 172.6, 1.7]], [1.2, 1.7, 1]);
       curtain(m, [[172, 7.9, 10.8, 0.6], [164, 9, 12, 0.56], [155, 8.8, 11, 0.58]]);
       lock(m, [[6, 174, 1], [6, 172.2, 3.2], [6, 165, 2.6]], [1.2, 2.4, TIP], 1);
+    },
+  },
+  // Parted in the middle, a lock to each cheek and a full bun at the nape.
+  'hair.updo': {
+    line: LONG,
+    draw: (m) => {
+      pair(m, [[0.1, 177.6, 1.2], [1.3, 175, 1.9], [2.6, 169, 1.7], [2.8, 157.6, 1.7]], [1.2, 2.3, 1.9, TIP]);
+      pair(m, [[2.4, 176.6, 0.9], [3.7, 172.8, 1.6], [5.2, 166, 1.5]], [0.7, 2.3, 1]);
+      bun(m, [0, 163.6, -12.6], [7.2, 6, 5]);
     },
   },
   // A straight fringe, long hair, and a lock tied up on each side.

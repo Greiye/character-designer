@@ -35,10 +35,10 @@ const human = new HumanAsset(JSON.parse(file('body.json').toString()) as HumanMe
 }, { meta: JSON.parse(file('wardrobe.json').toString()) as GearMeta, buffer: binary('wardrobe.bin') });
 
 describe('body types', () => {
-  it('are male or female, with the same five builds for both and two more female ones', () => {
+  it('are male or female, with the same five builds for both and three more female ones', () => {
     const labels = (sex: string) => registry.partsFor('body').filter((p) => p.group === sex).map((p) => p.label);
     expect(labels('male')).toEqual(['Slim', 'Average', 'Athletic', 'Broad', 'Heavy']);
-    expect(labels('female')).toEqual([...labels('male'), 'Hourglass', 'Kori']);
+    expect(labels('female')).toEqual([...labels('male'), 'Hourglass', 'Swimmer', 'Kori']);
     expect(registry.partsFor('body')).toHaveLength(BODY_PARTS.length);
     expect(isFemale({ body: 'body.female-heavy' })).toBe(true);
     expect(isFemale({ body: 'body.slim' })).toBe(false);
@@ -142,6 +142,9 @@ describe('measured builds', () => {
     // Half widths of the reference figure over its height.
     expect(hourglass.waist).toBeCloseTo(0.058, 2);
     expect(hourglass.hips).toBeCloseTo(0.095, 2);
+    // The swimmer's waist over her hips.
+    const swimmer = shares('body.female-swimmer');
+    expect(Math.abs(swimmer.waist / swimmer.hips - 0.121 / 0.248)).toBeLessThan(0.05);
     // Joint to joint on Kori's rig, over the height of its skull.
     expect(Math.abs(kori.leg - 1.348 / 2.8)).toBeLessThan(0.02);
     expect(Math.abs(kori.arm - 0.734 / 2.8)).toBeLessThan(0.02);
@@ -246,6 +249,18 @@ describe('body tab', () => {
     expect([...document.querySelectorAll<HTMLElement>('.cd-option')].filter((o) => !o.hidden && o.querySelector('[data-group]')).length).toBe(tiles().length); // no stars left behind
     sex('male').click();
     expect(store.get().parts.body).toBe('body.heavy');
+  });
+
+  it('gives a new woman the preferred build, and leaves the average one to those who pick it', () => {
+    const { store } = open();
+    store.setPart('body', 'body.average');
+    sex('female').click();
+    expect(store.get().parts.body).toBe('body.female-swimmer');
+    sex('male').click(); // no man has that build
+    expect(store.get().parts.body).toBe('body.average');
+    store.setPart('body', 'body.female');
+    sex('male').click();
+    expect(store.get().parts.body).toBe('body.average');
   });
 
   it('finds bodies of both sexes, with a lock for the proportions', () => {

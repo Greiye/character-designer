@@ -129,6 +129,18 @@ const STYLES: Record<string, Style> = {
     // The end of the knot, two crossed cards.
     for (const x of [0.75, -0.75]) lock(m, 0, [[0, 178.4, -6], [0.4, 184, -10], [-0.6, 186.6, -14.6]], [4.4, 5.8, 4.4], [x, 0.5, 0.4], still);
   },
+  // Parted in the middle, a lock to each cheek and a full bun at the nape.
+  'hair.updo': (m) => {
+    for (const s of [1, -1]) {
+      lock(m, s > 0 ? 3 : 1, [[0.8 * s, 182.4, 7], [4.8 * s, 177.6, 10.8], [8.2 * s, 168.8, 8.6], [7.8 * s, 158, 7.8]], [5, 6.2, 5, 2.6], [0.76 * s, 0.2, -0.6], still);
+      lock(m, 2, [[6.4 * s, 180, 3], [9.2 * s, 172.6, 1.6], [8.4 * s, 163.6, 0.4]], [5.4, 5.6, 2.4], [0.1 * s, 0, -1], still);
+    }
+    m.loft([-0.94, -0.5, 0.1, 0.62, 0.96].map((k, r) => Array.from({ length: 9 }, (_, i): Vertex => {
+      const a = (i / 8) * Math.PI * 2;
+      const flat = Math.sqrt(1 - k * k);
+      return { p: [Math.sin(a) * flat * 9, 163.6 + k * 7.2, -13.6 + Math.cos(a) * flat * 5.8], t: spot(HAIR.tail, i / 8, 0.1 + 0.15 * (4 - r)), w: ON_HEAD };
+    })));
+  },
   'hair.sidetails': sidetails,
   'hair.swept': (m, joints) => {
     fringe(m, joints);

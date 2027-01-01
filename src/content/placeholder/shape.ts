@@ -65,8 +65,16 @@ export const PLACEHOLDER_SHAPE: ShapeSliderDef[] = [
 
 const preset = (group: string, label: string, values: Record<string, number>): ShapePresetDef => ({ group, label, values });
 
+/**
+ * A whole face, measured on the swimmer that Mike picked for women: wide-set
+ * large eyes, high brows, a short narrow nose and a small full mouth over a
+ * soft, tapering jaw.
+ */
+export const SWIMMER_FACE = { faceWidth: 0.3, faceLength: -0.5, fullness: 0.4, jaw: -0.5, jawSharp: -0.4, chinWidth: -0.4, chinLength: -0.15, cheekbones: 0.2, eyeSize: 0.6, eyeOpen: 0.35, eyeSpacing: 0.5, eyeWidth: 0.1, browHeight: 0.5, noseWidth: -0.8, noseLength: -0.2, noseDepth: -0.4, noseBridge: -0.3, mouthWidth: -0.8, lips: 0.6 };
+
 /** One-tap settings for parts of the face that have sliders but no tiles. */
 export const PLACEHOLDER_SHAPE_PRESETS: ShapePresetDef[] = [
+  preset('Head', 'Swimmer (whole face)', SWIMMER_FACE),
   preset('Head', 'Round', { faceWidth: 0.5, faceLength: -0.4, fullness: 0.5 }),
   preset('Head', 'Long', { faceWidth: -0.35, faceLength: 0.6 }),
   preset('Head', 'Slim', { faceWidth: -0.5, fullness: -0.4 }),

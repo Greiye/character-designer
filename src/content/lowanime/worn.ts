@@ -19,19 +19,29 @@ export const slimReady: Promise<void> = (async () => {
   tool = found.MeshoptSimplifier;
 })();
 
-/** How far a surface may move, in meters, and what all solid pieces together aim for. */
-const ERROR = 0.014;
+/** The most triangles a character has, everything worn included. */
+export const MOST = 2500;
+/** What all solid pieces together aim for, and how far a surface may move for it, in meters: further the less room there is. */
+const ERRORS = [0.014, 0.017, 0.021, 0.026, 0.034, 0.045, 0.07];
 const FACE_ERROR = 0.0035;
+const FINE_ERROR = 0.0009;
 export const WORN_BUDGET = 600;
 
-/** The corners to keep, three to a triangle. */
-export function kept(s: Sculpt): number[] {
+/** The corners to keep, three to a triangle. `fine`: something as thin as the rims of glasses is on the face. `room`: how many may be left. */
+export function kept(s: Sculpt, fine = false, room = Infinity): number[] {
   const all = Array.from({ length: s.corners }, (_, i) => i);
   if (!tool) return all;
   // Small things in front of the face keep their shape; the rest shares the budget.
   const face = all.filter((i) => s.weights[i - (i % 3)]!.every(([bone]) => bone === 'head'));
   const rest = all.filter((i) => !s.weights[i - (i % 3)]!.every(([bone]) => bone === 'head'));
-  return [...slim(s, rest, WORN_BUDGET, ERROR), ...slim(s, face, 0, FACE_ERROR)];
+  const front = slim(s, face, 0, fine ? FINE_ERROR : FACE_ERROR);
+  const left = room - front.length / 3;
+  let solid = rest;
+  for (const error of ERRORS) {
+    solid = slim(s, rest, error > ERRORS[0]! ? left : Math.min(WORN_BUDGET, left), error);
+    if (solid.length / 3 <= left) break;
+  }
+  return [...solid, ...front];
 }
 
 /** `corners` with fewer triangles: down to `target` of them, as long as no surface moves further than `error`. */
@@ -57,11 +67,11 @@ function slim(s: Sculpt, corners: number[], target: number, error: number): numb
 const SUN = new THREE.Vector3(0.25, 0.8, 0.55).normalize();
 const SHADOW = new THREE.Color('#a79cd0');
 
-export function wornMesh(s: Sculpt, bones: readonly string[], { parts }: CharacterData): { mesh: THREE.SkinnedMesh; paint(character: CharacterData): void } {
+export function wornMesh(s: Sculpt, bones: readonly string[], { parts }: CharacterData, used = 0): { mesh: THREE.SkinnedMesh; paint(character: CharacterData): void } {
   // Tusks stand beside a smaller mouth here.
   if (parts.race === 'race.orc') for (let i = 0; i < s.corners; i++) if (s.position[i * 3 + 1]! > 154 && s.position[i * 3 + 1]! < 167 && s.position[i * 3 + 2]! > 6) s.position[i * 3]! *= 0.62;
   const from = wornGeometry(s, bones);
-  const corners = kept(s);
+  const corners = kept(s, parts.glasses === 'acc.glasses', MOST - used);
   const g = new THREE.BufferGeometry();
   for (const name of ['position', 'skinIndex', 'skinWeight']) {
     const a = from.getAttribute(name) as THREE.BufferAttribute;

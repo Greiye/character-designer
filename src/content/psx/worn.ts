@@ -33,7 +33,8 @@ const ROOM = 0.9;
 /** Half the width of the skull, against the low-poly one. */
 const NARROW = 0.87;
 /** Things that don't just get narrower with the head, by slot or part. The ears sit lower and closer. */
-const FIT: Record<string, { by: Vec3; move: Vec3 }> = {
+type Fits = Record<string, { by: Vec3; move: Vec3 }>;
+const FIT: Fits = {
   earrings: { by: [0.77, 1, 1], move: [0, -1.8, -1.4] },
   'acc.headband': { by: [0.8, 1, 0.9], move: [0, 0, 0] },
 };
@@ -41,8 +42,8 @@ const FIT: Record<string, { by: Vec3; move: Vec3 }> = {
 const PADS = [3, 3.2] as const;
 const NECK_DROP = 3.6;
 
-/** `cheeks`: how much wider masks are in a look with a fuller face. */
-export function wornSculpt(character: CharacterData, reshape: Shaping['reshape'], cheeks = 1): Sculpt {
+/** `cheeks`: how much wider masks are in a look with a fuller face. `fits`: what sits elsewhere on that look's head. */
+export function wornSculpt(character: CharacterData, reshape: Shaping['reshape'], cheeks = 1, fits: Fits = {}): Sculpt {
   const { parts } = character;
   const s = new Sculpt();
   const body = new Body(reshape);
@@ -76,7 +77,7 @@ export function wornSculpt(character: CharacterData, reshape: Shaping['reshape']
     const [from, joints] = [s.corners, s.joints.length];
     gear(s, body, id);
     accessory(s, id, character);
-    const { by, move } = FIT[slot === 'earrings' ? slot : id] ?? { by: [NARROW * (slot === 'mask' ? cheeks : 1), 1, 1], move: [0, 0, 0] };
+    const { by, move } = fits[id] ?? FIT[slot === 'earrings' ? slot : id] ?? { by: [NARROW * (slot === 'mask' ? cheeks : 1), 1, 1], move: [0, 0, 0] };
     for (let i = from * 3; i < s.corners * 3; i++) s.position[i] = s.position[i]! * by[i % 3]! + move[i % 3]!;
     for (const joint of s.joints.slice(joints)) joint.at = joint.at.map((v, i) => v * by[i]! + move[i]!) as Vec3;
   }
