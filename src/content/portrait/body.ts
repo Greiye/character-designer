@@ -21,6 +21,7 @@ const BODIES: Record<string, BodyLook> = {
   'body.female-broad': { shoulder: 218, neck: 46, masc: 0.12, bust: true },
   'body.female-heavy': { shoulder: 228, neck: 50, masc: 0.05, bust: true },
   'body.female-hourglass': { shoulder: 198, neck: 40, masc: 0, bust: true },
+  'body.female-swimmer': { shoulder: 206, neck: 41, masc: 0, bust: true },
   'body.female-kori': { shoulder: 190, neck: 37, masc: 0, bust: true },
   'body.slim': { shoulder: 214, neck: 46, masc: 0.55, bust: false },
   'body.average': { shoulder: 240, neck: 53, masc: 0.9, bust: false },

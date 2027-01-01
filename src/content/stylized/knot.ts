@@ -26,23 +26,42 @@ function strand(points: THREE.Vector3[], r: number, taper: (t: number) => number
   return g;
 }
 
-/** In the head bone's space. */
-export function hairKnot(info: BodyInfo): THREE.Mesh {
+/** The triangles of a hair model without the pieces that lie wholly at one side of the head, such as its two side buns. */
+export function withoutSideBuns(index: ArrayLike<number>, at: ArrayLike<number>): Uint16Array {
+  // Corners in the same place belong together: seams split them.
+  const spots = new Map<string, number>();
+  const root = Array.from({ length: at.length / 3 }, (_, i) => {
+    const key = [0, 1, 2].map((a) => Math.round(at[i * 3 + a]! * 1e4)).join();
+    if (!spots.has(key)) spots.set(key, i);
+    return spots.get(key)!;
+  });
+  const find = (i: number): number => {
+    while (root[i] !== i) i = root[i] = root[root[i]!]!;
+    return i;
+  };
+  for (let t = 0; t < index.length; t += 3) for (const k of [1, 2]) root[find(index[t + k]!)] = find(index[t]!);
+  const inner = new Map<number, number>();
+  for (let i = 0; i < root.length; i++) inner.set(find(i), Math.min(inner.get(find(i)) ?? 1, Math.abs(at[i * 3]!)));
+  return Uint16Array.from(index).filter((_, k) => inner.get(find(index[k - (k % 3)]!))! < 0.05);
+}
+
+/** In the head bone's space. `low` is a full bun at the nape, with its ends tucked in. */
+export function hairKnot(info: BodyInfo, low = false): THREE.Mesh {
   const [, headY, headZ] = info.joints.head!;
-  const center = new THREE.Vector3(0, info.eye[1] + 0.062 - headY, info.headMin[2] - 0.022 - headZ);
+  const center = new THREE.Vector3(0, info.eye[1] + (low ? -0.03 : 0.062) - headY, info.headMin[2] - (low ? 0.016 : 0.022) - headZ);
   const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).add(center);
   const parts: THREE.BufferGeometry[] = [];
   // Two turns, one inside the other.
   for (const [radius, r, z, turn] of [[0.024, 0.0175, 0.008, 0], [0.012, 0.0165, -0.008, 2]] as const) {
     const loop = Array.from({ length: 11 }, (_, i) => {
       const a = turn + (i / 9) * Math.PI * 2;
-      return at(Math.cos(a) * radius, Math.sin(a) * radius * 0.92, z - 0.0012 * i);
+      return at(Math.cos(a) * radius * (low ? 1.75 : 1), Math.sin(a) * radius * (low ? 1.35 : 0.92), (z - 0.0012 * i) * (low ? 1.5 : 1));
     });
-    parts.push(strand(loop, r, (t) => Math.min(1, 0.35 + 5 * t, 0.35 + 5 * (1 - t)), turn));
+    parts.push(strand(loop, low ? r * 1.5 : r, (t) => Math.min(1, 0.35 + 5 * t, 0.35 + 5 * (1 - t)), turn));
   }
   // The ends.
   const ends = [[[0.008, 0.018, 0.004], [0.022, 0.05, -0.004], [0.046, 0.066, -0.016]], [[-0.006, 0.018, 0.004], [-0.018, 0.046, -0.008], [-0.044, 0.056, -0.026]], [[0, 0.016, -0.006], [0.004, 0.044, -0.02], [-0.004, 0.056, -0.044]]] as const;
-  ends.forEach((path, i) => parts.push(strand(path.map(([x, y, z]) => at(x, y, z)), 0.0095, (t) => Math.max(0.03, 1 - t ** 1.6), i)));
+  if (!low) ends.forEach((path, i) => parts.push(strand(path.map(([x, y, z]) => at(x, y, z)), 0.0095, (t) => Math.max(0.03, 1 - t ** 1.6), i)));
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
   Object.assign(material.userData, { tintChannel: 'hair', shade: 1 });
   const mesh = new THREE.Mesh(mergeGeometries(parts), material);

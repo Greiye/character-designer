@@ -70,6 +70,21 @@ const STYLES: Record<string, Barber> = {
     strand(s, [[x, y - 2.6, z - 1.6], [x, y - 1.4, z - 2.4], [x, y + 1.6, z - 2.6], [x, y + 3, z - 1.8]], [[1.2, 1], [3, 2.7], [3, 2.7], [1.2, 1]], [0, 0, -1], { shade: 0.98 });
     for (const side of [1, -1]) strand(s, [[x, y + 1, z - 2], [x + side * 1.6, y + 4.4, z - 3.4], [x + side * 4, y + 6.4, z - 5]], [[1.6, 1], [1.5, 0.9], [0, 0]], [0, 0.4, -1], { shade: 0.95, bend: [1], spring: BANG });
   },
+  // Parted in the middle, a lock to each cheek, and the back wound into a full bun at the nape.
+  'hair.updo': (s, b, hat) => {
+    cap(s, b, { back: 161, grow: hat ? 0.7 : 1.4 });
+    for (const side of [1, -1]) {
+      if (!hat) lock(s, b, [[side * 0.015, 180.4, 1.2, 2.2, 1.3], [side * 0.07, 178, 2.4, 3.3, 1.8], [side * 0.14, 172.4, 2.4, 3.1, 1.7], [side * 0.18, 164.6, 1.7, 2.1, 1.2], [side * 0.18, 156, 1.2, 0, 0]], { shade: 1, bend: [3], spring: BANG });
+      lock(s, b, [[side * 0.1, 178.4, hat ? 0.4 : 1.2, 2.4, 1.2], [side * 0.17, 173.4, hat ? 0.9 : 1.9, 2.6, 1.4], [side * 0.2, 166, 1.3, 1.7, 1], [side * 0.195, 159.6, 0.8, 0, 0]], { shade: 0.93 });
+      // Drawn back over the ear into the bun.
+      for (const [y, shade] of [[176.4, 0.97], [171.6, 0.9]] as const) lock(s, b, [[side * 0.2, y, 1, 2, 1], [side * 0.3, y - 2, 1.7, 2.7, 1.4], [side * 0.41, y - 5.4, 1.9, 2.6, 1.4], [0.5, 166, 1.5, 1.4, 1]], { shade });
+    }
+    const [x, y, z] = b.head(0.5, 164.4, 0.4).p;
+    // Three thick turns.
+    for (const [dy, r, shade] of [[3.6, 0.84, 1], [0, 1, 0.94], [-3.6, 0.84, 0.88]] as const) {
+      strand(s, [-1, -0.6, 0, 0.6, 1].map((k): Vec3 => [x + k * 8.6 * r, y + dy - Math.abs(k) * dy * 0.3, z - 3.6 * r * (1 - k * k * 0.9) - 0.4]), [[1.1, 1.1], [2.5, 2.3], [2.9, 2.9], [2.5, 2.3], [1.1, 1.1]], [0, 1, 0], { shade });
+    }
+  },
   'hair.spiky': (s, b, hat) => {
     cap(s, b, { back: 161, grow: hat ? 0.7 : 1.4 });
     bangs(s, b, [[-0.12, -0.17, 169.6, 2.7], [-0.03, -0.075, 170.6, 2.6], [0.05, 0.03, 169.8, 2.8], [0.13, 0.17, 169.4, 2.6]], hat);

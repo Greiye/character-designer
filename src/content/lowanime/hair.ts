@@ -119,6 +119,15 @@ function flowing(m: PsxMesh, joints: Joint[], end: number, wide: number): void {
   curtain(m, [[181, 6.6, 9, 0.45], [172.6, 10.1, 12.4, 0.38], [160, 10.8, 12.8, 0.38], [mid, wide, 14.6, 0.6], [end, wide * 0.94, 14, 0.66]], (r) => w[r]!);
 }
 
+/** A faceted ball of wound-up hair. */
+function bun(m: PsxMesh, at: Vec3, size: Vec3): void {
+  m.loft([-0.94, -0.5, 0.1, 0.62, 0.96].map((k, r) => Array.from({ length: 9 }, (_, i): Vertex => {
+    const a = (i / 8) * Math.PI * 2;
+    const flat = Math.sqrt(1 - k * k);
+    return { p: [at[0] + Math.sin(a) * flat * size[0], at[1] + k * size[1], at[2] + Math.cos(a) * flat * size[2]], t: spot(LOCKS.cap, i / 8, 0.16 + 0.17 * (4 - r)), w: ON_HEAD };
+  })));
+}
+
 const STYLES: Record<string, { rim: Rim; draw: Style; size?: Vec3 }> = {
   'hair.crop': { rim: SHORT, draw: (m) => { fringe(m, 170); sides(m, 165.6, 4.6); } },
   'hair.layered': { rim: SHORT, draw: (m) => { fringe(m, 168.6, 78, 0.5); sides(m, 162.6, 5.4); spikes(m, [[126, 4, 7], [180, -8, 7]]); } },
@@ -141,6 +150,14 @@ const STYLES: Record<string, { rim: Rim; draw: Style; size?: Vec3 }> = {
       curtain(m, [[174, 8.8, 10.6, 0.56], [164, 10.6, 12, 0.54], [154.6, 11, 11.6, 0.54]]);
       for (const s of [1, -1]) lock(m, LOCKS.side, [[2 * s, 182.4, 6.2], [7.4 * s, 176.4, 8.2], [8.6 * s, 157, 5.6]], [5, 5, 4.6], [0.66 * s, 0.2, -0.72]);
       spikes(m, [[180, 18, 8]], 4.6);
+    },
+  },
+  // Parted in the middle, a lock to each cheek and a full bun at the nape.
+  'hair.updo': {
+    rim: LONG,
+    draw: (m) => {
+      for (const s of [1, -1]) lock(m, LOCKS.side, [[0.4 * s, 183, 6.4], [4.6 * s, 178.4, 11.4], [8.4 * s, 169, 9.4], [7.9 * s, 157.6, 8.4]], [4.4, 6.4, 5.4, 3], [0.8 * s, 0.2, -0.56]);
+      bun(m, [0, 163.4, -14], [9.2, 7.4, 6]);
     },
   },
   // A straight fringe, long hair, and a lock tied up on each side.
@@ -166,7 +183,7 @@ export const DOLL_HAIR: readonly string[] = Object.keys(STYLES);
 /** Would stick out through a hat. */
 const UPRIGHT = ['hair.crop', 'hair.layered', 'hair.spiky', 'hair.afro'];
 /** Hair falls over the forehead and shades it. */
-export const FRINGED = (id: string | null): boolean => !!id && !['hair.buzz', 'hair.afro', 'hair.halfup'].includes(id);
+export const FRINGED = (id: string | null): boolean => !!id && !['hair.buzz', 'hair.afro', 'hair.halfup', 'hair.updo'].includes(id);
 /** Ears show beside it. */
 export const EARS_OUT: readonly (string | null)[] = [null, 'hair.buzz', 'hair.halfup'];
 
