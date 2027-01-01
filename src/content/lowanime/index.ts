@@ -25,6 +25,8 @@ export const lowAnimePack: ThreePack = paintedPack({
   hair: DOLL_HAIR,
   headScale: 1,
   headDrop: 0.042,
+  // About six heads tall, like the swimmer she is measured from.
+  heads: { 'body.female-swimmer': 1.3 },
   onHead: onDoll,
   hard: true,
   faceSize: FACE_PIXELS,

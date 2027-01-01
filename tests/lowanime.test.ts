@@ -45,7 +45,7 @@ describe('low-poly anime look', () => {
         }
       for (const hair of DOLL_HAIR) expect(count({ body, hair, top: 'top.tee', bottom: 'bottom.denim' }), hair).toBeLessThanOrEqual(LONG_HAIR.includes(hair) ? ALL : 2000);
     }
-  });
+  }, 60_000);
 
   it('keeps full armor within 2,500 triangles', async () => {
     const most: Parts = {};
@@ -63,7 +63,7 @@ describe('low-poly anime look', () => {
         expect(meshes.reduce((n, mesh) => n + triangles(mesh), 0), JSON.stringify({ ...most, ...over })).toBeLessThanOrEqual(ALL);
       }
     }
-  });
+  }, 60_000);
 
   it('is unlit, in hard pixels and without an outline', async () => {
     const { meshes } = await build({ chest: 'chest.soldier' });

@@ -310,7 +310,9 @@ export class PaintedFace {
   finish(middle: THREE.Vector3, limit: number): void {
     const { laid, rest, maker } = this;
     const { size } = rest;
-    const pixelated = (laid.material as Lit).map?.magFilter === THREE.NearestFilter;
+    const map = (laid.material as Lit).map;
+    const pixelated = map?.magFilter === THREE.NearestFilter;
+    const sampling = { pixelated, far: pixelated ? map.minFilter : undefined };
     const [roughness, metalness] = shine(laid.material);
     const holes = rest.pixels.some((v, i) => i % 4 === 3 && v < 128);
     const look = { roughness, metalness, side: sideOf(laid), alphaTest: holes ? 0.5 : 0 };
@@ -344,7 +346,7 @@ export class PaintedFace {
       gone.set(name, changed);
     }
 
-    const base = maker.standard({ map: textureOf(canvasOf(rest), { pixelated }), ...look }, laid.name.replace(/\W+/g, '_'));
+    const base = maker.standard({ map: textureOf(canvasOf(rest), sampling), ...look }, laid.name.replace(/\W+/g, '_'));
     const still = part(laid, (t) => !moving.has(t));
     if (still) maker.out.push({ piece: still, material: base });
     if (!moving.size) return;
@@ -377,7 +379,7 @@ export class PaintedFace {
       return own ? [{ piece: onTile(own, i + 1), names: [name] }] : [];
     });
     const swaps = new Map([...gone].map(([name, set]) => [name, new Set([...set].map((t) => slot.get(t)!))]));
-    maker.out.push({ piece: swapped(onTile(face, 0), swaps, extras, middle), material: maker.standard({ map: textureOf(canvas, { pixelated }), ...look }, 'face') });
+    maker.out.push({ piece: swapped(onTile(face, 0), swaps, extras, middle), material: maker.standard({ map: textureOf(canvas, sampling), ...look }, 'face') });
   }
 }
 

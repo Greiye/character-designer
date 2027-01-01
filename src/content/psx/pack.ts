@@ -52,6 +52,8 @@ export interface PaintedLook {
   /** The size of the head against the rig's, and how many meters lower it sits. */
   headScale: number;
   headDrop: number;
+  /** How much larger the head is on some bodies. */
+  heads?: Record<string, number>;
   /** Takes the light its own way; the picture is cut out where it is see-through. */
   material(map: THREE.Texture | null): THREE.Material;
   paintBody(ctx: Ctx, colors: PsxColors, outfit: Outfit): void;
@@ -193,7 +195,7 @@ function build(look: PaintedLook, ctx: BuildContext, id: string): THREE.Object3D
     at.set(name, position);
     springs.push(bone);
   }
-  byName.get('head')!.scale.setScalar(look.headScale);
+  byName.get('head')!.scale.setScalar(look.headScale * (look.heads?.[id] ?? 1));
   const bones = [...own.bones, ...springs];
   const skeleton = new THREE.Skeleton(bones, bones.map((b) => new THREE.Matrix4().makeTranslation(at.get(b.name)!.clone().negate())));
   const names = bones.map((b) => b.name);
@@ -291,7 +293,7 @@ export function paintedPack(look: PaintedLook): ThreePack {
   return {
     registry: 'placeholder',
     renderer: 'three',
-    camera: { position: [0, 1.15, 4.6], target: [0, 0.95, 0], fov: 30, minDistance: 0.6, head: { position: [0.25, high(1.68), 1.35], target: [0, high(1.65), 0] } },
+    camera: { position: [0, 1.15, 4.6], target: [0, 0.95, 0], fov: 30, minDistance: 0.6, head: { position: look.onHead ? [0.19, high(1.68), 1] : [0.25, high(1.68), 1.35], target: [0, high(1.65), 0] } },
     anchors,
     icons,
     stature: raceStature,
