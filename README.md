@@ -28,7 +28,7 @@ npm run build      # typecheck + demo build to dist/demo
 npm run build:lib  # ESM library to dist/lib + types to dist/types
 ```
 
-The demo opens in the stylized look; the list on the left (**3D Stylized**, **3D Anime/Vroid**, **3D Low Poly**, **3D Low Poly Anime**, **3D Pixel** for the PSX look, **Unstandardized Models** for finished models of other artists, **2D Vector Portrait Live2D** and **2D Pixel** for the sprites) switches the view of the same character (drag to orbit; in the portrait too, dragging sideways turns the figure all the way round, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
+The demo opens in the stylized look; the list on the left (**3D Stylized**, **3D Anime/Vroid**, **3D Low Poly**, **3D Low Poly Anime**, **3D Pixel** for the PSX look, **Unstandardized Models** for finished models, **2D Vector Portrait Live2D** and **2D Pixel** for the sprites) switches the view of the same character (drag to orbit; in the portrait too, dragging sideways turns the figure all the way round, **Close-up** for the face). Your current character autosaves to `localStorage`, and **Undo** steps back through every change, Reset and Randomize included.
 
 ## Use it from another project
 
@@ -331,6 +331,7 @@ The **Unstandardized Models** section shows finished GLB models exactly as their
 - Changes are kept in the browser per file, with undo and redo. **Save model (.glb)** and **Save texture (.png)** write them out; `patch.ts` leaves everything else in the GLB as it was.
 - `renderer-models` exports `ModelParts`, `Paper` and the rest for other apps; `ModelRenderer` has `reshape`, `openPapers`, `pick` and `edited`.
 
+- **Nagi** (`public/models/nagi`, 10 MB): an original anime girl made for this project in Blender, with idle, walk and wave.
 - **Planned, not listed yet:** [Little Red (version 2)](https://sketchfab.com/3d-models/little-red-version-2-07364e40b9824c65b5ddc2683cf7e82f) by fangzhangmnm and [Detective Girl](https://sketchfab.com/3d-models/detective-girl-434581dbb7a84abf9cc86b5da4db6eec) by borobon, both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) unchanged, for `public/models/little-red` and `public/models/detective-girl`. Credit the authors when you share them. They are not in the library build. Their files are not in yet: put them there and set `here: true` in `src/demo/models.ts`.
 - **Your own:** **Add model (.glb)** keeps a file in the browser (IndexedDB). Author and license show under the preview when the file names them, as Sketchfab's downloads do. Files packed with Draco, Meshopt or KTX2 don't open.
 - **To ship another one:** put the GLB with its license in `public/models/<id>/` and add it to `CREDITED` with `here: true` in `src/demo/models.ts`.
