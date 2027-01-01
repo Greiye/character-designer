@@ -28,7 +28,7 @@ describe('armor', () => {
       const s = forge(id, body);
       expect(s.corners, id).toBeGreaterThan(0);
       expect(s.position.every((v) => Number.isFinite(v) && Math.abs(v) < 200), id).toBe(true);
-      const weight = s.geometry(HUMANOID_BONES).getAttribute('skinWeight');
+      const weight = s.geometry([...HUMANOID_BONES, ...s.joints.map((j) => j.name)]).getAttribute('skinWeight');
       for (let i = 0; i < weight.count; i++) expect(weight.getX(i) + weight.getY(i) + weight.getZ(i) + weight.getW(i), id).toBeCloseTo(1, 4);
     }
   });
@@ -56,6 +56,7 @@ describe('armor', () => {
         expect(worn.length, set).toBeGreaterThan(3);
         expect(worn.reduce((n, id) => n + forge(id, body).corners / 3, 0), `${set} on ${body}`).toBeLessThan(3600);
       }
+      expect((forge('back.salvager', body).corners + forge('belt.tools', body).corners) / 3, `scavenger on ${body}`).toBeLessThan(3600);
     }
   });
 

@@ -18,9 +18,10 @@ const registry = new PartRegistry(placeholderRegistry);
 const bare = createCharacter(registry);
 const soldier = applySet(registry, bare, 'soldier');
 const cracked = applySet(registry, bare, 'cracked');
+const scavenger = applySet(registry, bare, 'scavenger');
 const piecesOf = (c: CharacterData) => registry.parts.filter((p) => c.parts[p.slot] === p.id).flatMap((p) => p.pieces ?? []);
 /** Every set with pieces, and what it is made of. */
-const SETS = [['soldier', soldier, piecesOf(soldier)], ['cracked', cracked, piecesOf(cracked)]] as const;
+const SETS = [['soldier', soldier, piecesOf(soldier)], ['cracked', cracked, piecesOf(cracked)], ['scavenger', scavenger, piecesOf(scavenger)]] as const;
 const takeOff = (from: CharacterData, ...ids: string[]): CharacterData => ids.reduce((c, id) => setPiece(registry, c, id, false), from);
 const without = (...ids: string[]) => takeOff(soldier, ...ids);
 

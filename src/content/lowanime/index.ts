@@ -30,5 +30,6 @@ export const lowAnimePack: ThreePack = paintedPack({
   paintScalp,
   drawFace: drawDollFace,
   worn: wornMesh,
+  cheeks: 1.16,
   over: (meshes) => meshes.map(outline),
 });

@@ -19,7 +19,7 @@ import { ease, torsoAt, trunk, type TorsoTable } from './shapes';
 import { dressTorso, outfitOf } from './wear';
 
 const ARMOR_SLOTS = ['chest', 'shoulders', 'arms', 'belt', 'legs', 'back'] as const;
-const HEAD_SLOTS = ['hat', 'glasses', 'earrings'] as const;
+const HEAD_SLOTS = ['mask', 'hat', 'glasses', 'earrings'] as const;
 const NECKWEAR = ['neck.pendant', 'neck.choker'];
 /** Slots whose parts are in this mesh; `race` and `neck` are only partly. */
 export const WORN_SLOTS = [...ARMOR_SLOTS, ...HEAD_SLOTS] as const;
@@ -41,7 +41,8 @@ const FIT: Record<string, { by: Vec3; move: Vec3 }> = {
 const PADS = [3, 3.2] as const;
 const NECK_DROP = 3.6;
 
-export function wornSculpt(character: CharacterData, reshape: Shaping['reshape']): Sculpt {
+/** `cheeks`: how much wider masks are in a look with a fuller face. */
+export function wornSculpt(character: CharacterData, reshape: Shaping['reshape'], cheeks = 1): Sculpt {
   const { parts } = character;
   const s = new Sculpt();
   const body = new Body(reshape);
@@ -75,7 +76,7 @@ export function wornSculpt(character: CharacterData, reshape: Shaping['reshape']
     const [from, joints] = [s.corners, s.joints.length];
     gear(s, body, id);
     accessory(s, id, character);
-    const { by, move } = FIT[slot === 'earrings' ? slot : id] ?? { by: [NARROW, 1, 1], move: [0, 0, 0] };
+    const { by, move } = FIT[slot === 'earrings' ? slot : id] ?? { by: [NARROW * (slot === 'mask' ? cheeks : 1), 1, 1], move: [0, 0, 0] };
     for (let i = from * 3; i < s.corners * 3; i++) s.position[i] = s.position[i]! * by[i % 3]! + move[i % 3]!;
     for (const joint of s.joints.slice(joints)) joint.at = joint.at.map((v, i) => v * by[i]! + move[i]!) as Vec3;
   }

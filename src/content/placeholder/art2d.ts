@@ -834,6 +834,77 @@ const ACCESSORIES: Record<string, Part2DAsset> = {
       ),
     ],
   },
+  'hat.flaps': {
+    layers: [
+      layer(
+        fill('M 142 236 C 132 62 380 62 370 236 L 376 372 L 338 372 L 330 250 Q 256 200 182 250 L 174 372 L 136 372 Z') +
+          mirrored(ink('M 160 200 Q 152 250 153 340', LIGHT, 6)) + ink('M 256 104 V 130', SHADE),
+        Z.HEAD_ACCESSORY,
+        'armor',
+      ),
+      layer(
+        mirrored(`<path d="M 166 236 Q 180 226 190 240 L 186 372 H 168 Z" fill="#d9ccb0" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`) +
+          `<path d="M 166 226 L 178 138 Q 256 106 334 138 L 346 226 Q 256 180 166 226 Z" fill="#d9ccb0" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>` +
+          [200, 228, 256, 284, 312].map((x) => `<path d="M ${x} 150 q 4 8 0 16" fill="none" stroke="#b9a98a" stroke-width="4" stroke-linecap="round"/>`).join(''),
+        Z.HEAD_ACCESSORY,
+      ),
+      layer(mirrored(fill('M 149 370 h 12 v 40 h -12 Z', BASE, 3)), Z.HEAD_ACCESSORY, 'straps'),
+      layer(`<circle cx="256" cy="140" r="8" fill="${BASE}" stroke="${LINE}" stroke-width="3"/>`, Z.HEAD_ACCESSORY, 'accent'),
+    ],
+  },
+  'hat.boonie': {
+    layers: [
+      layer(
+        fill('M 84 228 Q 128 180 256 180 Q 384 180 428 228 Q 400 242 360 232 Q 256 206 152 232 Q 112 242 84 228 Z', LIGHT) +
+          fill('M 160 206 C 158 120 172 92 196 86 Q 256 76 316 86 C 340 92 354 120 352 206 Q 256 180 160 206 Z') + ink('M 190 104 Q 256 92 322 104', SHADE) + ink('M 104 224 Q 168 196 256 196 Q 344 196 408 224', SHADE, 3),
+        Z.HEAD_ACCESSORY,
+        'armor',
+      ),
+      layer(fill('M 160 200 L 161 166 Q 256 142 351 166 L 352 200 Q 256 176 160 200 Z') + [196, 236, 276, 316].map((x) => ink(`M ${x} 158 v 24`, LIGHT, 5)).join(''), Z.HEAD_ACCESSORY, 'straps'),
+      layer(fill('M 300 158 l 30 6 v 22 l -30 -6 Z', BASE, 3), Z.HEAD_ACCESSORY, 'accent'),
+    ],
+  },
+  'glasses.goggles': {
+    layers: [
+      layer(mirrored(fill('M 150 252 L 180 250 V 284 L 152 282 Z')), Z.HEAD_ACCESSORY - 0.5, 'straps'),
+      layer(
+        `<path d="M 244 264 h 24 v 12 h -24 Z" fill="#8b8a84" stroke="${INK}" stroke-width="4"/>` + mirrored(`<ellipse cx="210" cy="269" rx="42" ry="36" fill="#8b8a84" stroke="${INK}" stroke-width="4"/>`),
+        Z.HEAD_ACCESSORY - 0.5,
+      ),
+      layer(
+        mirrored(`<ellipse cx="210" cy="269" rx="31" ry="26" fill="${BASE}" stroke="${LINE}" stroke-width="4"/>`) + [190, 282].map((x) => ink(`M ${x + 14} 252 L ${x} 280`, LIGHT, 7)).join(''),
+        Z.HEAD_ACCESSORY - 0.5,
+        'accent',
+      ),
+    ],
+  },
+  'mask.respirator': {
+    layers: [
+      layer(mirrored(fill('M 160 306 L 206 318 L 204 332 L 166 322 Z', BASE, 3)), Z.FACE_ACCESSORY + 0.5, 'straps'),
+      layer(`<path d="M 256 296 C 288 298 316 314 320 330 C 316 358 288 382 256 382 C 224 382 196 358 192 330 C 196 314 224 298 256 296 Z" fill="#3a3b3e" stroke="${INK}" stroke-width="4"/>`, Z.FACE_ACCESSORY + 0.5),
+      layer(mirrored(`<ellipse cx="204" cy="350" rx="23" ry="26" fill="${BASE}" stroke="${LINE}" stroke-width="4"/>`) + `<circle cx="256" cy="340" r="17" fill="${BASE}" stroke="${LINE}" stroke-width="4"/><circle cx="256" cy="340" r="8" fill="${DEEP}"/>`, Z.FACE_ACCESSORY + 0.5, 'armor'),
+      layer(mirrored(`<ellipse cx="203" cy="351" rx="14" ry="17" fill="${BASE}" stroke="${LINE}" stroke-width="3"/>`), Z.FACE_ACCESSORY + 0.5, 'accent'),
+    ],
+  },
+  'mask.gaiter': {
+    layers: [
+      layer(
+        fill('M 158 310 Q 206 300 256 290 Q 306 300 354 310 Q 352 352 312 388 L 316 430 Q 256 456 196 430 L 200 388 Q 160 352 158 310 Z') +
+          ink('M 162 322 Q 210 312 256 302 Q 302 312 350 322', SHADE, 3) + ink('M 204 386 Q 250 406 308 382') + ink('M 202 410 Q 262 418 312 404'),
+        Z.FACE_ACCESSORY + 0.5,
+        'accent',
+      ),
+    ],
+  },
+  'mask.bandana': {
+    layers: [
+      layer(
+        fill('M 158 308 Q 206 300 256 290 Q 306 300 354 308 Q 352 336 340 348 L 256 440 L 172 348 Q 160 336 158 308 Z') + ink('M 182 346 L 256 424 L 330 346', LIGHT) + mirrored(ink('M 172 316 Q 206 322 226 346')),
+        Z.FACE_ACCESSORY + 0.5,
+        'accent',
+      ),
+    ],
+  },
   'glasses.shades': {
     layers: [
       layer(
@@ -966,6 +1037,7 @@ export const placeholderPack2D: Layered2DPack = {
     body: { x: 0, y: 100, w: 512, h: 668 },
     hat: { x: 56, y: 0, w: 400, h: 320 },
     glasses: { x: 146, y: 206, w: 220, h: 120 },
+    mask: { x: 146, y: 266, w: 220, h: 180 },
     earrings: { x: 126, y: 226, w: 260, h: 130 },
     neck: { x: 146, y: 330, w: 220, h: 200 },
   },

@@ -216,8 +216,8 @@ export class Sculpt {
       if ((node as THREE.Mesh).isMesh) {
         const g = geometry.index ? geometry.toNonIndexed() : geometry;
         const p = g.getAttribute('position');
-        const { tintChannel, shade } = (material as THREE.Material).userData as { tintChannel?: string; shade?: number };
-        const paint: Paint = { ...(tintChannel ? { tint: tintChannel, shade } : { color: `#${(material as THREE.MeshBasicMaterial).color.getHexString()}` }), tile };
+        const { tintChannel, shade, tile: own } = (material as THREE.Material).userData as { tintChannel?: string; shade?: number; tile?: TileName };
+        const paint: Paint = { ...(tintChannel ? { tint: tintChannel, shade } : { color: `#${(material as THREE.MeshBasicMaterial).color.getHexString()}` }), tile: own ?? tile };
         this.piece(() => {
           for (let i = 0; i < p.count; i += 3) {
             const [a, b, c] = [0, 1, 2].map((k): Corner => ({ p: at(new THREE.Vector3().fromBufferAttribute(p, i + k)), w: [[holder, 1]] }));

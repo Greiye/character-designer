@@ -4,6 +4,7 @@ import { bodySurface, seeBody, type BodyLook } from './body';
 import type { HairMotion } from './hair';
 import { EAR_Z, EYE_Y, headSurface } from './face';
 import { CX, INK, clothRamp, hairRamp, ellipse, fill, inside, pen, poly, rgba, stroke, vertical, type Ctx, type Ramp, type Pt, type Shape } from './kit';
+import { drawBoonie, drawFlaps, drawGoggles } from './scavenger';
 import { Seen, curve, onto, project, viewAt, type Surface, type Vec3, type View } from './space';
 
 const X = (s: number, o: number) => CX + s * o;
@@ -121,6 +122,7 @@ export function drawEarrings(ctx: Ctx, c: CharacterData, m: HairMotion, view: Vi
 export function drawGlasses(flat: Ctx, c: CharacterData, b: BodyLook, view: View): void {
   const id = c.parts.glasses;
   if (!id) return;
+  if (id === 'glasses.goggles') return drawGoggles(flat, c, b, view);
   const r = clothRamp(c.tints.accent!);
   const shades = id === 'glasses.shades';
   const y = EYE_Y + 6;
@@ -197,6 +199,8 @@ export function drawHat(ctx: Ctx, c: CharacterData, b: BodyLook, facing: View): 
   const turned = id === 'hat.capBack';
   const view = turned ? viewAt(facing.yaw + Math.PI, -facing.pitch) : facing;
   if (!id) return;
+  if (id === 'hat.flaps') return drawFlaps(ctx, c, view);
+  if (id === 'hat.boonie') return drawBoonie(ctx, c, view);
   const r = clothRamp(c.tints.accent!);
   if (id === 'acc.headband') {
     // Over the head from ear to ear, lying on the hair a little in front of the crown.

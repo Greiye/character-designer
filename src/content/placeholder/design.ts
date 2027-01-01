@@ -3,6 +3,7 @@
  * and then fitted onto the head of a body. Shared by the 3D looks.
  */
 import * as THREE from 'three';
+import type { CharacterData } from '../../core';
 import type { BuildContext, ProceduralBinding, ThreeBinding } from '../../renderers/three/types';
 
 export const HEAD_Y = 1.72;
@@ -106,3 +107,15 @@ export function fitted(binding: ThreeBinding, fit: Fit, anchorFrom?: THREE.Vecto
     },
   };
 }
+
+/** For baking parts into a low-poly mesh: they tag their materials like any pack's, and the sculptor reads the tags. */
+export const tagging = (character = {} as CharacterData): BuildContext => ({
+  character,
+  faceMaterial: () => new THREE.MeshBasicMaterial(),
+  textureMaterial: () => new THREE.MeshBasicMaterial(),
+  material: (channel, options = {}) => {
+    const material = new THREE.MeshBasicMaterial({ color: options.color ?? '#ffffff' });
+    if (channel) Object.assign(material.userData, { tintChannel: channel, shade: options.shade ?? 1 });
+    return material;
+  },
+});

@@ -164,7 +164,7 @@ Defined in `src/core/types.ts`, with a JSON Schema in `schema/character.v3.schem
              "top": "top.field", "bottom": "bottom.cargo", "shoes": "shoes.boots", "gloves": null,
              "chest": "chest.soldier", "shoulders": null, "arms": null, "belt": "belt.soldier", "legs": null, "back": null,
              "body": "body.slim",
-             "hat": null, "glasses": "acc.glasses", "earrings": "earrings.studs", "neck": null },
+             "hat": null, "glasses": "acc.glasses", "mask": null, "earrings": "earrings.studs", "neck": null },
   "piecesOff": ["chest.back"],
   "tints": { "skin": "#e0b08f", "hair": "#c0392b", "eyes": "#3f8f6b",
              "outfitPrimary": "#1e272e", "outfitSecondary": "#c9a227", "accent": "#c0392b" },
@@ -252,7 +252,7 @@ new Designer(element, { registry, renderers, skin: { ...PLACEHOLDER_SKIN, draw: 
 
 ## Accessories and attach points
 
-Accessories have one slot per area: `hat`, `glasses`, `earrings`, `neck`. Each 3D accessory is built under an attach point from the pack's `anchors` (`crown`, `eyes`, `head`, `neck`; `earL`, `earR` and `back` are there too). Games can parent their own objects to the same points with `renderer.anchor('crown')`, or take the whole figure with `renderer.object`.
+Accessories have one slot per area: `hat`, `glasses`, `mask`, `earrings`, `neck`. A mask covers the mouth, hides tusks, and a beard goes inside it. Each 3D accessory is built under an attach point from the pack's `anchors` (`crown`, `eyes`, `head`, `neck`; `earL`, `earR` and `back` are there too). Games can parent their own objects to the same points with `renderer.anchor('crown')`, or take the whole figure with `renderer.object`.
 
 ## Personality roll tables
 
@@ -388,10 +388,11 @@ Any piece goes with any other. Armor is looks only, like stats.
 - **Laced coat and plate suit:** `top.laced` (open neck, puffed sleeves, a corset and tails) and `top.plates` (breastplate, gorget, layered shoulders, bracers, hip plates and greaves over dark cloth) show in every view. Skirts take the place of the tails and hip plates, and a piece of armor of its own takes the place of the suit's. In low poly they are in `src/content/lowpoly/craft.ts`, with the apron.
 - **Sweater and midi skirt:** a ribbed sweater, a pleated midi skirt and penny loafers (`store.applySet('knit')`), worn by the built-in character Mira. Every look draws them; the portrait stops above the skirt. In Stylized and Anime the skirt is `PLEATED` in `stylized/cuts.ts`: a grid drawn taut around the hips, so its pleats fall straight on any body.
 - **School uniform:** an open cardigan over a white shirt with a striped bow, a knee-length pleated plaid skirt with shorts under it, knee socks and loafers. `store.applySet('school')` puts it on; the whole character, with the `hair.sidetails` hair and `eyes.anime` eyes, is Alice (low poly). The PSX and low-poly looks draw these parts (the eyes only PSX); the other views show their stand-ins. They are in `src/content/alice`, adapted from [Alice Chan (Uniform ver)](https://hub.vroid.com/en/characters/8722809851642259362/models/3746498118724430196) by edisonlee55, and are **CC BY-SA 4.0**, not CC0: credit the author and keep them under the same license when you share them. They have the tag `cc-by-sa` and Randomize never picks them. See `src/content/alice/LICENSE.txt`.
+- **Scavenger:** salvaged gear over the field jacket, cargo pants and boots: an ear-flap cap, goggles, a respirator, a tool belt and the salvager backpack. `store.applySet('scavenger')` puts it on, and `scavenger-dust` and `scavenger-frost` are the same in other colors, each muted with one `accent`. The boonie hat, neck gaiter and bandana go with it. The blanket roll, antenna radio, canteen, gas canister and charm on the backpack, and the flashlight, rope coil and thigh pouch on the belt, come off one by one. A long skirt leaves no room for the thigh pouch. Every look draws them. The models are in `src/content/scavenger`, built once for all 3D looks: smooth for Stylized and Anime, where `stylized/gear.ts` fits them to the body, and coarse for low poly, which the PSX and low-poly anime looks share. The portrait's drawings are in `portrait/scavenger.ts`.
 - **Bare tops:** `top.none` is a bare chest. Female bodies always have at least a swim top, also under the open shirt and the tied top; `isFemale(parts)` in `src/content/placeholder/bodies.ts` decides that for every look.
 
 - **Sets** (`sets` in the registry) put on several parts, and their colors, in one tap: `store.applySet('soldier')`. A character only stores its parts, so a set can change later without touching saves. A set can also empty slots, like `no-armor`.
-- **Single pieces:** the Armor tab has a switch for every piece: left and right shoulder, elbow, forearm and knee, front, back and belly plates, left and right pouches. A part lists them as `pieces`, and the character stores only the ones left off, as `piecesOff`, so older files keep everything on. In code: `store.setPiece('shoulders.left', false)`. Left and right are the character's own. The vest and the belt are a `base`: taking them off takes off what sits on them. Picking a part, a set or Randomize puts all pieces on.
+- **Single pieces:** the Armor tab has a switch for every piece: left and right shoulder, elbow, forearm and knee, front, back and belly plates, left and right pouches, and everything that hangs on the salvager backpack and the tool belt. A part lists them as `pieces`, and the character stores only the ones left off, as `piecesOff`, so older files keep everything on. In code: `store.setPiece('shoulders.left', false)`. Left and right are the character's own. The vest, the belts and the backpack are a `base`: taking them off takes off what sits on them. Picking a part, a set or Randomize puts all pieces on.
 - **Adding pieces to a part:** list them in the registry, then leave them out where each look draws the part: `on('…')` in `src/content/humanoid/armor.ts` (low poly), `SIDED` and `dress()` in `src/content/stylized/wear.ts`, and `piece` on a 2D layer.
 - **Renaming or splitting parts:** list the old part id under `retired` with what replaces it. Old files then load without warnings. Slots the file already names win.
 - **Colors:** armor plates use the `armor` channel, straps, pouches and packs use `straps`.
@@ -677,6 +678,7 @@ src/
   content/anime/        anime characters: head, face atlas, hair, shading
   content/stylized/     stylized characters: pack, cage math, materials, skin painting, face scans
   content/skin/         tattoos, scars, freckles, moles and makeup: designs, body chart, shader layer
+  content/scavenger/    scavenger gear for every 3D look: hats, goggles, masks, backpack, tool belt
   content/portrait/     portrait art: faces, hair, clothes, accessories
   content/placeholder/  placeholder registry, SVG art, low-poly 3D pack, face decals, stats, personality tables
   content/stage/        backgrounds, props and scenery

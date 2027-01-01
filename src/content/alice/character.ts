@@ -38,7 +38,7 @@ export const ALICE: PresetDef = {
       ...SCHOOL, race: 'race.human', heritage: null, body: 'body.female-slim',
       hair: 'hair.sidetails', beard: null, eyes: 'eyes.anime', brows: 'brows.soft', mouth: 'mouth.smile',
       hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null,
-      glasses: null, earrings: null, neck: null,
+      glasses: null, mask: null, earrings: null, neck: null,
     },
     tints: { ...SCHOOL_TINTS, skin: '#fde3d2', hair: '#e8a262', eyes: '#3f6fd0' },
     shape: { height: -0.6, shoulders: -0.5, eyeSize: 1, faceWidth: 0.3, jaw: -0.6, proportions: 0.3 },

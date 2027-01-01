@@ -23,6 +23,16 @@ export const CRACKED_TINTS = { armor: '#8c3135', outfitPrimary: '#4d4c4f', outfi
 /** The PSX heroine's clothes and colors. */
 const WAYFARER = { top: 'top.laced', bottom: 'bottom.fitted', shoes: 'shoes.laced', gloves: 'gloves.long', neck: 'acc.scarf' };
 const WAYFARER_TINTS = { outfitPrimary: '#2f6b5e', outfitSecondary: '#d8b25a', pants: '#4a3f52', shoes: '#6e4528', gloves: '#7d5535', straps: '#4d3122', accent: '#c8452f' };
+/** Salvaged gear over the field uniform: everything in it comes off by itself. */
+const SCAVENGER = {
+  ...UNIFORM,
+  hat: 'hat.flaps', glasses: 'glasses.goggles', mask: 'mask.respirator',
+  chest: null, shoulders: null, arms: null, belt: 'belt.tools', legs: null, back: 'back.salvager',
+};
+/** Muted cloth with one accent. */
+const scavengerTints = (coat: string, trousers: string, leather: string, hard: string, accent: string) => ({
+  outfitPrimary: coat, outfitSecondary: leather, pants: trousers, shoes: leather, gloves: leather, straps: leather, armor: hard, accent,
+});
 export const NO_ARMOR = { hat: null, chest: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
 export const VILLAGER = { top: 'top.vest', bottom: 'bottom.patched', shoes: 'shoes.leather', gloves: null, chest: 'chest.apron', hat: null, shoulders: null, arms: null, belt: null, legs: null, back: null };
 export const VILLAGER_TINTS = { outfitPrimary: '#5e4e33', outfitSecondary: '#b3aa92', straps: '#806757', pants: '#6b5346', shoes: '#54402f' };
@@ -90,13 +100,14 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'chest', label: 'Chest', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['armor', 'straps'] },
     { id: 'shoulders', label: 'Shoulders', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['armor'] },
     { id: 'arms', label: 'Arms', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['armor', 'straps'] },
-    { id: 'belt', label: 'Belt', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['straps', 'armor'] },
+    { id: 'belt', label: 'Belt', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['straps', 'armor', 'accent'] },
     { id: 'legs', label: 'Legs', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['armor', 'straps'] },
-    { id: 'back', label: 'Back', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['straps'] },
+    { id: 'back', label: 'Back', category: 'armor', optional: true, emptyChance: 0.8, tintChannels: ['straps', 'armor', 'accent'] },
     { id: 'body', label: 'Body type', category: 'body', groups: BODY_GROUPS, defaultPart: DEFAULT_BODY, tintChannels: ['skin'] },
     // One accessory per area. Each slot hangs off an attach point in the 3D pack.
-    { id: 'hat', label: 'Hat or helmet', category: 'extras', optional: true, tintChannels: ['accent', 'armor'] },
-    { id: 'glasses', label: 'Glasses', category: 'extras', optional: true, tintChannels: ['accent'] },
+    { id: 'hat', label: 'Hat or helmet', category: 'extras', optional: true, tintChannels: ['accent', 'armor', 'straps'] },
+    { id: 'glasses', label: 'Glasses', category: 'extras', optional: true, tintChannels: ['accent', 'straps'] },
+    { id: 'mask', label: 'Mask', category: 'extras', optional: true, emptyChance: 0.85, tintChannels: ['accent', 'armor', 'straps'] },
     { id: 'earrings', label: 'Earrings', category: 'extras', optional: true, tintChannels: ['accent'] },
     { id: 'neck', label: 'Necklace', category: 'extras', optional: true, tintChannels: ['accent'] },
   ],
@@ -230,9 +241,23 @@ export const placeholderRegistry: RegistryDef = {
       { id: 'belt.pouches.left', label: 'Left pouches' },
       { id: 'belt.pouches.right', label: 'Right pouches' },
     ] },
+    { id: 'belt.tools', slot: 'belt', label: 'Tool belt', pieces: [
+      { id: 'tools.belt', label: 'Tool belt', base: true },
+      { id: 'tools.flashlight', label: 'Flashlight' },
+      { id: 'tools.rope', label: 'Rope coil' },
+      { id: 'tools.thigh', label: 'Thigh pouch' },
+    ] },
     { id: 'legs.soldier', slot: 'legs', label: 'Soldier knees', pieces: leftRight('knees', 'Knees') },
     { id: 'legs.tassets', slot: 'legs', label: 'Hip guards', standIn: null, pieces: leftRight('tassets', 'Hip guards') },
     { id: 'back.pack', slot: 'back', label: 'Backpack', pieces: [{ id: 'back.pack', label: 'Backpack', base: true }] },
+    { id: 'back.salvager', slot: 'back', label: 'Salvager backpack', pieces: [
+      { id: 'salvager.pack', label: 'Salvager backpack', base: true },
+      { id: 'salvager.roll', label: 'Blanket roll' },
+      { id: 'salvager.radio', label: 'Antenna radio' },
+      { id: 'salvager.canteen', label: 'Canteen' },
+      { id: 'salvager.canister', label: 'Gas canister' },
+      { id: 'salvager.charm', label: 'Charm' },
+    ] },
 
     ...ALICE_PARTS,
     ...BODY_PARTS,
@@ -245,9 +270,16 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'hat.beanie', slot: 'hat', label: 'Beanie' },
     { id: 'hat.wizard', slot: 'hat', label: 'Pointed hat' },
     { id: 'hat.helmet', slot: 'hat', label: 'Soldier helmet' },
+    { id: 'hat.flaps', slot: 'hat', label: 'Ear-flap cap' },
+    { id: 'hat.boonie', slot: 'hat', label: 'Boonie hat' },
 
     { id: 'acc.glasses', slot: 'glasses', label: 'Round' },
     { id: 'glasses.shades', slot: 'glasses', label: 'Shades' },
+    { id: 'glasses.goggles', slot: 'glasses', label: 'Goggles' },
+
+    { id: 'mask.respirator', slot: 'mask', label: 'Respirator' },
+    { id: 'mask.gaiter', slot: 'mask', label: 'Neck gaiter' },
+    { id: 'mask.bandana', slot: 'mask', label: 'Bandana' },
 
     { id: 'earrings.studs', slot: 'earrings', label: 'Studs' },
     { id: 'earrings.hoops', slot: 'earrings', label: 'Hoops' },
@@ -356,6 +388,9 @@ export const placeholderRegistry: RegistryDef = {
     { id: 'soldier-desert', label: 'Desert soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#cdb88f', '#8f7f5c', '#4f4130') },
     { id: 'soldier-arctic', label: 'Arctic soldier', category: 'armor', parts: SOLDIER, tints: soldierTints('#e8eaec', '#aeb6be', '#5d646c') },
     { id: 'cracked', label: 'Cracked plate', category: 'armor', parts: CRACKED, tints: CRACKED_TINTS },
+    { id: 'scavenger', label: 'Scavenger', category: 'armor', parts: SCAVENGER, tints: scavengerTints('#6f6a4f', '#54503f', '#4a3a2c', '#8c8468', '#d9692b') },
+    { id: 'scavenger-dust', label: 'Dust scavenger', category: 'armor', parts: SCAVENGER, tints: scavengerTints('#a08a66', '#6b5b47', '#5a4030', '#b8a684', '#2f8f8a') },
+    { id: 'scavenger-frost', label: 'Frost scavenger', category: 'armor', parts: SCAVENGER, tints: scavengerTints('#77838c', '#434b54', '#33363b', '#aab1b4', '#d8b02e') },
     { id: 'no-armor', label: 'No armor', category: 'armor', parts: NO_ARMOR },
   ],
   // Up to version 4 one `outfit` slot dressed the whole body.

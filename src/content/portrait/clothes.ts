@@ -6,6 +6,7 @@ import { OUT, X, backCollar, button, garment, piece, tint, type Draw, type Garme
 import { Seen, curve, onto, type Surface, type View } from './space';
 import { drawBodySkin } from './skin';
 import { FORMAL_TOPS } from './formal';
+import { drawSalvage } from './scavenger';
 import { SUMMER_TOPS } from './summer';
 
 /** Crew-neck shirt with a ribbed collar. */
@@ -459,6 +460,8 @@ const caps = (ctx: Ctx, c: CharacterData, b: BodyLook, side: 'front' | 'back'): 
   }
 };
 
+const PACKS = ['back.pack', 'back.salvager'];
+
 /** The pack's own shape, a rounded box behind the shoulders. */
 const packShape = (b: BodyLook): Surface => {
   const w = b.shoulder - 44;
@@ -470,7 +473,7 @@ export function drawArmor(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): 
   const over = seeBody(b, view, 16);
   for (const side of ['back', 'front'] as const) {
     const on = onto(ctx, over, side);
-    if (side === 'front' && c.parts.back === 'back.pack' && c.parts.chest !== 'chest.soldier') {
+    if (side === 'front' && PACKS.includes(c.parts.back ?? '') && c.parts.chest !== 'chest.soldier') {
       const strap = tint(c, 'straps');
       for (const s of [-1, 1]) {
         const a = armpit(b);
@@ -491,7 +494,9 @@ export function drawArmor(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): 
 
 /** The backpack. Call it before the body, or after it when seen from behind. */
 export function drawBackItem(ctx: Ctx, c: CharacterData, b: BodyLook, view: View): void {
-  if (c.parts.back !== 'back.pack') return;
+  if (!PACKS.includes(c.parts.back ?? '')) return;
+  const salvage = c.parts.back === 'back.salvager';
+  if (salvage) drawSalvage(ctx, c, b, view, 'before');
   const r = tint(c, 'straps');
   const seen = new Seen(packShape(b), view);
   const outline = poly(seen.outline(498, 902, 5));
@@ -502,4 +507,5 @@ export function drawBackItem(ctx: Ctx, c: CharacterData, b: BodyLook, view: View
     piece(on, poly([[CX - 96, 700], [CX + 96, 700], [CX + 88, 850], [CX - 88, 850]]), r, () => fill(on, (p) => p.rect(CX - 120, 700, 240, 26), r.light));
     for (const s of [-1, 1]) piece(on, poly([[X(s, 56), 600], [X(s, 74), 600], [X(s, 74), 668], [X(s, 56), 668]]), r);
   });
+  if (salvage) drawSalvage(ctx, c, b, view, 'after');
 }

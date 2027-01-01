@@ -28,7 +28,7 @@ describe('view options', () => {
 
   it('hides hair, gloves, armor and extras, never the body, face or clothes that must be worn', () => {
     expect(hideableSlots(registry).map((s) => s.id)).toEqual([
-      'hair', 'beard', 'gloves', 'chest', 'shoulders', 'arms', 'belt', 'legs', 'back', 'hat', 'glasses', 'earrings', 'neck',
+      'hair', 'beard', 'gloves', 'chest', 'shoulders', 'arms', 'belt', 'legs', 'back', 'hat', 'glasses', 'mask', 'earrings', 'neck',
     ]);
     const character = { ...applySet(registry, createCharacter(registry), 'soldier'), likeness: { id: 'x', name: 'X' } };
     const shown = withHidden(registry, character, ['hair', 'top', 'chest', 'body', 'eyes']);

@@ -14,6 +14,9 @@
  */
 import * as THREE from 'three';
 import type { CharacterData, PieceId } from '../../core';
+import { tagging } from '../placeholder/design';
+import { beltTools, bareThigh, salvagerPack } from '../scavenger/pack';
+import { Kit } from '../scavenger/solids';
 import type { Corner, Paint, Sculpt } from '../lowpoly/sculpt';
 import { HUMANOID_BONES, humanoidWeights, type HumanoidBone } from './rig';
 import { ARM, above, axis, behind, below, clip, frontOf, outside, within, type Plane, type Vec3 } from './planes';
@@ -164,6 +167,16 @@ class Forge {
       const [p, q] = edge;
       for (const [v, by] of [[p, grow], [p, -0.2], [q, grow], [q, grow], [p, -0.2], [q, -0.2]] as const) add(wall, v, by);
     }
+    return this;
+  }
+
+  /** Places an object made in meters, its origin on the body `at` centimeters, turned around the upright axis. */
+  solid(object: THREE.Object3D, bone: HumanoidBone, name: string, at: readonly [number, number, number], turn = 0): this {
+    const lift = this.body.lift[/Leg/.test(bone) ? 'legs' : bone === 'hips' ? 'hips' : 'torso'];
+    const [x, y, z] = this.body.reshape(...at);
+    const away = /Leg/.test(bone) ? [1, 0, 0] : bone === 'hips' ? [Math.sin(turn), 0, Math.cos(turn)] : [0, 0, -1];
+    const place = new THREE.Matrix4().makeRotationY(turn).setPosition((x + away[0]! * lift) / 100, y / 100, (z + away[2]! * lift) / 100);
+    this.out.bake(object, bone, place, name);
     return this;
   }
 
@@ -325,7 +338,21 @@ const SMITHS: Record<string, Smith> = {
     f.plate({ ...pack, at: [10, 121.5, back - 4.6], out: [1, 0, 0], outline: rect(3.4, 6), wall: 3, bevel: 0.8, sides: BOTH, wallLook: STRAP_WALL });
     f.shell({ where: [outside(7.6), within(11), above(122), [0, 0.6, 1, 72]], grow: !parts.chest ? 1.2 : on('chest.front') ? 2.9 : 2.6, look: STRAP_LIGHT, wall: STRAP_WALL });
   },
+  'back.salvager': (f, parts, on) => {
+    const lift = !parts.chest ? 0 : on('chest.back') ? 2.4 : 0.8;
+    f.solid(salvagerPack(kit(), on), 'chest', 'salvager', [0, 128.5, -7.4 - lift]);
+    f.shell({ where: [outside(7.6), within(11), above(122), [0, 0.6, 1, 72]], grow: !parts.chest ? 1.2 : on('chest.front') ? 2.9 : 2.6, look: STRAP_LIGHT, wall: STRAP_WALL });
+  },
+  'belt.tools': (f, parts, on) => {
+    f.shell({ where: [above(96.5), below(101.5), within(22)], grow: 1.3, over: 'hips', look: { ...STRAP, tile: 'belt' }, wall: STRAP_WALL });
+    f.plate({ at: [0, 99, 13.4], out: [0, 0, 1], up: [0, 1, 0], outline: rect(3.4, 2.6), wall: 1, bevel: 0.5, bones: [['hips', 1]], look: PLATE, edge: EDGE, wallLook: PLATE_WALL, sides: [1] });
+    const places = { flashlight: [[11.5, 99, 11], 0.65], rope: [[-17.6, 99, 1], -Math.PI / 2], thigh: [[17.4, 71, 0.4], 0] } as const;
+    for (const { bone, place, object } of beltTools(kit(), on, bareThigh(parts.bottom) ? { x: 0.083, z: 0.088 } : null)) f.solid(object, bone, `tool_${place}`, places[place][0], places[place][1]);
+  },
 };
+
+/** Pieces modeled as solid objects, shared with the stylized look. */
+const kit = (): Kit => new Kit(tagging(), false);
 
 export const HUMANOID_ARMOR: readonly string[] = Object.keys(SMITHS);
 

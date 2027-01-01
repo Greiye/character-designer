@@ -21,16 +21,26 @@ export const slimReady: Promise<void> = (async () => {
 
 /** How far a surface may move, in meters, and what all solid pieces together aim for. */
 const ERROR = 0.014;
+const FACE_ERROR = 0.0035;
 export const WORN_BUDGET = 600;
 
 /** The corners to keep, three to a triangle. */
 export function kept(s: Sculpt): number[] {
   const all = Array.from({ length: s.corners }, (_, i) => i);
-  if (!tool || s.corners / 3 <= 24) return all;
+  if (!tool) return all;
+  // Small things in front of the face keep their shape; the rest shares the budget.
+  const face = all.filter((i) => s.weights[i - (i % 3)]!.every(([bone]) => bone === 'head'));
+  const rest = all.filter((i) => !s.weights[i - (i % 3)]!.every(([bone]) => bone === 'head'));
+  return [...slim(s, rest, WORN_BUDGET, ERROR), ...slim(s, face, 0, FACE_ERROR)];
+}
+
+/** `corners` with fewer triangles: down to `target` of them, as long as no surface moves further than `error`. */
+function slim(s: Sculpt, corners: number[], target: number, error: number): number[] {
+  if (corners.length / 3 <= 24) return corners;
   // Corners in one place and of one color are one point, so edges between colors stay where they are.
   const ids = new Map<string, number>();
   const first: number[] = [];
-  const index = Uint32Array.from(all, (i) => {
+  const index = Uint32Array.from(corners, (i) => {
     const key = `${s.swatch[i]} ${[0, 1, 2].map((n) => Math.round(s.position[i * 3 + n]! * 20)).join()}`;
     if (!ids.has(key)) {
       ids.set(key, first.length);
@@ -39,7 +49,7 @@ export function kept(s: Sculpt): number[] {
     return ids.get(key)!;
   });
   const position = Float32Array.from(first.flatMap((i) => [0, 1, 2].map((n) => s.position[i * 3 + n]! / 100)));
-  const [fewer] = tool.simplify(index, position, 3, Math.min(index.length, WORN_BUDGET * 3), ERROR, ['ErrorAbsolute']);
+  const [fewer] = tool!.simplify(index, position, 3, Math.min(index.length, target * 3), error, ['ErrorAbsolute']);
   return Array.from(fewer, (v) => first[v]!);
 }
 
