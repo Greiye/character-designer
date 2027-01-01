@@ -77,6 +77,13 @@ const spriteExport = async (renderer: SpriteRenderer) => {
 
 /** Kept, so that coming back to an imported model doesn't read the file again. */
 let avatars: ThreePack | null = null;
+let frame: ThreePack | null = null;
+/**
+ * The sections on the page. The others are set aside while the frame of 3D Low Poly Anime is built:
+ * their code stays, and `null` here brings them all back.
+ */
+const SECTIONS: readonly string[] | null = ['low-anime'];
+const shown = <T extends { id: string }>(sections: T[]): T[] => sections.filter((section) => !SECTIONS || SECTIONS.includes(section.id));
 
 const designer = new Designer(document.getElementById('app')!, {
   registry,
@@ -115,7 +122,7 @@ const designer = new Designer(document.getElementById('app')!, {
   },
   // Inside a sandboxed iframe downloads are blocked; use copy and in-page views.
   download: window.self === window.top,
-  renderers: [
+  renderers: shown([
     {
       id: 'stylized',
       label: '3D Stylized',
@@ -143,15 +150,14 @@ const designer = new Designer(document.getElementById('app')!, {
     {
       id: 'low-anime',
       label: '3D Low Poly Anime',
+      // One standard body with outfits cut from finished characters (content/frame).
       create: async () => {
-        const [{ ThreeRenderer }, { lowAnimePack, slimReady }] = await Promise.all([import('../renderers/three'), import('../content/lowanime')]);
-        await slimReady;
-        return onMount(new ThreeRenderer(registry, lowAnimePack, { stage }), attachAnimationTest);
+        const [{ ThreeRenderer }, { framePack }] = await Promise.all([import('../renderers/three'), import('../content/frame')]);
+        return onMount(new ThreeRenderer(registry, (frame ??= await framePack(`${import.meta.env.BASE_URL}frame/`)), { stage }), attachAnimationTest);
       },
       gameExport: async () => {
-        const [{ gameExport3D }, { lowAnimePack, slimReady }] = await Promise.all([import('../export'), import('../content/lowanime')]);
-        await slimReady;
-        return gameExport3D(registry, lowAnimePack, { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'low-anime' });
+        const [{ gameExport3D }, { framePack }] = await Promise.all([import('../export'), import('../content/frame')]);
+        return gameExport3D(registry, (frame ??= await framePack(`${import.meta.env.BASE_URL}frame/`)), { expressions: PLACEHOLDER_EXPRESSIONS, sources: [QUATERNIUS_CLIPS], view: 'low-anime' });
       },
     },
     {
@@ -225,7 +231,7 @@ const designer = new Designer(document.getElementById('app')!, {
       },
       gameExport: (renderer) => spriteExport(renderer as SpriteRenderer),
     },
-  ],
+  ]),
 });
 
 // ---------------------------------------------------------------- animation test panel

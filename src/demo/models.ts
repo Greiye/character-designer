@@ -26,8 +26,11 @@ const CREDITED: Record<string, { name: string; here: boolean; look?: ModelLook; 
     look: { flat: true, backward: true },
     credit: { text: 'Detective Girl by borobon', url: 'https://sketchfab.com/3d-models/detective-girl-434581dbb7a84abf9cc86b5da4db6eec', ...BY },
   },
-  // Mike's own upload. The file names no author or license.
-  'navy-swimmer': { name: 'Navy Swimmer', here: true },
+  'navy-swimmer': {
+    name: 'Navy Swimmer',
+    here: true,
+    credit: { text: 'Low Poly Navy Swimmer by Vault Models', url: 'https://sketchfab.com/3d-models/low-poly-navy-swimmer-rigged-3d-character-7fc033cdf2024cfab3d2db9b995af8de', ...BY },
+  },
 };
 const SHIPPED = Object.fromEntries(Object.entries(CREDITED).filter(([, { here }]) => here));
 

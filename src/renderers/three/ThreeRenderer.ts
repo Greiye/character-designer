@@ -49,7 +49,7 @@ const MAX_DISTANCE = 8;
 const HOVER_EVERY = 80;
 const COMMON_OPTIONS = [
   'idle', 'blink', 'speed', 'hairPhysics', 'hairBounce', 'wind', 'windStrength', 'windDirection',
-  'hidden', 'brightness', 'lightAngle', 'zoom', 'background', 'quality', 'filter', 'outline', 'wireframe',
+  'hidden', 'brightness', 'lightAngle', 'zoom', 'background', 'quality', 'filter', 'outline', 'wireframe', 'bones',
 ] as const satisfies readonly ViewOptionKey[];
 
 interface SlotEntry {
@@ -116,6 +116,8 @@ export class ThreeRenderer implements CharacterRenderer {
   /** Plays the pack's clips on the body's bones. */
   readonly mixer: THREE.AnimationMixer;
   private idleAction: THREE.AnimationAction | null = null;
+  /** The skeleton drawn as lines, for the `bones` view option. */
+  private boneLines: THREE.SkeletonHelper | null = null;
   private currentAction: THREE.AnimationAction | null = null;
   private currentClip: string | null = null;
   /** Resolves the current `play` promise when another clip takes over. */
@@ -234,6 +236,7 @@ export class ThreeRenderer implements CharacterRenderer {
     this.springs.bounce = v.hairBounce;
     if (!v.hairPhysics) this.springs.reset();
     this.pack.setOptions?.(this.root, v);
+    this.showBones();
     this.frameBody();
     if (!v.drag) this.dropGrips();
     if (this.controls) {
@@ -374,7 +377,9 @@ export class ThreeRenderer implements CharacterRenderer {
     if (this.options.controls !== false) {
       const controls = new OrbitControls(this.camera, renderer.domElement);
       controls.target.copy(this.cameraTarget);
-      controls.enablePan = false;
+      // Right-drag (or two fingers) moves the view sideways and up and down.
+      controls.enablePan = true;
+      controls.screenSpacePanning = true;
       controls.minDistance = this.pack.camera?.minDistance ?? 1.5;
       controls.maxDistance = MAX_DISTANCE;
       controls.addEventListener('change', () => {
@@ -607,6 +612,7 @@ export class ThreeRenderer implements CharacterRenderer {
       this.bindWorn();
       this.springs.rebuild();
       this.kickSprings();
+      this.showBones();
     }
     // Live packs add their meshes here, so tints go on afterwards.
     const changed = await this.pack.update?.(this.root, character, this.liveState(character));
@@ -618,6 +624,27 @@ export class ThreeRenderer implements CharacterRenderer {
     this.pack.setOptions?.(this.root, this.view);
     this.applyTints(character);
     await this.updateFace(character, token);
+    this.requestFrame();
+  }
+
+  /** Draws the body's skeleton over it, or takes the drawing away. */
+  private showBones(): void {
+    let hips: THREE.Object3D | undefined;
+    if (this.view.bones) this.root.traverse((node) => (hips ??= (node as THREE.Bone).isBone && node.name === 'hips' ? node : undefined));
+    if (this.boneLines && this.boneLines.root === hips) return;
+    if (this.boneLines) {
+      this.scene.remove(this.boneLines);
+      this.boneLines.dispose();
+      this.boneLines = null;
+    }
+    if (!hips) return;
+    const lines = new THREE.SkeletonHelper(hips);
+    const material = lines.material as THREE.LineBasicMaterial;
+    material.depthTest = false; // through the body
+    material.transparent = true;
+    lines.renderOrder = 10;
+    lines.userData.pick = false;
+    this.scene.add((this.boneLines = lines));
     this.requestFrame();
   }
 
