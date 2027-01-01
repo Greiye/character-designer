@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { vrmFiles } from '../src/content/vrm/files';
 import { readGlb, restingClip } from '../src/renderers/models';
@@ -46,5 +47,21 @@ describe('unstandardized models', () => {
     expect(await files.get(id)).toBeTruthy();
     await files.remove(id);
     expect(await files.list()).toEqual([]);
+  });
+
+  it('keeps the courier to the ultra low poly standard', () => {
+    const file = readFileSync('public/models/courier/courier.glb');
+    const size = file.readUInt32LE(12);
+    const gltf = JSON.parse(file.toString('utf8', 20, 20 + size));
+    const triangles = gltf.meshes.flatMap((m: { primitives: { indices: number }[] }) => m.primitives).reduce((n: number, p: { indices: number }) => n + gltf.accessors[p.indices].count / 3, 0);
+    expect(triangles).toBeLessThanOrEqual(2000);
+    expect(gltf.images).toHaveLength(3);
+    for (const { bufferView } of gltf.images) {
+      const png = 28 + size + (gltf.bufferViews[bufferView].byteOffset ?? 0);
+      expect([file.readUInt32BE(png + 16), file.readUInt32BE(png + 20)]).toEqual([256, 256]);
+    }
+    for (const s of gltf.samplers) expect([s.magFilter, s.minFilter]).toEqual([9728, 9728]);
+    for (const m of gltf.materials) expect(m.extensions).toHaveProperty('KHR_materials_unlit');
+    expect(gltf.animations.map((a: { name: string }) => a.name).sort()).toEqual(['idle_loop', 'walk_loop']);
   });
 });
