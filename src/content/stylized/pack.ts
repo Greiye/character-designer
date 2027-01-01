@@ -42,7 +42,8 @@ import {
   type Morph,
   type Sex,
 } from './human';
-import { HERITAGE, RACES, raceOf, racePieces, raceStature, withRaceShape } from '../placeholder/races';
+import { scavengerGear, packAnchor } from './gear';
+import { HERITAGE, RACES, hidesBeard, raceOf, racePieces, raceStature, withRaceShape } from '../placeholder/races';
 import { curlCloud } from './curls';
 import { hairKnot } from './knot';
 import { raceMeshes, shapeEars } from './race';
@@ -1133,7 +1134,7 @@ class Figure {
       if (style && LOCKS.has(style)) this.addHair('buzz', 'hair:under', 'hair');
       added = true;
     }
-    const beard = this.animeHead ? '' : (parts.beard ?? '');
+    const beard = this.animeHead || hidesBeard(parts) ? '' : (parts.beard ?? '');
     if (beard !== this.beardKey) {
       this.beardKey = beard;
       this.remove('beard');
@@ -1329,7 +1330,7 @@ function anchorsFor(info: BodyInfo): Record<string, [number, number, number]> {
     Object.entries(DESIGN_HEAD.anchors).map(([name, p]) => {
       const fit = name === 'neck' ? f.neck : f.head;
       return [name, v3(p as [number, number, number]).sub(fit.from).multiply(fit.scale).add(fit.to).toArray()];
-    }),
+    }).concat([['back', packAnchor(info)]]),
   );
 }
 
@@ -1564,7 +1565,13 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
     'mouth.smile', 'mouth.neutral', 'mouth.open', 'mouth.smirk',
   ]) parts[id] = { kind: 'texture' };
   const f = fits(wearing(average));
-  Object.assign(parts, headAccessories(f.head), neckParts(human, !!options.anime));
+  Object.assign(parts, headAccessories(f.head, options.anime ? { x: 0.145, dy: -0.005, r: 0.122, strap: 0.06 } : undefined), neckParts(human, !!options.anime), scavengerGear((character) => {
+    const { info, cage } = shapedBody(human, character, !!options.anime);
+    if (!options.anime) return { info, cage };
+    const slim = Float32Array.from(cage);
+    slimBody(info, slim);
+    return { info, cage: slim };
+  }, bodyKey));
   if (options.anime) {
     const { chin, z, size = 1 } = headFrame(average);
     const eyes = anchorsFor(wearing(average)).eyes!;
@@ -1572,7 +1579,7 @@ export function stylizedPack(assets: StylizedAssets, options: StylizedOptions = 
   }
 
   const anchors: Record<string, AnchorDef> = Object.fromEntries(
-    Object.entries(anchorsFor(wearing(average))).map(([k, position]) => [k, { position, bone: k === 'neck' ? 'neck' : 'head' }]),
+    Object.entries(anchorsFor(wearing(average))).map(([k, position]) => [k, { position, bone: k === 'neck' ? 'neck' : k === 'back' ? 'chest' : 'head' }]),
   );
 
   return {

@@ -18,7 +18,7 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
         ...NO_ARMOR, race: 'race.human', heritage: null, body: 'body.female-kori',
         hair: 'hair.swept', beard: null, eyes: 'eyes.narrow', brows: 'brows.straight', mouth: 'mouth.neutral',
         top: 'top.jacket', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: null, belt: 'belt.soldier',
-        glasses: null, earrings: null, neck: null,
+        glasses: null, mask: null, earrings: null, neck: null,
       },
       tints: {
         skin: '#efd3c8', hair: '#b4bcc4', eyes: '#4a5058', outfitPrimary: '#8a7654', outfitSecondary: '#77767c',
@@ -36,7 +36,7 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
       parts: {
         ...CRACKED, race: 'race.human', heritage: null, body: 'body.average',
         hair: 'hair.mane', beard: null, eyes: 'eyes.sharp', brows: 'brows.stern', mouth: 'mouth.neutral',
-        glasses: null, earrings: null, neck: null,
+        glasses: null, mask: null, earrings: null, neck: null,
       },
       tints: { ...CRACKED_TINTS, skin: '#e6bd9c', hair: '#1f1a1c', eyes: '#4a4340' },
       skin: { details: [{ design: 'scar.slash', area: 'face', x: 0.17, y: 0.52, size: 4.5, angle: 35 }] },
@@ -53,7 +53,7 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
         ...NO_ARMOR, race: 'race.human', heritage: null, body: 'body.average',
         hair: 'hair.layered', beard: null, eyes: 'eyes.sharp', brows: 'brows.stern', mouth: 'mouth.neutral',
         top: 'top.coat', bottom: 'bottom.fitted', shoes: 'shoes.boots', gloves: null, belt: null,
-        glasses: null, earrings: null, neck: null,
+        glasses: null, mask: null, earrings: null, neck: null,
       },
       tints: { skin: '#f2d3c2', hair: '#2b2b30', eyes: '#6b7690', outfitPrimary: '#3b4152', outfitSecondary: '#1c1d24', accent: '#8c2f35', pants: '#1d1e25', shoes: '#17171b', straps: '#2a2a31', armor: '#4a4d57' },
     },
@@ -69,7 +69,7 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
         ...NO_ARMOR, race: 'race.human', heritage: null, body: 'body.female',
         hair: 'hair.bob', beard: null, eyes: 'eyes.round', brows: 'brows.soft', mouth: 'mouth.smile',
         top: 'top.sweater', bottom: 'bottom.midi', shoes: 'shoes.penny', gloves: null, belt: null,
-        glasses: null, earrings: null, neck: null,
+        glasses: null, mask: null, earrings: null, neck: null,
       },
       tints: { skin: '#f6b78f', hair: '#3a3032', eyes: '#6e3b24', outfitPrimary: '#636c7c', outfitSecondary: '#4c5566', accent: '#984a3f', pants: '#c9745f', shoes: '#35323a', straps: '#35323a' },
       shape: { height: -0.8 },
@@ -85,7 +85,7 @@ export const PLACEHOLDER_CHARACTERS: PresetDef[] = [
       parts: {
         ...VILLAGER, race: 'race.fiendkin', heritage: null, body: 'body.average',
         hair: 'hair.halfup', beard: 'beard.full', eyes: 'eyes.sleepy', brows: 'brows.straight', mouth: 'mouth.neutral',
-        glasses: null, earrings: null, neck: null,
+        glasses: null, mask: null, earrings: null, neck: null,
       },
       tints: { ...VILLAGER_TINTS, skin: '#9d8bae', hair: '#35323d', eyes: '#f3f0fa' },
     },
@@ -109,7 +109,7 @@ export const aliceChan = (picture?: string): PresetDef => ({
       ...NO_ARMOR, race: 'race.human', heritage: null, body: 'body.female-slim',
       hair: 'hair.twintails', beard: null, eyes: 'eyes.round', brows: 'brows.straight', mouth: 'mouth.smile',
       top: 'top.suit', bottom: 'bottom.skirt', shoes: 'shoes.basic', gloves: null, belt: null,
-      glasses: null, earrings: null, neck: null,
+      glasses: null, mask: null, earrings: null, neck: null,
     },
     tints: {
       skin: '#f8e3d4', hair: '#e0a873', eyes: '#3f63b8', outfitPrimary: '#c9cace', outfitSecondary: '#f7f8fc',

@@ -11,6 +11,7 @@ import { drawArmor, drawBackItem, drawTop } from './clothes';
 import { drawEarrings, drawGlasses, drawHat, drawNeckwear } from './extras';
 import { castHair, drawHairBack, drawHairFront, drawHairTies } from './hair';
 import { drawBeard, drawBlush, drawBrows, drawEars, drawEyes, drawHead, drawMouth, drawNose, drawRacePieces, headOutline, facePose, fitFarEye, mixPose, seeFace, seeHead, type FacePose } from './face';
+import { drawGaiterNeck, drawLenses, drawMask } from './scavenger';
 import { drawFaceDetails, drawNapeSkin } from './skin';
 import { CX, PORTRAIT_SIZE, inside, poly, type Ctx } from './kit';
 import { onto, viewAt } from './space';
@@ -75,6 +76,7 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
   });
   trunk(() => {
     drawBody(ctx, c, body, at, painted);
+    drawGaiterNeck(ctx, c, body, at);
     drawTop(ctx, c, body, at);
     drawArmor(ctx, c, body, at);
     drawNeckwear(ctx, c, body, hair, at);
@@ -85,17 +87,18 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
     const seen = seeHead(c, body, view);
     drawHead(ctx, seen, c, body, (color) => castHair(ctx, c, hair, view, color), painted);
     drawFaceDetails(ctx, c, body, view);
-    drawBeard(ctx, c, body, view);
+    if (!c.parts.mask) drawBeard(ctx, c, body, view);
     const face = onto(ctx, seen, 'front');
     const flat = onto(ctx, calm, 'front');
     drawBlush(face, c, (painted ? f.face.blush : Math.max(0, f.face.blush - 0.3)) * (1 - 0.7 * Math.min(1, body.masc)));
     drawNose(ctx, seen, c, body, painted);
-    drawMouth(face, c, body, f.face, painted);
+    if (!c.parts.mask) drawMouth(face, c, body, f.face, painted);
     drawRacePieces(ctx, c, view, false, true);
     if (view.cos > -0.2) inside(ctx, poly(headOutline(edge)), () => {
       drawEyes(flat, c, body, { face: f.face, blink: f.blink, lookX: f.lookX, lookY: f.lookY, painted, iris: f.iris, lash: f.lash, sparkX: f.sparkX, sparkY: f.sparkY, turn: view.sin, far });
       drawBrows(flat, c, body, f.face, far);
     });
+    drawMask(ctx, c, body, view);
     drawGlasses(ctx, c, body, view);
     drawEars(ctx, c, view, true);
     drawEarrings(ctx, c, hair, view, true);
@@ -122,6 +125,7 @@ export function drawPortrait(ctx: Ctx, character: CharacterData, f: PortraitFram
     ctx.globalAlpha = 0.4;
     drawBrows(onto(ctx, calm, 'front'), c, body, f.face, far);
     ctx.globalAlpha = 1;
+    drawLenses(ctx, c, body, view);
     drawRacePieces(ctx, c, view, true, true);
     drawHat(ctx, c, body, view);
   });
@@ -144,6 +148,7 @@ const CROPS: Record<string, [number, number, number]> = {
   body: [0, 60, 900],
   hat: [120, 0, 660],
   glasses: [250, 180, 400],
+  mask: [250, 280, 400],
   earrings: [510, 320, 200],
   neck: [250, 470, 400],
 };

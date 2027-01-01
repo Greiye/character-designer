@@ -335,7 +335,7 @@ const LAYERED = new Set(Object.values(STYLES).filter((s) => s.locks.some((l) => 
 const styleOf = (c: CharacterData): HairStyle | undefined => (c.parts.hair ? STYLES[c.parts.hair] : undefined);
 
 /** Hats that sit over the head flatten the hair under them. */
-const COVERING = new Set(['hat.cap', 'hat.capBack', 'hat.sun', 'hat.beanie', 'hat.wizard', 'hat.helmet']);
+const COVERING = new Set(['hat.cap', 'hat.capBack', 'hat.sun', 'hat.beanie', 'hat.wizard', 'hat.helmet', 'hat.flaps', 'hat.boonie']);
 export const hatCovers = (c: CharacterData): boolean => COVERING.has(c.parts.hat ?? '');
 
 const hems = new Map<HairStyle, [Curve, Curve]>();

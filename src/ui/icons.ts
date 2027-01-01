@@ -42,6 +42,7 @@ const PARTS: Record<string, string> = {
   back: '<rect x="6" y="7" width="12" height="13" rx="3"/><path d="M9 7V5a3 3 0 0 1 6 0v2M9 14h6"/>',
   hat: '<path d="M7 15V9c0-5 10-5 10 0v6M3 16c5 3 13 3 18 0"/>',
   glasses: '<circle cx="7" cy="13" r="3.5"/><circle cx="17" cy="13" r="3.5"/><path d="M10.5 12.5c1-1 2-1 3 0"/>',
+  mask: '<path d="M5 8c4 1 10 1 14 0v5c0 4-4 7-7 7s-7-3-7-7zM5 9 2 8M19 9l3-1"/><circle cx="12" cy="14" r="2"/>',
   earrings: '<path d="M12 4v4"/><circle cx="12" cy="13.5" r="5.5"/>',
   neck: '<path d="M5 5c0 7 3 10 7 10s7-3 7-10"/><path d="m12 15 2.5 3-2.5 3-2.5-3z"/>',
   poses: '<circle cx="14" cy="5" r="2"/><path d="M5 9l6 1 3-1 5 3M11 10l1 5-4 5M12 15l4 5"/>',

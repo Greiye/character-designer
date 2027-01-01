@@ -3,7 +3,7 @@
  * legs (and pants, shoes, gloves) only has a picture for its option thumbnail.
  */
 import { Z, type LayerDef } from '../../renderers/layered2d/types';
-import { BASE, CX, DEEP, FLARE, LIGHT, LINE, SHADE, layer, mirrored, pair, type BodyShape } from './kit2d';
+import { BASE, CX, DEEP, FLARE, INK, LIGHT, LINE, SHADE, layer, mirrored, pair, type BodyShape } from './kit2d';
 
 const shape = (d: string, fill = BASE, width = 4) =>
   `<path d="${d}" fill="${fill}" stroke="${LINE}" stroke-width="${width}" stroke-linejoin="round"/>`;
@@ -85,6 +85,35 @@ export const ARMOR_2D: Record<string, (body: BodyShape) => LayerDef[]> = {
     return [
       layer(shape(`M ${CX - w} 470 V 384 Q ${CX - w} 366 ${CX - w + 18} 366 H ${CX + w - 18} Q ${CX + w} 366 ${CX + w} 384 V 470 Z`, SHADE), Z.BACK_ITEM, 'straps'),
       layer(mirrored(shape(`M ${x} 408 L ${x - 24} 412 Q ${x - 34} 500 ${x - 40} 590 L ${x - 18} 592 Q ${x - 8} 500 ${x} 408 Z`) + line(`M ${x - 36} 540 h 22`, DEEP)), Z.SHOULDER_ARMOR, 'straps'),
+    ];
+  },
+  'belt.tools': ({ sw, sides = FLARE }) => {
+    const w = sw + sides[2] + 2;
+    const coil = (r: number) => `<ellipse cx="${CX + w - 28}" cy="742" rx="${r}" ry="${r + 4}" fill="none" stroke="${LINE}" stroke-width="13"/><ellipse cx="${CX + w - 28}" cy="742" rx="${r}" ry="${r + 4}" fill="none" stroke="#cbb78c" stroke-width="7"/>`;
+    return [
+      layer(shape(`M ${CX - w} 696 Q ${CX} 712 ${CX + w} 696 L ${CX + w + 1} 726 Q ${CX} 742 ${CX - w - 1} 726 Z`), Z.CHEST_ARMOR, 'straps'),
+      layer(shape(`M ${CX - 22} 702 h 44 v 32 h -44 Z`) + shape(`M ${CX - 11} 711 h 22 v 14 h -22 Z`, SHADE, 3), Z.ARMOR_TRIM, 'armor'),
+      layer(shape(`M ${CX - w + 14} 690 h 26 v 78 h -26 Z`, DEEP) + shape(`M ${CX - w + 9} 672 h 36 l -4 24 h -28 Z`, LIGHT), Z.ARMOR_TRIM, 'armor', 'tools.flashlight'),
+      layer(coil(24) + coil(12), Z.ARMOR_TRIM, undefined, 'tools.rope'),
+    ];
+  },
+  'back.salvager': ({ sw, nw }) => {
+    const w = sw * 0.72;
+    return [
+      ...ARMOR_2D['back.pack']!({ sw, nw } as BodyShape),
+      layer(
+        shape(`M ${CX - w - 10} 386 V 344 Q ${CX - w - 10} 330 ${CX - w + 4} 330 H ${CX + w - 4} Q ${CX + w + 10} 330 ${CX + w + 10} 344 V 386 Z`) + line(`M ${CX - w} 372 H ${CX + w}`),
+        Z.BACK_ITEM + 0.1,
+        'armor',
+        'salvager.roll',
+      ),
+      layer(
+        line(`M ${CX + w + 20} 400 L ${CX + w + 34} 214`, INK, 6) + `<path d="M ${CX + w - 2} 384 h 40 v 90 h -40 Z" fill="#5a5c60" stroke="${INK}" stroke-width="4"/>`,
+        Z.BACK_ITEM - 0.1,
+        undefined,
+        'salvager.radio',
+      ),
+      layer(`<ellipse cx="${CX - w - 22}" cy="452" rx="34" ry="40" fill="${BASE}" stroke="${LINE}" stroke-width="4"/>` + shape(`M ${CX - w - 32} 396 h 20 v 18 h -20 Z`, LIGHT), Z.BACK_ITEM - 0.1, 'armor', 'salvager.canteen'),
     ];
   },
 };
@@ -181,4 +210,14 @@ export const ICONS_2D: Record<string, LayerDef[]> = {
       line('M 256 296 V 356', DEEP, 10),
     'straps',
   ]),
+  'back.salvager': icon(
+    [line('M 392 300 L 410 142', LINE, 8) + shape('M 366 292 h 44 v 120 h -44 Z', LIGHT), 'straps'],
+    [
+      shape('M 176 220 H 336 Q 366 220 366 252 V 570 Q 366 592 342 592 H 170 Q 146 592 146 570 V 252 Q 146 220 176 220 Z') + shape('M 146 286 H 366 V 324 H 146 Z', LIGHT) + shape('M 180 400 H 332 V 556 H 180 Z', LIGHT) + shape('M 180 400 H 332 V 438 H 180 Z'),
+      'straps',
+    ],
+    [shape('M 118 182 Q 118 164 136 164 H 376 Q 394 164 394 182 V 226 Q 394 244 376 244 H 136 Q 118 244 118 226 Z') + line('M 130 222 H 382') + `<ellipse cx="128" cy="448" rx="40" ry="50" fill="${BASE}" stroke="${LINE}" stroke-width="4"/>`, 'armor'],
+    [[184, 312].map((x) => shape(`M ${x} 160 h 20 v 88 h -20 Z`)).join(''), 'straps'],
+    [line('M 344 440 V 462', LINE, 5) + shape('M 334 462 h 20 v 44 h -20 Z') + `<circle cx="410" cy="142" r="10" fill="${BASE}" stroke="${LINE}" stroke-width="3"/>`, 'accent'],
+  ),
 };

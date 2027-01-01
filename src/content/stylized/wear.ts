@@ -95,6 +95,9 @@ const WEAR: Record<string, Garments> = {
   'belt.soldier': { parts: ['webBelt', 'pouch', 'pouchFlap', 'buckle'] },
   'legs.soldier': { parts: ['knee', 'kneeStrap0', 'kneeStrap1'] },
   'back.pack': { parts: ['pack', 'packPocket', 'packLid', 'packStrap', 'packHarness'] },
+  // The bag and the tools themselves are solid objects, see `gear.ts`.
+  'back.salvager': { parts: ['packHarness'] },
+  'belt.tools': { parts: ['webBelt', 'buckle'] },
 };
 /** Every clothes and armor part this look has. */
 export const WORN_PARTS: readonly string[] = Object.keys(WEAR);
@@ -199,6 +202,11 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
     if (onSide('tassets', 1) && onSide('tassets', -1)) hidden.add(name);
     else kept[name] = ({ x }) => !onSide('tassets', x);
   }
+  // The thigh pouch lies over one of them.
+  if (parts.belt === 'belt.tools' && on('tools.thigh')) for (const name of ['cargoPocket', 'cargoFlap', 'cargoStrap']) {
+    const own = kept[name];
+    kept[name] = (at) => at.x < 0 && (own?.(at) ?? true);
+  }
   if (parts.bottom === 'bottom.cargo') hidden.add('bootStrap'); // the trouser legs hang over it
   if (parts.top === 'top.robe' && worn('arms')) {
     if (forearmOn(1) && forearmOn(-1)) hidden.add('robeCuff');
@@ -221,7 +229,7 @@ export function dress(parts: CharacterData['parts'], off: readonly PieceId[] = [
   if (skirt || (wrapped && !bloused)) hidden.add('sweaterHem');
   const garments = [...new Set(layers)].filter((name) => !hidden.has(name));
   const has = (name: string) => garments.includes(name);
-  const [boots, chest, belt, shoulders, legs, pack] = [has('boots'), has('vest') || has('plateSide'), has('webBelt'), has('caps') || has('tier0'), has('knee'), has('pack')];
+  const [boots, chest, belt, shoulders, legs, pack] = [has('boots'), has('vest') || has('plateSide'), has('webBelt'), has('caps') || has('tier0'), has('knee'), has('packHarness')];
   const arms = !!worn('arms');
   const laced = has('lacedShaft');
   const tall = laced || has('leatherShaft');

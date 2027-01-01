@@ -34,6 +34,7 @@ export const OPTION_SHOTS: Record<SlotId, IconShot> = {
 
   hat: { at: 'head', size: 3.1, unit: 'head', up: 0.4, turn: 24, keep: HEAD },
   glasses: { at: 'head', size: 1.8, unit: 'head', turn: 20, keep: HEAD },
+  mask: { at: 'head', size: 2, unit: 'head', up: -0.25, turn: 24, keep: HEAD },
   earrings: { at: 'earL', size: 1, unit: 'head', up: -0.15, turn: 65, keep: [...WHO, ...FACE], wear: SHORN },
   neck: { at: 'neck', size: 1.9, unit: 'head', up: -0.45, turn: 10, keep: [...WHO, ...FACE, 'top'] },
 };

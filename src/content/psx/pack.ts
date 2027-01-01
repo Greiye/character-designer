@@ -58,6 +58,8 @@ export interface PaintedLook {
   paintScalp(ctx: Ctx, colors: PsxColors): void;
   drawFace(ctx: Ctx, character: CharacterData, options: FaceDrawOptions, figure: PsxFigure): void;
   /** Armor, hats and other solid pieces: a mesh, and how to color it again. */
+  /** How much wider masks are than on the PSX head. */
+  cheeks?: number;
   worn(sculpt: ReturnType<typeof wornSculpt>, bones: readonly string[], character: CharacterData): { mesh: THREE.SkinnedMesh; paint(character: CharacterData): void };
   /** More meshes on the same bones, like an outline. */
   over?(meshes: readonly THREE.SkinnedMesh[]): THREE.SkinnedMesh[];
@@ -157,7 +159,7 @@ function build(look: PaintedLook, ctx: BuildContext, id: string): THREE.Object3D
     return bone;
   });
   // Solid things on top, already placed on this body.
-  const worn = wornSculpt(ctx.character, reshape);
+  const worn = wornSculpt(ctx.character, reshape, look.cheeks);
   for (const { name, parent, at: rest, spring } of worn.joints) {
     const bone = new THREE.Bone();
     bone.name = name;

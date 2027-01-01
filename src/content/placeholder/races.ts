@@ -20,6 +20,8 @@ export interface RacePiece {
   both?: boolean;
   /** Left out under a hat that covers the top of the head. */
   top?: boolean;
+  /** At the mouth: a mask covers it. */
+  mouth?: boolean;
   /** Stops along it: place, then half width and half thickness in centimeters. */
   path: readonly (readonly [...Vec3, width: number, thick: number])[];
   /** Way the thickness points. */
@@ -48,7 +50,7 @@ const HUMAN: RaceLook = { size: [1, 1], head: [1, 1] };
 const IVORY = '#efe6cf';
 
 const tusks = (length: number, width: number): RacePiece => ({
-  on: 'head', both: true, out: [0, 0, 1], color: IVORY,
+  on: 'head', both: true, mouth: true, out: [0, 0, 1], color: IVORY,
   path: [[0.27, -0.67, 0.86, width, width], [0.3, -0.67 + length * 0.55, 1.0, width * 0.85, width * 0.85], [0.29, -0.67 + length, 1.02, 0, 0]],
 });
 
@@ -147,8 +149,11 @@ export function withRaceShape(character: CharacterData): CharacterData {
 }
 
 /** Hats that cover the top of the head: hair, horns and cat ears are tucked in. */
-export const COVERING_HATS: readonly string[] = ['hat.cap', 'hat.capBack', 'hat.sun', 'hat.beanie', 'hat.wizard', 'hat.helmet'];
+export const COVERING_HATS: readonly string[] = ['hat.cap', 'hat.capBack', 'hat.sun', 'hat.beanie', 'hat.wizard', 'hat.helmet', 'hat.flaps', 'hat.boonie'];
+
+/** Masks cover the chin; a beard goes inside. */
+export const hidesBeard = (parts: CharacterData['parts']): boolean => !!parts.mask;
 
 /** The pieces to draw on this character. */
 export const racePieces = (character: CharacterData): readonly RacePiece[] =>
-  (raceOf(character).pieces ?? []).filter((p) => !p.top || !COVERING_HATS.includes(character.parts.hat ?? ''));
+  (raceOf(character).pieces ?? []).filter((p) => (!p.top || !COVERING_HATS.includes(character.parts.hat ?? '')) && !(p.mouth && character.parts.mask));

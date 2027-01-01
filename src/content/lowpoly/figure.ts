@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { CharacterData } from '../../core';
 import type { TextureStyle } from '../../core/options';
 import { Pinch, bindPoint, mainBone, type Grip } from '../../renderers/three/grab';
-import type { BuildContext, ThreeBinding } from '../../renderers/three/types';
+import type { ThreeBinding } from '../../renderers/three/types';
 import { FACE_ROOM, features, lowPolyLayout } from './features';
 import { HUMANOID_FACE_SPACE } from '../humanoid';
 import { HUMANOID_ARMOR, buildArmor } from '../humanoid/armor';
@@ -13,12 +13,13 @@ import { HUMANOID_BONES, buildHumanoidSkeleton, humanoidJoints, humanoidWeights,
 import { SoftBodies } from '../../renderers/three/softbody';
 import { HATS } from '../placeholder/accessories';
 import { BUILDS, buildOf, isFemale, physiqueOf } from '../placeholder/bodies';
-import { ANCHORS, DESIGN_HEAD, type Fit } from '../placeholder/design';
+import { ANCHORS, DESIGN_HEAD, tagging, type Fit } from '../placeholder/design';
 import { HELMETS } from '../placeholder/helmet';
 import { resolveFace } from '../placeholder/face';
+import { MASKS, SCAVENGER_HATS, scavengerHead } from '../scavenger/head';
 import type { FaceFit } from '../skin/face';
 import { SkinLayer, jointsOf } from '../skin/layer';
-import { COVERING_HATS, raceOf, withRaceShape } from '../placeholder/races';
+import { COVERING_HATS, hidesBeard, raceOf, withRaceShape } from '../placeholder/races';
 import { placeholderRegistry } from '../placeholder/registry';
 import { atlasMaterial, colorAtlas, type TileName } from './atlas';
 import { Body, HEAD_CENTER, head, wrap, type Reshape } from './body';
@@ -94,24 +95,16 @@ interface Accessory {
 }
 const each = (set: Record<string, ThreeBinding>, fit: Fit, tile?: TileName): Record<string, Accessory> => Object.fromEntries(Object.entries(set).map(([id, binding]) => [id, { binding, fit, tile }]));
 const { 'acc.headband': _own, ...COVERS } = HATS;
-/** Hats and the helmet: solid objects baked into the mesh. */
+const SCAVENGER = scavengerHead(false);
+const only = (ids: readonly string[]) => Object.fromEntries(ids.map((id) => [id, SCAVENGER[id]!]));
+/** Hats, goggles and masks: solid objects baked into the mesh. */
 export const ACCESSORIES: Record<string, Accessory> = {
   ...each(COVERS, FIT_HAT, 'leather'),
   ...each(HELMETS, FIT_HEAD, 'metal'),
+  ...each(only(SCAVENGER_HATS), FIT_HAT),
+  ...each(only([...MASKS, 'glasses.goggles']), FIT_HEAD),
 };
 ACCESSORIES['hat.beanie']!.tile = 'knit';
-
-/** Accessories tag their materials like any pack's; the sculptor reads the tags. */
-const tagging = (character: CharacterData): BuildContext => ({
-  character,
-  faceMaterial: () => new THREE.MeshBasicMaterial(),
-  textureMaterial: () => new THREE.MeshBasicMaterial(),
-  material: (channel, options = {}) => {
-    const material = new THREE.MeshBasicMaterial({ color: options.color ?? '#ffffff' });
-    if (channel) Object.assign(material.userData, { tintChannel: channel, shade: options.shade ?? 1 });
-    return material;
-  },
-});
 
 /** Bakes a hat or helmet into the character's mesh. */
 export function accessory(s: Sculpt, id: string, character: CharacterData): void {
@@ -300,9 +293,9 @@ export class Figure {
     if (parts.chest === 'chest.apron') apron(s, body, parts, under.torso);
     if (parts.neck) neckwear(s, body, parts.neck, under.torso + (!plated ? 0 : character.piecesOff?.includes('chest.front') ? 1 : 2.6));
     if (parts.hair) hairdo(s, body, parts.hair, COVERING_HATS.includes(parts.hat ?? ''));
-    if (parts.beard) beard(s, body, parts.beard);
+    if (parts.beard && !hidesBeard(parts)) beard(s, body, parts.beard);
     raceGear(s, body, character);
-    for (const slot of ['hat', 'glasses', 'earrings']) {
+    for (const slot of ['mask', 'hat', 'glasses', 'earrings']) {
       const id = parts[slot];
       if (!id) continue;
       gear(s, body, id);
