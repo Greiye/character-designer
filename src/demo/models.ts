@@ -29,6 +29,9 @@ const files = vrmFiles(
   { database: 'character-designer-glb', nameOf: (data) => readGlb(data).title },
 );
 
+/** Elster opens first wherever her file was added. It has no license, so it is not in this repo: this is only its id. */
+const FIRST = 'file-7f5d5507c590ef072e9c73fc';
+
 /** What is on stage; kept while people look at other sections. */
 let shown = '';
 let open: { name: string; data: ArrayBuffer; credit: Credit | null; clips: number; edited: () => Promise<Uint8Array<ArrayBuffer>> | null } | null = null;
@@ -100,9 +103,9 @@ export function attachModels(renderer: ModelRenderer, creditChanged: () => void)
     }
   };
   const list = async () => {
-    const added = await files.list();
+    const added = (await files.list()).sort((a, b) => Number(b.id === FIRST) - Number(a.id === FIRST));
     pick.replaceChildren(...Object.entries(SHIPPED).map(([id, { name }]) => new Option(name, id)), ...added.map(({ id, name }) => new Option(name, id)));
-    if (!(shown in SHIPPED) && !added.some(({ id }) => id === shown)) shown = Object.keys(SHIPPED)[0] ?? added[0]?.id ?? '';
+    if (!(shown in SHIPPED) && !added.some(({ id }) => id === shown)) shown = added[0]?.id === FIRST ? FIRST : Object.keys(SHIPPED)[0] ?? added[0]?.id ?? '';
   };
 
   const add = fileButton('Add model (.glb)', '.glb', async (file) => {
