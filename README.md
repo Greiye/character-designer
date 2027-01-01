@@ -483,6 +483,7 @@ files['kori.glb']; // Uint8Array
 
 - **Skeleton:** the 17 VRM-named bones all looks share, unturned in the bind pose, 1 unit = 1 meter, facing +Z. So turning the bones of one character turns another the same way; only the height of the hips differs. Imported models keep all bones of their own.
 - **Animations** are glTF animations with the maker's names. `extras` (in three.js `clip.userData`) says `loop`, `next`, `hold` and `props`. They stay in place; move the character yourself.
+- **Soft chest and hips** of female bodies in 3D Low Poly have four bones of their own, `left/rightBust` and `left/rightGlute`. The maker's physics is written into every clip as their keyframes (`src/export/soft.ts`), as soft as **Options** says. Loops close, other clips end at rest. It follows the clip, not how the game moves the character.
 - **Expressions** are morph targets: `happy`, `laugh`…, plus `blink`, `mouthClosed`, `mouthA`, `mouthE`, `mouthO` for talking. The resting face is the character's own. In 3D Low Poly, 3D Pixel and 3D Anime/Vroid faces are drawn, not bent, so an expression swaps triangles: switch it between 0 and 1, one at a time.
 - **Swinging hair** has bones of its own in 3D Low Poly, 3D Pixel and imported models. Their `extras.spring`, and `springColliders` on the root, are what `SpringBones` of `renderer-three` reads. Without it the hair just follows the head.
 - **Textures:** shaders are baked into ordinary textures. Clothes and armor share one, `textureSize` pixels at most.
