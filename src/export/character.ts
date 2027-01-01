@@ -15,6 +15,7 @@ import { meshesUnder, piecesOf, placed, type Piece } from './pieces';
 import { propGlb } from './props';
 import { slimmer, tucked, welded } from './slim';
 import { ExportRig } from './skeleton';
+import { SoftMotion } from './soft';
 import { eyeBones, hangHair, winks } from './strands';
 import { PaintedFace, SurfaceMaker, redrawnFace, type Surface } from './surfaces';
 import { standInT } from './tpose';
@@ -145,12 +146,12 @@ export interface CharacterFiles {
 export async function exportCharacter(registry: PartRegistry, pack: ThreePack, character: CharacterData, choice: GameExportChoice, options: CharacterExportOptions = {}, progress: (done: number) => void = () => {}): Promise<CharacterFiles> {
   const { expressions = [], sources = [], view } = options;
   const vrm = choice.format === 'vrm0' ? 0 : choice.format === 'vrm1' ? 1 : null;
-  const { hidden = [], textureStyle, fabricDetail, skinDetail } = choice.view;
+  const { hidden = [], textureStyle, fabricDetail, skinDetail, bodyPhysics, bodySoftness } = choice.view;
   const renderer = new ThreeRenderer(registry, pack, { controls: false, springs: false, animate: false });
   const baker = new Baker();
   const made: THREE.Mesh[] = [];
   try {
-    renderer.setOptions({ hidden, ...(textureStyle ? { textureStyle } : {}), ...(fabricDetail !== undefined ? { fabricDetail } : {}), ...(skinDetail !== undefined ? { skinDetail } : {}) });
+    renderer.setOptions({ hidden, ...(textureStyle ? { textureStyle } : {}), ...(fabricDetail !== undefined ? { fabricDetail } : {}), ...(skinDetail !== undefined ? { skinDetail } : {}), ...(bodyPhysics !== undefined ? { bodyPhysics } : {}), ...(bodySoftness !== undefined ? { bodySoftness } : {}) });
     // Standing in the bind pose: the pose it rests in is one of the clips.
     const { pose, ...own } = character;
     // An avatar rests with a calm face: the others are its expressions.
@@ -298,6 +299,7 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
     const clips = own3d?.animations ?? pack.animations ?? {};
     const wanted = [...new Set([...choice.clips, ...(pose ? [pose] : [])])].filter((name) => clips[name]);
     const body = new ClipMaker(rig, own3d?.clipShoulders ?? pack.clipShoulders);
+    const soft = new SoftMotion(rig, body, (dt) => void pack.simulate?.(root, dt));
     const fingers = rig.bones.some((b) => /(Thumb|Index|Middle|Ring|Little)(Proximal|Intermediate|Distal)$/.test(b.from.name));
     const usedBy = new Map<string, string[]>();
     const animations: THREE.AnimationClip[] = [];
@@ -314,7 +316,9 @@ export async function exportCharacter(registry: PartRegistry, pack: ThreePack, c
         renderer.setProps([]);
         pack.simulate?.(root, 0);
       }
-      animations.push(body.write(name, clips[name]!, info, turned));
+      const written = body.write(name, clips[name]!, info, turned);
+      soft.add(written, clips[name]!, !!info?.loop);
+      animations.push(written);
     }
     progress(0.75);
     await breathe();
