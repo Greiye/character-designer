@@ -8,6 +8,8 @@ type Point = readonly [number, number];
 /** What a brush's own shadows are, unless told otherwise. */
 const SHADOW = '#170f1e';
 let cel = false;
+/** Cel paint whose light is added afterwards. */
+let flat = false;
 
 /** Everything `draw` paints comes out as anime cel paint: flat colors, hard-edged violet shadows, no grain. */
 export function celPaint(draw: () => void): void {
@@ -16,6 +18,15 @@ export function celPaint(draw: () => void): void {
     draw();
   } finally {
     cel = false;
+  }
+}
+/** Cel paint without broad light and shadow: only colors, seams and folds, for a look that lights the picture itself. */
+export function flatPaint(draw: () => void): void {
+  flat = true;
+  try {
+    celPaint(draw);
+  } finally {
+    flat = false;
   }
 }
 /** Cel shadows keep the color of the cloth, tinted violet: this is multiplied in. */
@@ -97,6 +108,7 @@ export class Brush {
 
   /** Bands of light and shadow down the region: stops of [0..1, amount], positive lighter. */
   shade(stops: readonly (readonly [number, number])[], across = false, [x, y, w, h]: Region = [0, 0, this.w, this.h]): this {
+    if (flat) return this;
     if (cel) return this.celShade(stops, across, [x, y, w, h]);
     const g = across ? this.ctx.createLinearGradient(x, 0, x + w, 0) : this.ctx.createLinearGradient(0, y, 0, y + h);
     for (const [at, k] of stops) g.addColorStop(at, withAlpha(k < 0 ? this.darkTone : this.lightTone, Math.abs(k)));
@@ -193,6 +205,7 @@ export class Brush {
   /** A soft round spot. */
   spot(x: number, y: number, rx: number, ry: number, color: string, alpha: number): this {
     const { ctx } = this;
+    if (flat && rx > 4) return this;
     // Broad light and shadow on cloth is what cel paint leaves out.
     if (cel && this.darkTone === SHADOW && rx > 6 && (color === SHADOW || color === '#fff0d2' || alpha <= 0.5)) return this;
     ctx.save();

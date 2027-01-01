@@ -1,18 +1,104 @@
-/** The face of the low-poly anime look: tall glossy eyes under heavy lashes, thin brows, a small mouth and next to no nose. */
+/**
+ * The face of the ultra low poly standard, drawn in hard pixels twice as fine
+ * as the rest: eyes 45 by 28, a mouth 40 by 20. Each feature is drawn large
+ * and reduced: a pixel takes whichever color covers most of it, so nothing
+ * is blurred. They lie on the skin as pieces of their own (`FACE_PIXELS`).
+ */
 import type { CharacterData } from '../../core';
 import type { FaceDrawOptions } from '../../renderers/three/types';
-import { HUMANOID_FACE_LAYOUT } from '../humanoid';
+import { HUMANOID_FACE_LAYOUT, HUMANOID_FACE_SPACE } from '../humanoid';
 import { resolveFace, type BrowPose, type EyeKind, type FaceLayout, type MouthKind, type ResolvedFace } from '../placeholder/face';
 import type { PsxFigure } from '../psx/figures';
-import { mix, withAlpha } from '../psx/brush';
+import { mix } from '../psx/brush';
+import { FACE_SCALE } from '../psx/regions';
 import { drawFaceSkin, lipColor } from '../skin/face';
 import { under } from './paint';
 
 type Ctx = CanvasRenderingContext2D;
+type Point = readonly [number, number];
+
+/** The face square is laid on the head's texture at this size, pixel for pixel. */
+export const FACE_PIXELS = 256 * HUMANOID_FACE_SPACE.cmPerUnit * FACE_SCALE;
+/** Face units to pixels. */
+const PX = FACE_PIXELS / 256;
+/** Brow 55%, eyes 47%, mouth 21% up from the chin; eyes a third of the face wide. */
 const LAYOUT: Record<PsxFigure, FaceLayout> = {
-  heroine: { ...HUMANOID_FACE_LAYOUT, eyeX: 31, eyeY: 118, browY: 90, mouthY: 171, featureScale: 0.8 },
-  man: { ...HUMANOID_FACE_LAYOUT, eyeX: 29.5, eyeY: 119, browY: 96, mouthY: 177, featureScale: 0.8 },
+  heroine: { ...HUMANOID_FACE_LAYOUT, eyeX: 27.7, eyeY: 111, browY: 93, mouthY: 155.5, featureScale: 0.8 },
+  man: { ...HUMANOID_FACE_LAYOUT, eyeX: 27.7, eyeY: 111, browY: 96, mouthY: 156.5, featureScale: 0.8 },
 };
+
+/** How much larger a feature is drawn than it ends up. */
+const FINE = 6;
+let large: Ctx | null = null;
+let small: Ctx | null = null;
+const sheet = (own: Ctx | null, w: number, h: number): Ctx | null => {
+  const ctx = own ?? document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (ctx) [ctx.canvas.width, ctx.canvas.height] = [w, h];
+  return ctx;
+};
+
+/** A feature of `w` by `h` pixels with its corner at `x`, `y`, drawn by `draw` in those pixels. */
+function stamp(ctx: Ctx, x: number, y: number, w: number, h: number, mirror: boolean, draw: (g: Ctx) => void): void {
+  large = sheet(large, w * FINE, h * FINE);
+  small = sheet(small, w, h);
+  if (!large || !small) return;
+  large.scale(FINE, FINE);
+  large.lineCap = large.lineJoin = 'round';
+  draw(large);
+  const from = new Uint32Array(large.getImageData(0, 0, w * FINE, h * FINE).data.buffer);
+  const out = small.createImageData(w, h);
+  const to = new Uint32Array(out.data.buffer);
+  const votes = new Map<number, number>();
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    votes.clear();
+    let [best, most] = [0, 0];
+    for (let b = 0; b < FINE; b++) for (let a = 0; a < FINE; a++) {
+      const color = from[(j * FINE + b) * w * FINE + i * FINE + a]!;
+      const n = (votes.get(color) ?? 0) + 1;
+      votes.set(color, n);
+      if (n > most) [best, most] = [color, n];
+    }
+    if (best >>> 24 === 255) to[j * w + (mirror ? w - 1 - i : i)] = best;
+  }
+  small.putImageData(out, 0, 0);
+  ctx.drawImage(small.canvas, Math.round(x), Math.round(y));
+}
+
+const trace = (g: Ctx, points: readonly Point[]) => {
+  g.beginPath();
+  points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+};
+const poly = (g: Ctx, color: string, points: readonly Point[]) => {
+  trace(g, points);
+  g.fillStyle = color;
+  g.fill();
+};
+const stroke = (g: Ctx, color: string, points: readonly Point[], width: number) => {
+  trace(g, points);
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.stroke();
+};
+const oval = (g: Ctx, color: string, x: number, y: number, a: number, b: number) => {
+  g.beginPath();
+  g.ellipse(x, y, a, b, 0, 0, Math.PI * 2);
+  g.fillStyle = color;
+  g.fill();
+};
+const within = (g: Ctx, points: readonly Point[], draw: () => void) => {
+  g.save();
+  trace(g, points);
+  g.clip();
+  draw();
+  g.restore();
+};
+const STEPS = 24;
+const bend = (a: Point, b: Point, c: Point, d: Point): Point[] =>
+  Array.from({ length: STEPS }, (_, i) => {
+    const t = i / (STEPS - 1);
+    const k = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
+    return [0, 1].map((n) => k[0]! * a[n]! + k[1]! * b[n]! + k[2]! * c[n]! + k[3]! * d[n]!) as unknown as Point;
+  });
 
 /** Works in face units: 8 of them are a centimeter. */
 export function drawDollFace(ctx: Ctx, character: CharacterData, options: FaceDrawOptions, figure: PsxFigure): void {
@@ -21,187 +107,146 @@ export function drawDollFace(ctx: Ctx, character: CharacterData, options: FaceDr
   const size = ctx.canvas.width;
   const [skin, hair, iris] = [character.tints.skin ?? '#f2d0b5', character.tints.hair ?? '#3b2a2a', character.tints.eyes ?? '#5a7fb0'];
   const man = figure === 'man';
-  const eye = { w: (man ? 16.5 : 19) * (0.6 + 0.4 * (face.eyeStyle.rx / 8)), h: (man ? 10 : 14.2) * (0.5 + 0.5 * (face.eyeStyle.ry / 13)) };
-  drawFaceSkin(ctx, character, { cm: [0.125, 0.125], eye: { x: layout.eyeX, y: layout.eyeY, w: eye.w, h: eye.h }, mouth: { y: layout.mouthY, w: 15 * face.mouthWidth }, lips: true }, size);
+  const wide = 0.6 + 0.4 * (face.eyeStyle.rx / 8);
+  const high = 0.55 + 0.45 * (face.eyeStyle.ry / 13);
+  drawFaceSkin(ctx, character, { cm: [0.125, 0.125], eye: { x: layout.eyeX, y: layout.eyeY, w: 19 * wide, h: 11 * high }, mouth: { y: layout.mouthY, w: 11 * face.mouthWidth }, lips: true }, size);
   ctx.save();
-  ctx.scale(size / 256, size / 256);
-  ctx.lineCap = ctx.lineJoin = 'round';
-  const line = mix(under(skin, [0.62, 0.36, 0.36]), '#5a2030', 0.35);
-  ctx.strokeStyle = withAlpha(line, 0.65);
-  ctx.lineWidth = 1.4;
-  const nose = layout.eyeY + (layout.mouthY - layout.eyeY) * 0.56;
-  ctx.beginPath();
-  ctx.moveTo(128.6, nose - 2);
-  ctx.lineTo(130, nose + 0.6);
-  ctx.lineTo(127.6, nose + 1.4);
-  ctx.stroke();
-  drawMouth(ctx, face.mouth, layout.mouthY, 8 * face.mouthWidth, line, lipColor(line, character));
+  ctx.imageSmoothingEnabled = false;
+  ctx.scale(size / FACE_PIXELS, size / FACE_PIXELS);
+  const [mid, y] = [FACE_PIXELS / 2, (units: number) => units * PX];
+  const line = mix(under(skin, [0.62, 0.46, 0.44]), '#4a1a1c', 0.3);
+  const crease = under(skin, [0.76, 0.56, 0.5]);
+  if (face.eyes.some((k) => k === 'closedUp' || k === 'wink')) {
+    const warm = mix(skin, '#e2603f', 0.34);
+    for (const s of [-1, 1]) for (let j = -8; j < 8; j++) for (let i = -15; i < 15; i++) {
+      const d = ((i + 0.5) / 15) ** 2 + ((j + 0.5) / 7.5) ** 2;
+      if (d > 1 || (d > 0.35 && (i + j) & 1)) continue;
+      ctx.fillStyle = warm;
+      ctx.fillRect(mid + s * 35 + i, y(layout.eyeY) + 22 + j, 1, 1);
+    }
+  }
+  const mouth = 40 * face.mouthWidth;
+  stamp(ctx, mid - mouth / 2, y(layout.mouthY) - 7, Math.round(mouth), 22, false, (g) => {
+    g.scale(mouth / 44, 1.14);
+    drawMouth(g, face.mouth, line, lipColor(line, character), crease);
+  });
   ([-1, 1] as const).forEach((side, i) => {
-    ctx.save();
-    ctx.translate(128 + side * layout.eyeX, 0);
-    ctx.scale(side, 1);
-    drawBrow(ctx, face.brows[i]!, face, man, mix(hair, '#2a1520', 0.35));
-    ctx.translate(0, layout.eyeY);
-    drawEye(ctx, face.eyes[i]!, face, eye, side, { iris, lash: mix(hair, '#1c1018', 0.82), skin });
-    ctx.restore();
+    const [w, h] = [Math.round(50 * 0.9 * wide), Math.round(24 * 1.14 * high) + 6];
+    const from = mid + side * y(layout.eyeX) - w / 2;
+    stamp(ctx, from, y(layout.eyeY) - h / 2 - 1, w + 2, h, side < 0, (g) => {
+      g.scale(w / 50, (h - 6) / 24);
+      g.translate(0, 3);
+      drawEye(g, face.eyes[i]!, face, man, side, { iris, lash: mix(hair, '#120c14', 0.86), crease });
+    });
+    stamp(ctx, mid + side * y(layout.eyeX) - 20, y(layout.browY) - 13, 42, 26, side < 0, (g) => {
+      g.scale(0.9, 1.14);
+      drawBrow(g, face.brows[i]!, face, man, mix(hair, '#1a0f16', 0.45));
+    });
   });
   ctx.restore();
   if (options.paint) ctx.drawImage(options.paint, 0, 0, size, size);
 }
 
-/** Drawn as the eye on the character's left: +x is away from the nose. */
-function drawEye(ctx: Ctx, kind: EyeKind, { eyeStyle, eyeFit }: ResolvedFace, { w, h }: { w: number; h: number }, side: 1 | -1, { iris, lash, skin }: { iris: string; lash: string; skin: string }): void {
-  ctx.fillStyle = ctx.strokeStyle = lash;
+/** In a box of 50 by 24, the nose at its left. */
+function drawEye(g: Ctx, kind: EyeKind, { eyeStyle, eyeFit }: ResolvedFace, man: boolean, side: 1 | -1, { iris, lash, crease }: { iris: string; lash: string; crease: string }): void {
   const tilt = eyeStyle.tilt * 9;
   if (kind === 'closedUp' || kind === 'wink' || kind === 'closedDown') {
-    const arch = kind === 'closedDown' ? 7 : -9;
-    const y = kind === 'closedDown' ? 3 : 6;
-    ctx.beginPath();
-    ctx.moveTo(-w, y);
-    ctx.quadraticCurveTo(0, y + arch * 1.2, w * 1.1, y - 1);
-    ctx.quadraticCurveTo(0, y + arch * 1.2 + 9, -w, y);
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.95, y - 1);
-    ctx.lineTo(w * 1.35, y + (kind === 'closedDown' ? 3 : -3));
-    ctx.stroke();
+    const down = kind === 'closedDown';
+    const c = down ? bend([5, 13], [14, 20], [32, 20], [44, 13 - tilt]) : bend([6, 17], [14, 6], [33, 6], [43, 17 - tilt]);
+    stroke(g, lash, c, 2.6);
+    const [near, end] = [c[STEPS - 6]!, c[STEPS - 2]!];
+    stroke(g, lash, [end, [48, end[1] - (down ? 2 : -1)]], 1.6);
+    stroke(g, lash, [near, [44, near[1] + (down ? 3.5 : -2)]], 1.2);
+    if (down) stroke(g, crease, bend([12, 7], [20, 5], [32, 5], [40, 9]), 1);
     return;
   }
-  const open = (kind === 'wide' ? 1.14 : kind === 'half' ? 0.56 : 1) * (eyeStyle.lidded ? 0.76 : 1);
-  const top = h - 2 * h * open;
-  const upper = [[-w, 1.5], [-w * 0.72, top * 0.95], [w * 0.45, top * 1.12 - 1], [w, top * 0.32 - tilt]] as const;
-  const lid = (dy = 0) => ctx.bezierCurveTo(upper[1][0], upper[1][1] + dy, upper[2][0], upper[2][1] + dy, upper[3][0], upper[3][1] + dy * 0.4);
-  // The white, shaded by the lashes.
-  const shape = new Path2D();
-  shape.moveTo(...upper[0]);
-  shape.bezierCurveTo(upper[1][0], upper[1][1], upper[2][0], upper[2][1], upper[3][0], upper[3][1]);
-  shape.bezierCurveTo(w * 0.94, h * 0.75, w * 0.5, h, 0, h);
-  shape.bezierCurveTo(-w * 0.5, h, -w * 0.86, h * 0.7, -w, 1.5);
-  ctx.save();
-  ctx.clip(shape);
-  ctx.fillStyle = '#fdfafb';
-  ctx.fillRect(-w * 2, -h * 2, w * 4, h * 4);
-  const [rx, ry] = [w * 0.62 * (eyeFit.iris ?? 1), h * 1.08 * (eyeFit.iris ?? 1)];
-  const [ix, iy] = [-w * 0.06, h * 0.02];
-  const fill = ctx.createLinearGradient(0, iy - ry, 0, iy + ry);
-  fill.addColorStop(0, mix(iris, '#150c1c', 0.72));
-  fill.addColorStop(0.45, mix(iris, '#2a1a38', 0.25));
-  fill.addColorStop(1, mix(iris, '#fff0f4', 0.55));
-  const oval = (x: number, y: number, a: number, b: number, color: string | CanvasGradient) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(x, y, a, b, 0, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  oval(ix, iy, rx, ry, mix(iris, '#1c1024', 0.75));
-  oval(ix, iy, rx - 1.3, ry - 1.3, fill);
-  oval(ix, iy - ry * 0.05, rx * 0.4, ry * 0.42, mix(iris, '#120a18', 0.85));
-  // Shadow of the lid.
-  ctx.fillStyle = 'rgba(70,45,95,0.34)';
-  ctx.beginPath();
-  ctx.moveTo(-w * 1.2, top - 9);
-  ctx.lineTo(...upper[0]);
-  lid(4.6);
-  ctx.lineTo(w * 1.2, top - 9);
-  ctx.fill();
-  // Light from the same side in both eyes.
-  oval(ix - side * rx * 0.42, iy - ry * 0.4, rx * 0.34, ry * 0.22, '#ffffff');
-  oval(ix + side * rx * 0.4, iy + ry * 0.46, rx * 0.2, ry * 0.13, 'rgba(255,255,255,0.85)');
-  ctx.restore();
-  // Lashes: heavy above, two flicks outside, a hint below.
-  ctx.fillStyle = lash;
-  ctx.beginPath();
-  ctx.moveTo(-w * 1.04, 3);
-  ctx.bezierCurveTo(-w * 0.86, top - 2.6, w * 0.4, top * 1.12 - 6, w * 1.02, top * 0.32 - tilt - 2.4);
-  ctx.lineTo(w * 1.38, top * 0.32 - tilt - 3.6);
-  ctx.lineTo(w * 1.12, top * 0.32 - tilt + 1.4);
-  ctx.lineTo(w * 1.32, top * 0.32 - tilt + 3.4);
-  ctx.lineTo(w * 0.96, top * 0.32 - tilt + 5);
-  ctx.bezierCurveTo(w * 0.42, top * 1.05 + 1, -w * 0.7, top + 2, -w * 1.04, 3);
-  ctx.fill();
-  ctx.strokeStyle = withAlpha(lash, 0.7);
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.9, h * 0.52);
-  ctx.quadraticCurveTo(w * 0.55, h * 1.02, -w * 0.1, h * 1.02);
-  ctx.stroke();
-  ctx.strokeStyle = withAlpha(under(skin, [0.7, 0.42, 0.42]), 0.6);
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.6, top - 4.5);
-  ctx.quadraticCurveTo(w * 0.3, top - 9, w * 0.95, top * 0.5 - tilt - 5.6);
-  ctx.stroke();
+  const lower = (kind === 'wide' ? -1.6 : kind === 'half' ? 4.2 : 0) + (man ? 1.9 : 0) + (eyeStyle.lidded ? 2.8 : 0);
+  const top = 5.2 + lower;
+  const inner: Point = [5, 15];
+  const outer: Point = [43.5, 10.5 + lower * 0.5 - tilt];
+  const lift = man ? 1.6 : 0;
+  const up = bend(inner, [11, top - 1], [30, top - 4], outer);
+  const white = [...up, ...bend(outer, [41, 20 - lift], [30, 22.6 - lift], [18, 21.6 - lift]), inner];
+  const k = (kind === 'wide' ? 0.84 : 1) * (man ? 0.95 : 1) * (eyeFit.iris ?? 1);
+  const [cx, cy] = [24.5, 13.2];
+  const under = (drop: number) => up.map(([x, y]): Point => [x, y + drop]);
+  within(g, white, () => {
+    g.fillStyle = '#f6f0ec';
+    g.fillRect(0, -10, 60, 50);
+    stroke(g, '#baacb8', under(1.6), 3.2);
+    oval(g, mix(iris, '#0a1222', 0.66), cx, cy, 9.2 * k, 10.2 * k);
+    oval(g, mix(iris, '#0a1a28', 0.12), cx, cy + 1.2, 7.7 * k, 8.2 * k);
+    oval(g, mix(iris, '#eafff0', 0.48), cx, cy + 5.2 * k, 5.6 * k, 3.6 * k);
+    oval(g, mix(iris, '#080c16', 0.9), cx, cy - 0.2, (man ? 3.5 : 3.1) * k, (man ? 3.5 : 4.3) * k);
+    g.save();
+    g.beginPath();
+    g.ellipse(cx, cy, 9.2 * k, 10.2 * k, 0, 0, Math.PI * 2);
+    g.clip();
+    stroke(g, mix(iris, '#080c16', 0.9), under(1.2), 3);
+    g.restore();
+    // Light from the same side in both eyes.
+    oval(g, '#ffffff', cx - side * 3.9, Math.max(cy - 4.2, top + 3.4), 2.5, 2.3);
+    oval(g, '#ffffff', cx + side * 3.6, cy + 4.8, 1.3, 1.2);
+  });
+  const thick = up.map(([x, y], i): Point => [x, y - (man ? 2 : 2.9) * Math.sin(Math.PI * Math.min(1, 0.16 + (0.84 * i) / (STEPS - 1))) ** 0.6 - 0.3]).reverse();
+  const [, e] = outer;
+  poly(g, lash, [...up, [44.5, e + 1.4], man ? [46.4, e - 0.8] : [48.6, e - 3.6], [44, e - 2]] .concat(thick as [number, number][]) as Point[]);
+  if (!man) poly(g, lash, [[41.5, e + 0.5], [47.6, e + 1.6], [42.6, e + 3.2]]);
+  stroke(g, mix(lash, crease, 0.25), bend([41.5, 15 + lower * 0.3 - tilt * 0.5], [38, 20.5 - lift], [30, 22.3 - lift], [20, 21.9 - lift]), 1.1);
+  stroke(g, crease, bend([11, top - 2.4], [18, top - 5.2], [32, top - 5.6], [41, e - 5.4]), 1);
 }
 
-function drawBrow(ctx: Ctx, pose: BrowPose, { layout, browStyle }: ResolvedFace, man: boolean, color: string): void {
-  const angle = (pose.angle + browStyle.angle) * 9;
-  const y = layout.browY - pose.lift * 0.6;
-  const arch = 3 + (pose.arch + browStyle.arch) * 0.5;
-  const thick = browStyle.width * (man ? 0.62 : 0.36);
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(-13, y + angle);
-  ctx.quadraticCurveTo(2, y - arch - thick * 0.6, 17, y - angle * 0.4 + 1);
-  ctx.quadraticCurveTo(2, y - arch + thick * 0.8, -13, y + angle + thick);
-  ctx.fill();
+/** In a box of 44 by 20, the nose at its left. */
+function drawBrow(g: Ctx, pose: BrowPose, { browStyle }: ResolvedFace, man: boolean, color: string): void {
+  const a = (pose.angle + browStyle.angle) * 7.4;
+  const up = -pose.lift * 0.42;
+  const arch = (pose.arch + browStyle.arch - 4) * 0.3;
+  const thick = (man ? 2.7 : 1.9) * (browStyle.width / 5);
+  const line = bend([4, 13 + a + up], [14, 9.4 + a * 0.5 + up - arch], [28, 7.4 - a * 0.3 + up - arch], [40, 12 - a * 0.5 + up]);
+  const edge = (k: number) => line.map(([x, y], i): Point => [x, y + k * thick * (1 - 0.75 * (i / (STEPS - 1)) ** 2)]);
+  poly(g, color, [...edge(-1), ...edge(0.6).reverse()]);
 }
 
-const INSIDE = '#8a2f3c';
-function drawMouth(ctx: Ctx, kind: MouthKind, y: number, w: number, line: string, lip: string): void {
-  ctx.strokeStyle = lip;
-  ctx.lineWidth = 1.9;
-  const curve = (from: number, bend: number, to: number, k = 1) => {
-    ctx.beginPath();
-    ctx.moveTo(128 - w * k, y + from);
-    ctx.quadraticCurveTo(128, y + bend, 128 + w * k, y + to);
-    ctx.stroke();
+const INSIDE = '#7a2228';
+const TONGUE = '#de706c';
+/** In a box of 44 by 18. */
+function drawMouth(g: Ctx, kind: MouthKind, line: string, lip: string, crease: string): void {
+  const curve = (points: readonly Point[], width = 1.3) => stroke(g, lip, points, width);
+  const hole = (edge: readonly Point[], teeth: number, tongue: readonly [number, number, number] | null) => {
+    poly(g, INSIDE, edge);
+    within(g, edge, () => {
+      if (tongue) oval(g, TONGUE, 22, ...tongue);
+      if (teeth) {
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, 44, teeth);
+      }
+    });
+    stroke(g, lip, [...edge, edge[0]!], 1);
   };
-  /** Open: level above, round below. */
-  const hole = (wide: number, high: number, teeth = false, tongue = true) => {
-    const edge = new Path2D();
-    edge.moveTo(128 - wide, y - 2);
-    edge.quadraticCurveTo(128, y - 0.6, 128 + wide, y - 2);
-    edge.quadraticCurveTo(128 + wide * 0.7, y + high, 128, y + high);
-    edge.quadraticCurveTo(128 - wide * 0.7, y + high, 128 - wide, y - 2);
-    ctx.save();
-    ctx.fillStyle = INSIDE;
-    ctx.fill(edge);
-    ctx.clip(edge);
-    if (tongue) {
-      ctx.fillStyle = '#e07f86';
-      ctx.beginPath();
-      ctx.ellipse(128, y + high * 1.05, wide * 0.7, high * 0.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (teeth) {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(128 - wide, y - 3, wide * 2, high * 0.34 + 1);
-    }
-    ctx.restore();
-    ctx.lineWidth = 1.4;
-    ctx.stroke(edge);
-  };
+  const open = (w: number, h: number) => [...bend([22 - w, 5], [18, 6.2], [26, 6.2], [22 + w, 5]), ...bend([22 + w, 5], [22 + w * 0.6, 5 + h * 1.3], [22 - w * 0.6, 5 + h * 1.3], [22 - w, 5])];
   switch (kind) {
-    case 'line': return curve(0, 0.8, 0, 0.55);
-    case 'smile': return curve(-1.6, 3.4, -1.6, 0.85);
-    case 'frown': return curve(2, -2.6, 2, 0.75);
-    case 'smirk': return curve(0.6, 2.4, -3, 0.85);
-    case 'o': return hole(4, 8, false, false);
-    case 'open': return hole(7, 8);
-    case 'laugh': return hole(12.5, 13, true);
-    case 'grin': return hole(12, 7.5, true, false);
-    case 'shout': return hole(10.5, 16, true);
+    case 'line': return curve([[16.5, 7.8], [27.5, 7.8]], 1.2);
+    case 'smile':
+      curve(bend([12.5, 6.4], [17.5, 9.8], [26.5, 9.8], [31.5, 6.4]));
+      return stroke(g, crease, [[19.5, 12.2], [24.5, 12.2]], 1);
+    case 'frown': return curve(bend([14.5, 9.6], [19, 6.8], [25, 6.8], [29.5, 9.6]));
+    case 'smirk':
+      curve(bend([14, 8.8], [19, 10], [27, 9.6], [32.5, 5]));
+      return stroke(g, crease, [[33.5, 3.5], [34.2, 6]], 1);
+    case 'o':
+      oval(g, lip, 22, 8.5, 3.9, 4.6);
+      oval(g, INSIDE, 22, 8.5, 2.9, 3.6);
+      return oval(g, TONGUE, 22, 11, 1.9, 1.1);
+    case 'open': return hole(open(8.5, 8), 7.7, [12.6, 4.6, 2.6]);
+    case 'grin': return hole(open(11.5, 7.5), 9.4, null);
+    case 'laugh': return hole([...bend([10, 4.4], [18, 5.8], [26, 5.8], [34, 4.4]), ...bend([34, 4.4], [30.5, 18.5], [13.5, 18.5], [10, 4.4])], 8, [15, 6, 2.8]);
+    case 'shout': return hole([...bend([14, 3], [19, 1.6], [25, 1.6], [30, 3]), ...bend([30, 3], [33, 18.5], [11, 18.5], [14, 3])], 5.2, [15.6, 5, 2.6]);
     case 'grit': {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(118, y - 2.4, 20, 6);
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = line;
-      ctx.strokeRect(118, y - 2.4, 20, 6);
-      ctx.beginPath();
-      ctx.moveTo(118, y + 0.6);
-      ctx.lineTo(138, y + 0.6);
-      ctx.stroke();
+      const edge: Point[] = [[13, 5.4], [31, 5.4], [32.4, 8], [31, 11.4], [13, 11.4], [11.6, 8]];
+      poly(g, '#ffffff', edge);
+      for (const x of [17.5, 22.5, 27.5]) stroke(g, '#baacb8', [[x, 6.2], [x, 10.8]], 1);
+      stroke(g, line, [...edge, edge[0]!], 1.1);
+      stroke(g, line, [[12, 8.5], [32, 8.5]], 1);
     }
   }
 }

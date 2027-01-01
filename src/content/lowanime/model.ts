@@ -9,22 +9,22 @@ import { dressArm, dressLeg, dressTorso, outfitOf } from '../psx/wear';
 import { DOLLS } from './figures';
 import { EARS_OUT, hair } from './hair';
 import { arms, hands, head, legs, neck, torso } from './shapes';
-import { extras, loosened } from './wear';
+import { draped, extras } from './wear';
 
 export function dollModel(parts: CharacterData['parts']): PsxModel {
-  const outfit = loosened(outfitOf(parts));
+  const outfit = draped(outfitOf(parts));
   const doll = DOLLS[outfit.figure];
   // Dressing only reads the tables both kinds of figure have.
   const figure = doll as unknown as Figure;
   const model: PsxModel = { body: new PsxMesh(BODY_SIZE), hair: new PsxMesh(HAIR_SIZE), joints: [] };
   const { body } = model;
   const dressed = { torso: dressTorso(figure, outfit), leg: dressLeg(figure, outfit) };
-  torso(body, dressed.torso);
+  torso(body, dressed.torso, doll.bust);
   neck(body, doll.neck);
   arms(body, doll, dressArm(figure, outfit));
   hands(body, doll);
   legs(body, dressed.leg, doll);
-  head(body, doll.face, outfit.ears, EARS_OUT.includes(outfit.hair));
+  head(body, doll.skull, outfit.ears, EARS_OUT.includes(outfit.hair));
   extras(body, model.joints, doll, dressed, outfit);
   hair(model.hair, model.joints, outfit.hair, COVERING_HATS.includes(parts.hat ?? ''));
   return model;

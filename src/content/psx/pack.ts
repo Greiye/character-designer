@@ -34,9 +34,10 @@ const canvas = (size: number): HTMLCanvasElement | null => {
 };
 
 /** Chunky pixels up close, no shimmer far away. */
-function pixelated<T extends THREE.Texture>(texture: T): T {
+function pixelated<T extends THREE.Texture>(texture: T, hard = false): T {
   texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.minFilter = hard ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = !hard;
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
@@ -63,13 +64,21 @@ export interface PaintedLook {
   worn(sculpt: ReturnType<typeof wornSculpt>, bones: readonly string[], character: CharacterData): { mesh: THREE.SkinnedMesh; paint(character: CharacterData): void };
   /** More meshes on the same bones, like an outline. */
   over?(meshes: readonly THREE.SkinnedMesh[]): THREE.SkinnedMesh[];
+  /** Hard pixels from far away too. */
+  hard?: boolean;
+  /** Side of the square the face is drawn on (default 512). */
+  faceSize?: number;
+  /** Where the PSX head's heights (centimeters) are on this head. */
+  onHead?(y: number): number;
 }
 
 /** Paints the hair's texture again when the hair color changes. */
 class HairPaint {
-  constructor(private readonly look: PaintedLook) {}
   private readonly canvas = canvas(HAIR_SIZE);
-  readonly texture = this.canvas ? pixelated(new THREE.CanvasTexture(this.canvas)) : null;
+  readonly texture: THREE.CanvasTexture | null;
+  constructor(private readonly look: PaintedLook) {
+    this.texture = this.canvas ? pixelated(new THREE.CanvasTexture(this.canvas), look.hard) : null;
+  }
   private key = '';
 
   update(character: CharacterData): void {
@@ -133,6 +142,17 @@ function warped(g: THREE.BufferGeometry, warp: Warp, onBody: readonly number[]):
   return g;
 }
 
+/** Moves what sits on the head to where this head has its eyes and crown. */
+function fitHead(s: ReturnType<typeof wornSculpt>, onHead: (y: number) => number): void {
+  const own = new Set(['head']);
+  for (const joint of s.joints) {
+    if (!own.has(joint.parent)) continue;
+    own.add(joint.name);
+    joint.at = [joint.at[0], onHead(joint.at[1]), joint.at[2]];
+  }
+  for (let i = 0; i < s.corners; i++) if (s.weights[i]!.every(([bone]) => own.has(bone))) s.position[i * 3 + 1] = onHead(s.position[i * 3 + 1]!);
+}
+
 function build(look: PaintedLook, ctx: BuildContext, id: string): THREE.Object3D {
   const figure = figureOf(id);
   const model = look.model(ctx.character.parts);
@@ -160,6 +180,7 @@ function build(look: PaintedLook, ctx: BuildContext, id: string): THREE.Object3D
   });
   // Solid things on top, already placed on this body.
   const worn = wornSculpt(ctx.character, reshape, look.cheeks);
+  if (look.onHead) fitHead(worn, look.onHead);
   for (const { name, parent, at: rest, spring } of worn.joints) {
     const bone = new THREE.Bone();
     bone.name = name;
@@ -182,7 +203,7 @@ function build(look: PaintedLook, ctx: BuildContext, id: string): THREE.Object3D
   const map = (ctx.textureMaterial() as THREE.MeshToonMaterial).map;
   const hair = new HairPaint(look);
   hair.update(ctx.character);
-  const body = new THREE.SkinnedMesh(shaped(model.body.geometry(names)), look.material(map && pixelated(map)));
+  const body = new THREE.SkinnedMesh(shaped(model.body.geometry(names)), look.material(map && pixelated(map, look.hard)));
   const locks = new THREE.SkinnedMesh(shaped(model.hair.geometry(names)), look.material(hair.texture));
   locks.material.addEventListener('dispose', () => hair.texture?.dispose());
   body.name = look.id;
@@ -245,12 +266,13 @@ export function paintedPack(look: PaintedLook): ThreePack {
     else if (['race', 'heritage', 'beard'].includes(slot) || id === 'acc.scarf' || id === 'chest.apron' || PSX_CLOTHES.includes(id) || look.hair.includes(id) || PSX_WORN.includes(id)) parts[id] = { kind: 'texture' };
   }
 
+  const high = (m: number) => (look.onHead ? look.onHead(m * 100) / 100 : m) - look.headDrop;
   const anchors: Record<string, { position: THREE.Vector3Tuple; bone: string }> = {
-    head: { position: [0, 1.7 - look.headDrop, 0.006], bone: 'head' },
-    crown: { position: [0, 1.835 - look.headDrop, -0.01], bone: 'head' },
-    eyes: { position: [0, 1.69 - look.headDrop, 0.1], bone: 'head' },
-    earL: { position: [0.078, 1.665 - look.headDrop, 0], bone: 'head' },
-    earR: { position: [-0.078, 1.665 - look.headDrop, 0], bone: 'head' },
+    head: { position: [0, high(1.7), 0.006], bone: 'head' },
+    crown: { position: [0, high(1.835), -0.01], bone: 'head' },
+    eyes: { position: [0, high(1.69), 0.1], bone: 'head' },
+    earL: { position: [0.078, high(1.665), 0], bone: 'head' },
+    earR: { position: [-0.078, high(1.665), 0], bone: 'head' },
     neck: { position: [0, 1.5, 0.01], bone: 'neck' },
   };
 
@@ -267,7 +289,7 @@ export function paintedPack(look: PaintedLook): ThreePack {
   return {
     registry: 'placeholder',
     renderer: 'three',
-    camera: { position: [0, 1.15, 4.6], target: [0, 0.95, 0], fov: 30, minDistance: 0.6, head: { position: [0.25, 1.68 - look.headDrop, 1.35], target: [0, 1.65 - look.headDrop, 0] } },
+    camera: { position: [0, 1.15, 4.6], target: [0, 0.95, 0], fov: 30, minDistance: 0.6, head: { position: [0.25, high(1.68), 1.35], target: [0, high(1.65), 0] } },
     anchors,
     icons,
     stature: raceStature,
@@ -279,7 +301,7 @@ export function paintedPack(look: PaintedLook): ThreePack {
     idleAnimation: 'idle',
     tPoseAnimation: 'tPose',
     face: {
-      size: 512,
+      size: look.faceSize ?? 512,
       draw: (ctx, character, options) => look.drawFace(ctx, character, options, figureOf(character.parts.body)),
     },
     texture: {
