@@ -501,6 +501,15 @@ files['kori.glb']; // Uint8Array
 
 An imported model is handed out as the file it came from (`format: 'vrm'`), unchanged.
 
+**The same views as SVG drawings**, for drawing programs and SVG animation: pick **SVG drawings, 8 directions** or **16 directions** under **File**, or pass `format: 'svg8'` or `'svg16'`. The zip holds
+
+- `<name>-S.svg`, `<name>-SW.svg` and so on: the whole figure as it stands, pose and all, seen at eye level. `S` faces the viewer and the rest go clockwise on the screen, as the sprites do. Every worn part is a `<g>` with the slot's id (`hair`, `top`, `hat`, `glasses`, …; `head` is the face, `prop` what is held) and `data-part` naming what is worn, stacked from the furthest to the nearest, with an ink line of its own. A hidden `joints` group marks the 17 bones as circles (`joint-leftLowerArm`), to turn parts around.
+- `parts/<direction>/<slot>.svg`: each part whole, with nothing in front of it, in the same frame as the figure so it drops into place.
+- `<name>-sheet.svg` with all directions side by side and `<name>-turnaround.svg`, which shows them in turn (ids carry the direction there: `SW-hair`).
+- `<name>.json` (`VectorSetData`): the size all drawings share, the ground point, pixels per meter, and per direction its files, layers and joint positions.
+
+The drawings are 1024 px tall for an average character, but being vectors they scale. Parts are drawn from the 3D look one at a time (`VectorBaker` in `src/export/vector.ts`), in flat colors with one hard shadow, then traced with [vtracer](https://github.com/visioncortex/vtracer). In the figure, a part holds only what shows of it, so the groups fit together without overlap; the files under `parts/` are the ones to use where a part must be complete. 16 directions take a minute or two on a graphics card, longer without one. A pack whose clothes are meshes inside the body's group says which slot each belongs to with `slotOf`.
+
 **2D Vector Portrait: PNGs**, every expression open, blinking and with four mouths, transparent and lined up; `portraits.json` lists them. **2D Pixel: a sprite sheet** with JSON, see [2D sprites](#2d-sprites).
 
 **Credit:** parts and models whose license asks for it carry a `credit`. It ends up in `CREDITS.txt`, in the GLB's `asset.copyright` and in its root's `extras`. Both Alices are CC BY-SA 4.0: name edisonlee55, and changed versions keep the license.

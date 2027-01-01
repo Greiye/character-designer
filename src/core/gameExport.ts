@@ -4,8 +4,8 @@ import type { CharacterData } from './types';
 /** `full` keeps every triangle, `balanced` drops what can't be seen, `light` is for crowds and phones. */
 export type GameExportDetail = 'full' | 'balanced' | 'light';
 
-/** A GLB for game engines, or an avatar for the apps that read VRM: `vrm0` is VRM 0.x, `vrm1` 1.0, `vrm` the file an imported model came from. */
-export type GameExportFormat = 'glb' | 'vrm0' | 'vrm1' | 'vrm';
+/** A GLB for game engines, an avatar for the apps that read VRM (`vrm0` is VRM 0.x, `vrm1` 1.0, `vrm` the file an imported model came from), or vector drawings from 8 or 16 sides. */
+export type GameExportFormat = 'glb' | 'vrm0' | 'vrm1' | 'vrm' | 'svg8' | 'svg16';
 
 /** What people picked in the export window. */
 export interface GameExportChoice {

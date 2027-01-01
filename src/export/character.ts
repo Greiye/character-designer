@@ -6,6 +6,7 @@ import { ThreeRenderer } from '../renderers/three/ThreeRenderer';
 import type { SpringJointData } from '../renderers/three/springs';
 import type { ThreePack } from '../renderers/three/types';
 import { zip } from '../sprites/zip';
+import { exportVectors } from './svg';
 import { Baker } from './bake';
 import { copyright, creditsText, partCredits } from './credits';
 import { meshesOf, triangles, writeGlb } from './glb';
@@ -365,7 +366,7 @@ export function gameExport3D(registry: PartRegistry, pack: ThreePack, options: C
   const clips = Object.fromEntries(Object.entries(pack.animationInfo ?? {}).map(([name, { label, group }]) => [name, { label, group }]));
   return {
     about: 'A GLB file with the body, clothes, textures, skeleton, animations and expressions in one, for three.js, Godot, Unreal, Blender and Unity (with its glTFast package).',
-    formats: options.original ? ['glb', 'vrm'] : ['glb', 'vrm0', 'vrm1'],
+    formats: options.original ? ['glb', 'vrm', 'svg8', 'svg16'] : ['glb', 'vrm0', 'vrm1', 'svg8', 'svg16'],
     clips,
     gameSet: GAME_SET.filter((name) => clips[name]),
     textureSizes: [2048, 1024, 512],
@@ -378,6 +379,9 @@ export function gameExport3D(registry: PartRegistry, pack: ThreePack, options: C
         const data = new Uint8Array(file);
         progress(1);
         return { name: `${fileName(character.name)}.vrm`, data, summary: `the avatar's own file, unchanged, ${megabytes(data.length)}. Its author's terms are in it.` };
+      }
+      if (choice.format === 'svg8' || choice.format === 'svg16') {
+        return exportVectors(registry, pack, character, choice, choice.format === 'svg8' ? 8 : 16, { sources: options.sources }, progress);
       }
       const out = await exportCharacter(registry, pack, character, choice, options, progress);
       const base = `${fileName(character.name)}${options.view ? `-${options.view}` : ''}`;

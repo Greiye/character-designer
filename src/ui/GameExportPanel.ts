@@ -13,12 +13,17 @@ const FORMATS: Record<GameExportFormat, string> = {
   vrm0: 'VRM 0.x, for most avatar apps',
   vrm1: 'VRM 1.0, for newer avatar apps',
   vrm: 'VRM, the file it came from',
+  svg8: 'SVG drawings, 8 directions',
+  svg16: 'SVG drawings, 16 directions',
 };
+const DRAWN = (n: number) => `Vector drawings of the whole figure from ${n} sides, as it stands now. Every part (hair, clothes, armor, each accessory) is a named group, and a file of its own too, with the joints marked for animating. This takes a minute or two.`;
 const AVATAR = 'An avatar file with body, clothes, expressions, talking, blinking and swinging hair, for apps that open .vrm files. Apps bring their own animations.';
 const ABOUT: Record<Exclude<GameExportFormat, 'glb'>, string> = {
   vrm0: `${AVATAR} Pick this one if you are not sure: VSeeFace, for one, needs it.`,
   vrm1: `${AVATAR} Some apps, such as VSeeFace, can't open this version.`,
   vrm: 'The .vrm file this model was loaded from, unchanged. Colors and clothes picked here are not part of it.',
+  svg8: DRAWN(8),
+  svg16: DRAWN(16),
 };
 
 export interface GameExportPanelOptions {

@@ -102,6 +102,12 @@ const WEAR: Record<string, Garments> = {
 /** Every clothes and armor part this look has. */
 export const WORN_PARTS: readonly string[] = Object.keys(WEAR);
 
+/** The slot whose part a garment belongs to, looking at what is worn first. */
+export function garmentSlot(garment: string, parts: CharacterData['parts']): string | undefined {
+  const has = (part: string | null | undefined) => !!part && [...(WEAR[part]?.parts ?? []), ...(WEAR[part]?.female ?? [])].includes(garment);
+  return WORN_SLOTS.find((slot) => has(parts[slot])) ?? Object.keys(WEAR).find(has)?.split('.')[0];
+}
+
 /** Whether the clothes leave more of the body bare than its painted underwear allows for. */
 export const showsSkin = (parts: CharacterData['parts']): boolean =>
   /^top\.(none|bikini|swimsuit|tank|openShirt|tied|camisole|halter|laced)$/.test(parts.top ?? '') || /^bottom\.(trunks|briefs|denim|sarong)$/.test(parts.bottom ?? '');
