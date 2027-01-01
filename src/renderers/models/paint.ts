@@ -25,6 +25,10 @@ export const hexOf = (color: number): string => `#${[color & 255, (color >> 8) &
 export class Paper {
   readonly pixels: Uint32Array;
   readonly original: Uint32Array;
+  /** Paints everything twice: 'x' left and right of an upright axis, 'y' above and below a level one. */
+  mirror: 'x' | 'y' | null = null;
+  /** Where the axes lie, in pixels from the left and the top. Halves go through the middle of a pixel. */
+  readonly axis: { x: number; y: number };
   private stroke: Map<number, number> | null = null;
 
   constructor(
@@ -38,6 +42,7 @@ export class Paper {
   ) {
     this.pixels = new Uint32Array(data.buffer, data.byteOffset, width * height);
     this.original = this.pixels.slice();
+    this.axis = { x: width / 2, y: height / 2 };
   }
 
   get painted(): boolean {
@@ -58,44 +63,68 @@ export class Paper {
     return { paper: this, at, before: Uint32Array.from(changed, ([, c]) => c), after: at.map((i) => this.pixels[i]!) };
   }
 
+  /** Takes the stroke so far back and goes on with it, to draw a shape anew while it is dragged. */
+  rewind(): void {
+    this.stroke?.forEach((before, i) => (this.pixels[i] = before));
+    this.stroke?.clear();
+  }
+
   /** A square of `size` pixels. Without a color it brings the original pixels back. */
   stamp(x: number, y: number, size: number, color: number | null, within: Within = null): void {
     const [left, top] = [x - ((size - 1) >> 1), y - ((size - 1) >> 1)];
-    for (let v = Math.max(0, top); v < Math.min(this.height, top + size); v++) {
-      for (let u = Math.max(0, left); u < Math.min(this.width, left + size); u++) this.set(v * this.width + u, color, within);
-    }
+    this.box(left, top, size, size, color, within);
   }
 
   /** Stamps every pixel on the way, so fast strokes have no gaps. */
   line(x0: number, y0: number, x1: number, y1: number, size: number, color: number | null, within: Within = null): void {
     const [dx, dy] = [Math.abs(x1 - x0), -Math.abs(y1 - y0)];
     const [sx, sy] = [Math.sign(x1 - x0), Math.sign(y1 - y0)];
+    const back = (size - 1) >> 1;
     let error = dx + dy;
+    this.stamp(x0, y0, size, color, within);
     for (;;) {
-      this.stamp(x0, y0, size, color, within);
       if (x0 === x1 && y0 === y1) return;
       const twice = 2 * error;
-      if (twice >= dy) {
+      const [across, down] = [twice >= dy, twice <= dx];
+      if (across) {
         error += dy;
         x0 += sx;
       }
-      if (twice <= dx) {
+      if (down) {
         error += dx;
         y0 += sy;
       }
+      // Only the brush's front edges are new.
+      if (across) this.box(x0 - back + (sx > 0 ? size - 1 : 0), y0 - back, 1, size, color, within);
+      if (down) this.box(x0 - back, y0 - back + (sy > 0 ? size - 1 : 0), size, 1, color, within);
     }
   }
 
-  /** Fills the pixels of one color that touch each other. */
+  /** From corner to corner: an outline as thick as the brush, or filled. */
+  rect(x0: number, y0: number, x1: number, y1: number, size: number, color: number | null, filled = false, within: Within = null): void {
+    if (filled) return this.box(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) + 1, Math.abs(y1 - y0) + 1, color, within);
+    this.line(x0, y0, x1, y0, size, color, within);
+    this.line(x1, y0, x1, y1, size, color, within);
+    this.line(x1, y1, x0, y1, size, color, within);
+    this.line(x0, y1, x0, y0, size, color, within);
+  }
+
+  /** Fills the pixels of one color that touch each other. With a mirror, also the ones around the pixel on the other side. */
   fill(x: number, y: number, color: number, within: Within = null): void {
     const start = y * this.width + x;
+    const twin = this.twin(start);
+    this.flood(start, color, within);
+    if (twin >= 0) this.flood(twin, color, within && ((i) => this.twin(i) >= 0 && within(this.twin(i))));
+  }
+
+  private flood(start: number, color: number, within: Within): void {
     const from = this.pixels[start]!;
     if (from === color) return;
     const next = [start];
     while (next.length) {
       const i = next.pop()!;
       if (this.pixels[i] !== from || (within && !within(i))) continue;
-      this.set(i, color, null);
+      this.put(i, color);
       const u = i % this.width;
       if (u > 0) next.push(i - 1);
       if (u < this.width - 1) next.push(i + 1);
@@ -104,8 +133,28 @@ export class Paper {
     }
   }
 
-  private set(i: number, color: number | null, within: Within): void {
-    if (within && !within(i)) return;
+  /** The pixel on the other side of the mirror; -1 without one. */
+  private twin(i: number): number {
+    if (!this.mirror) return -1;
+    let [u, v] = [i % this.width, Math.floor(i / this.width)];
+    if (this.mirror === 'x') u = 2 * this.axis.x - 1 - u;
+    else v = 2 * this.axis.y - 1 - v;
+    return u >= 0 && v >= 0 && u < this.width && v < this.height ? v * this.width + u : -1;
+  }
+
+  private box(left: number, top: number, width: number, height: number, color: number | null, within: Within): void {
+    for (let v = Math.max(0, top); v < Math.min(this.height, top + height); v++) {
+      for (let u = Math.max(0, left); u < Math.min(this.width, left + width); u++) {
+        const i = v * this.width + u;
+        if (within && !within(i)) continue;
+        this.put(i, color);
+        const twin = this.twin(i);
+        if (twin >= 0) this.put(twin, color);
+      }
+    }
+  }
+
+  private put(i: number, color: number | null): void {
     if (this.stroke && !this.stroke.has(i)) this.stroke.set(i, this.pixels[i]!);
     this.pixels[i] = color ?? this.original[i]!;
   }

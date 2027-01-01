@@ -1482,7 +1482,7 @@
 }
 
 .model-editor-row > .model-editor-slider {
-  grid-template-columns: auto minmax(60px, 1fr) 40px;
+  grid-template-columns: auto minmax(60px, 1fr) 56px;
 }
 
 .model-editor-slider input {
@@ -1501,6 +1501,16 @@
   gap: 6px;
   min-height: 30px;
   font-size: 13px;
+}
+
+.model-editor input[type='number'] {
+  width: 56px;
+  min-height: 30px;
+  padding: 2px 4px;
+}
+
+.model-editor-check input[type='number'] {
+  width: 76px;
 }
 
 .model-editor input[type='color'] {

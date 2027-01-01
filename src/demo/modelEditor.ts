@@ -14,7 +14,7 @@ interface Step {
   undo(): void;
   redo(): void;
 }
-type Tool = 'pencil' | 'eraser' | 'fill' | 'pick' | 'move';
+type Tool = 'pencil' | 'eraser' | 'line' | 'rectangle' | 'fill' | 'pick' | 'move' | 'axis';
 
 const kept = browserStore<Kept>('character-designer-glb-edits');
 
@@ -23,11 +23,14 @@ const PIECE = [['size', 'Size', 0, 2, 1], ['side', 'Sideways', -0.2, 0.2, 0], ['
 const TOOLS: readonly [Tool, string, string][] = [
   ['pencil', 'Pencil', 'Paints whole pixels'],
   ['eraser', 'Eraser', "Brings the model's own pixels back"],
+  ['line', 'Line', 'Drag from one end to the other'],
+  ['rectangle', 'Rectangle', 'Drag from corner to corner'],
   ['fill', 'Fill', 'Fills touching pixels of one color'],
   ['pick', 'Pick color', 'Takes the color of a pixel'],
   ['move', 'Move', 'Turns the model, or moves the flat texture'],
 ];
-const MAX_BRUSH = 16;
+const MIRRORS = [[null, 'Off'], ['x', 'Left-right'], ['y', 'Up-down']] as const;
+const MAX_BRUSH = 64;
 
 export function download(name: string, data: Uint8Array<ArrayBuffer>, type: string): void {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -57,6 +60,10 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
   let tool: Tool = 'pencil';
   let color = colorOf('#d23c3c');
   let size = 1;
+  let filled = false;
+  let mirror: Paper['mirror'] = null;
+  /** The tool to go back to once the axis is placed. */
+  let held: Tool = 'pencil';
   let part = '';
   let piece = '';
   let apart = false;
@@ -105,6 +112,7 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
     save();
   };
   const step = (from: Step[], to: Step[], way: keyof Step) => {
+    if (touched.size) return; // in the middle of a stroke
     const one = from.pop();
     if (!one) return;
     one[way]();
@@ -262,14 +270,31 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
         g.stroke();
       }
       g.restore();
-      if (hover) {
-        const n = tool === 'fill' || tool === 'pick' ? 1 : size;
-        const [left, top] = [hover.x - ((n - 1) >> 1), hover.y - ((n - 1) >> 1)];
+      const outline = (path: () => void) => {
         for (const [line, style] of [[3, '#000'], [1, '#fff']] as const) {
           g.lineWidth = line;
           g.strokeStyle = style;
-          g.strokeRect(x + left * zoom, y + top * zoom, n * zoom, n * zoom);
+          g.beginPath();
+          path();
+          g.stroke();
         }
+      };
+      if (mirror) {
+        const [across, down] = [x + paper.axis.x * zoom, y + paper.axis.y * zoom];
+        outline(() => {
+          g.moveTo(mirror === 'x' ? across : x, mirror === 'x' ? y : down);
+          g.lineTo(mirror === 'x' ? across : x + width * zoom, mirror === 'x' ? y + height * zoom : down);
+        });
+      }
+      if (hover && tool !== 'axis') {
+        const n = tool === 'fill' || tool === 'pick' || (tool === 'rectangle' && filled) ? 1 : size;
+        const [left, top] = [hover.x - ((n - 1) >> 1), hover.y - ((n - 1) >> 1)];
+        outline(() => {
+          g.rect(x + left * zoom, y + top * zoom, n * zoom, n * zoom);
+          if (!mirror || tool === 'pick') return;
+          const { axis } = paper!;
+          g.rect(x + (mirror === 'x' ? 2 * axis.x - left - n : left) * zoom, y + (mirror === 'y' ? 2 * axis.y - top - n : top) * zoom, n * zoom, n * zoom);
+        });
       }
     });
   };
@@ -295,18 +320,42 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
     paper = to;
     const pick = body.querySelector<HTMLSelectElement>('.model-editor-paper');
     if (pick) pick.value = String(renderer.papers.indexOf(to));
+    showAxis();
     fit();
   };
 
+  let axisInput: HTMLInputElement | null = null;
+  const showAxis = () => {
+    if (!axisInput || !paper || !mirror) return;
+    axisInput.max = String(mirror === 'x' ? paper.width : paper.height);
+    axisInput.value = String(paper.axis[mirror]);
+  };
+  const placeAxis = (to: number) => {
+    if (!paper || !mirror || !Number.isFinite(to)) return;
+    paper.axis[mirror] = Math.min(mirror === 'x' ? paper.width : paper.height, Math.max(0, Math.round(to * 2) / 2));
+    drawFlat();
+  };
+  let brushInputs: HTMLInputElement[] = [];
+  const setSize = (to: number, from?: HTMLInputElement) => {
+    size = Math.min(MAX_BRUSH, Math.max(1, Math.round(to) || 1));
+    for (const input of brushInputs) if (input !== from) input.value = String(size);
+    drawFlat();
+  };
+
+  /** Shapes are drawn anew from where the drag began; the other tools go on from the last pixel. */
+  const isShape = () => tool === 'line' || tool === 'rectangle';
   const touched = new Set<Paper>();
   const dab = (to: { paper: Paper; x: number; y: number; within: Within }, from: { x: number; y: number } | null) => {
     if (!touched.has(to.paper)) {
+      to.paper.mirror = mirror;
       to.paper.begin();
       touched.add(to.paper);
     }
     const ink = tool === 'eraser' ? null : color;
     const start = from ?? to;
+    if (isShape()) to.paper.rewind();
     if (tool === 'fill') to.paper.fill(to.x, to.y, color, to.within);
+    else if (tool === 'rectangle') to.paper.rect(start.x, start.y, to.x, to.y, size, ink, filled, to.within);
     else to.paper.line(start.x, start.y, to.x, to.y, size, ink, to.within);
     renderer.repaint(to.paper);
     drawFlat(true);
@@ -340,6 +389,15 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
     const { px, py } = at(event);
     return { x: Math.floor((px - place.x) / place.zoom), y: Math.floor((py - place.y) / place.zoom) };
   };
+  const axisAt = (event: PointerEvent) => {
+    const { px, py } = at(event);
+    placeAxis(mirror === 'x' ? (px - place.x) / place.zoom : (py - place.y) / place.zoom);
+    showAxis();
+  };
+  const axisDone = () => {
+    tool = held;
+    show();
+  };
   const inside = ({ x, y }: { x: number; y: number }) => !!paper && x >= 0 && y >= 0 && x < paper.width && y < paper.height;
   let last: { x: number; y: number } | null = null;
   let pan: { px: number; py: number } | null = null;
@@ -355,6 +413,7 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
     if (tool === 'pick') return void (inside(spot) && take(paper, spot.x, spot.y));
     if (tool === 'fill' && !inside(spot)) return;
     last = spot;
+    if (tool === 'axis') return axisAt(event);
     dab({ paper, ...spot, within: null }, null);
   });
   flat.addEventListener('pointermove', (event) => {
@@ -366,15 +425,18 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
       return drawFlat();
     }
     hover = pixel(event);
-    if (last && tool !== 'fill') {
+    if (last && tool === 'axis') axisAt(event);
+    else if (last && tool !== 'fill') {
       dab({ paper: paper!, ...hover, within: null }, last);
-      last = hover;
+      if (!isShape()) last = hover;
     }
     drawFlat();
   });
   const lift = () => {
+    const placed = last && tool === 'axis';
     if (last) finish();
     last = pan = null;
+    if (placed) axisDone();
   };
   flat.addEventListener('pointerup', lift);
   flat.addEventListener('pointercancel', lift);
@@ -397,12 +459,19 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
     if (!paper || !papers.includes(paper)) paper = papers[0]!;
     const ink = el('input', { type: 'color', value: hexOf(color), 'aria-label': 'Color' });
     ink.addEventListener('input', () => (color = colorOf(ink.value)));
-    const brush = el('input', { type: 'range', min: '1', max: String(MAX_BRUSH), step: '1', value: String(size), 'aria-label': 'Brush size' });
-    const wide = el('output', {}, [`${size} px`]);
-    brush.addEventListener('input', () => {
-      size = Number(brush.value);
-      wide.textContent = `${size} px`;
-    });
+    const range = { min: '1', max: String(MAX_BRUSH), step: '1' };
+    const brush = el('input', { type: 'range', ...range, value: String(size), 'aria-label': 'Brush size' });
+    const exact = el('input', { type: 'number', ...range, value: String(size), 'aria-label': 'Brush size in pixels' });
+    brushInputs = [brush, exact];
+    for (const input of brushInputs) input.addEventListener('input', () => setSize(Number(input.value), input));
+    exact.addEventListener('change', () => (exact.value = String(size)));
+    const solid = el('input', { type: 'checkbox' });
+    solid.checked = filled;
+    solid.addEventListener('change', () => (filled = solid.checked));
+    axisInput = mirror && el('input', { type: 'number', min: '0', step: '0.5', 'aria-label': 'Mirror axis in pixels' });
+    axisInput?.addEventListener('input', () => axisInput?.value && placeAxis(Number(axisInput.value)));
+    axisInput?.addEventListener('change', showAxis);
+    showAxis();
     const pick = el('select', { class: 'cd-roll-select model-editor-paper', 'aria-label': 'Texture' }, papers.map((p, i) => new Option(`${p.name} (${p.width}×${p.height})`, String(i), false, p === paper)));
     pick.addEventListener('change', () => turnTo(papers[Number(pick.value)]!));
     const lines = el('input', { type: 'checkbox' });
@@ -425,11 +494,29 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
         b.title = title;
         return b;
       })),
-      el('div', { class: 'model-editor-row' }, [ink, el('label', { class: 'model-editor-slider' }, [el('span', {}, ['Brush']), brush, wide])]),
-      el('p', { class: 'cd-dialog-hint' }, ['Paint on the model or on the flat texture. Drag beside the model to turn it.']),
+      el('div', { class: 'model-editor-row' }, [ink, el('label', { class: 'model-editor-slider' }, [el('span', {}, ['Brush']), brush, exact])]),
+      ...(tool === 'rectangle' ? [el('label', { class: 'model-editor-check' }, [solid, 'Filled rectangle'])] : []),
+      el('div', { class: 'model-editor-row is-wrapping', role: 'group', 'aria-label': 'Mirror' }, [
+        el('span', { class: 'model-editor-check' }, ['Mirror']),
+        ...MIRRORS.map(([way, label]) => press(label, mirror === way, () => {
+          mirror = way;
+          if (tool === 'axis') tool = held;
+          show();
+        })),
+      ]),
+      ...(axisInput ? [el('div', { class: 'model-editor-row' }, [
+        el('label', { class: 'model-editor-check' }, ['Axis at', axisInput, 'px']),
+        press('Place axis', tool === 'axis', () => {
+          if (tool === 'axis') return axisDone();
+          held = tool;
+          tool = 'axis';
+          show();
+        }),
+      ])] : []),
       pick,
       flat,
       el('div', { class: 'model-editor-row' }, [less, more, button('Fit', fit, small), el('label', { class: 'model-editor-check' }, [lines, 'Pixel grid'])]),
+      el('p', { class: 'cd-dialog-hint' }, ['Paint on the model or on the flat texture. Drag beside the model to turn it. [ and ] change the brush.']),
       el('div', { class: 'model-editor-row is-wrapping' }, [
         button('Save texture (.png)', () => void encodePng(paper!.width, paper!.height, paper!.data).then((png) => download(`${fileName(paper!.name)}.png`, png, 'image/png')), small),
         button('Reset texture', () => {
@@ -458,6 +545,10 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
     event.preventDefault();
     turnTo(spot.paper);
     if (tool === 'pick') return take(spot.paper, spot.x, spot.y);
+    if (tool === 'axis') {
+      placeAxis((mirror === 'x' ? spot.x : spot.y) + 0.5);
+      return axisDone();
+    }
     renderer.frozen = true;
     renderer.canvas!.setPointerCapture(event.pointerId);
     stroke = { pointer: event.pointerId, x: event.clientX, y: event.clientY, spot };
@@ -474,6 +565,13 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
     }
     event.stopPropagation();
     if (event.pointerId !== stroke.pointer || tool === 'fill') return;
+    if (isShape()) {
+      const [spot, start] = [renderer.pick(event.clientX, event.clientY), stroke.spot!];
+      // The texture isn't one piece: off the patch the shape stays as it was.
+      if (spot?.paper !== start.paper || !start.within!(spot.y * spot.paper.width + spot.x)) return;
+      hover = spot;
+      return dab({ ...spot, within: start.within }, start);
+    }
     const [dx, dy] = [event.clientX - stroke.x, event.clientY - stroke.y];
     const steps = Math.min(24, Math.ceil(Math.hypot(dx, dy) / 2));
     for (let i = 1; i <= steps; i++) {
@@ -536,9 +634,13 @@ export function modelEditor(renderer: ModelRenderer, report: (message: string) =
     if (!on) open.focus({ preventScroll: true });
   }
   const key = (event: KeyboardEvent) => {
-    if (panel.hidden || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (panel.hidden || event.altKey) return;
     const target = event.target as HTMLElement;
     if (target.matches?.('textarea, input:not([type=range], [type=checkbox], [type=color])')) return;
+    if (!(event.ctrlKey || event.metaKey)) {
+      if (mode === 'paint' && (event.key === '[' || event.key === ']')) setSize(size + (event.key === ']' ? 1 : -1));
+      return;
+    }
     const letter = event.key.toLowerCase();
     if (letter !== 'z' && letter !== 'y') return;
     event.preventDefault();
