@@ -1,7 +1,7 @@
 /** The "Unstandardized Models" section: which model is on stage, its own animations, and files people add. */
 import type { Credit } from '../core';
 import type { GameExport } from '../core/gameExport';
-import type { ModelRenderer } from '../renderers/models';
+import type { ModelLook, ModelRenderer } from '../renderers/models';
 import { readGlb } from '../renderers/models/glb';
 import { vrmFiles } from '../content/vrm/files';
 import { button } from '../ui/dom';
@@ -10,17 +10,20 @@ import { download, modelEditor } from './modelEditor';
 
 const BY = { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' };
 /** `here` once its file is in public/models: the others are not listed. */
-const CREDITED: Record<string, { name: string; here: boolean; credit: Credit }> = {
+const CREDITED: Record<string, { name: string; here: boolean; look?: ModelLook; credit: Credit }> = {
   // Original, built by assets-src/ultra-low-poly.
   courier: { name: 'Courier', here: true, credit: { text: 'Courier, an original model of this project' } },
+  nagi: { name: 'Nagi', here: true, credit: { text: 'Nagi, made for this project' } },
   'little-red': {
     name: 'Little Red',
-    here: false,
+    here: true,
+    look: { flat: true },
     credit: { text: 'Little Red (version 2) by fangzhangmnm', url: 'https://sketchfab.com/3d-models/little-red-version-2-07364e40b9824c65b5ddc2683cf7e82f', ...BY },
   },
   'detective-girl': {
     name: 'Detective Girl',
-    here: false,
+    here: true,
+    look: { flat: true, backward: true },
     credit: { text: 'Detective Girl by borobon', url: 'https://sketchfab.com/3d-models/detective-girl-434581dbb7a84abf9cc86b5da4db6eec', ...BY },
   },
 };
@@ -93,7 +96,7 @@ export function attachModels(renderer: ModelRenderer, creditChanged: () => void)
       if (!data) throw new Error('its file is not here');
       const own = readGlb(data).credit;
       const credit = SHIPPED[id]?.credit ?? own;
-      if (!(await renderer.show(data, credit))) return; // another one was picked meanwhile
+      if (!(await renderer.show(data, credit, SHIPPED[id]?.look))) return; // another one was picked meanwhile
       open = { name: pick.selectedOptions[0]!.text, data, credit, clips: renderer.clips.length, edited: () => (editor.changed ? renderer.edited(data) : null) };
       await editor.load(id);
       clips.replaceChildren(...(renderer.clips.length ? [clip('Stand still', null), ...renderer.clips.map((name) => clip(name.replace(/^.*\|/, '').replace(/_/g, ' ') || 'Animation', name))] : []));
