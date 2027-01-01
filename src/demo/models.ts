@@ -13,6 +13,7 @@ const BY = { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/lice
 const CREDITED: Record<string, { name: string; here: boolean; credit: Credit }> = {
   // Original, built by assets-src/ultra-low-poly.
   courier: { name: 'Courier', here: true, credit: { text: 'Courier, an original model of this project' } },
+  nagi: { name: 'Nagi', here: true, credit: { text: 'Nagi, made for this project' } },
   'little-red': {
     name: 'Little Red',
     here: false,
