@@ -2,17 +2,22 @@
 import { chain, type Joint, type PsxMesh, type Vec3, type Vertex, type Weights } from '../psx/mesh';
 import { APRON, BODY, apronRegion, skirtRegion } from '../psx/regions';
 import { ON_HEAD, add, blend, ease, legPoint, lerp, spot, torsoAt, trunk, type LegTable, type TorsoTable } from '../psx/shapes';
-import { SKIRTS, WRAPPED, skirtGrow, type Outfit } from '../psx/wear';
+import { SKIRTS, read, WRAPPED, skirtGrow, type Outfit } from '../psx/wear';
 import type { Doll } from './figures';
-import { HALF, legSide } from './shapes';
+import { onDoll } from './figures';
+import { legSide } from './shapes';
 
-/** The tee hangs loose and long here, with wide sleeves; other garments keep the PSX look's outline. */
-const LOOSE: Record<string, Partial<NonNullable<Outfit['top']>>> = {
-  'top.tee': { hem: 82, body: [[82, 6.4], [92, 5.4], [104, 5.6], [115, 4.2], [128, 1.4], [149, 0.4]], cuff: 23, sleeve: [[-7, 0.2], [2, 1.2], [23, 4.8]] },
-};
-export const loosened = (outfit: Outfit): Outfit => {
-  const own = outfit.top && LOOSE[outfit.top.id];
-  return own ? { ...outfit, top: { ...outfit.top!, ...own } } : outfit;
+/** Columns in half of a skirt, collar or scarf. */
+const HALF = 5;
+
+/** What hangs over a skirt stands off as far as the skirt does. */
+export const draped = (outfit: Outfit): Outfit => {
+  const { top, skirt: kind } = outfit;
+  if (!top || !kind || kind === 'tails' || kind === 'tasset' || kind === 'coat' || top.hem > 104) return outfit;
+  const over = (y: number) => skirtGrow(kind, y) + 1.1;
+  const body = [[top.hem, over(Math.max(91, top.hem))] as const, [98, over(98)] as const, [106, 2] as const, ...top.body.filter(([y]) => y > 108)];
+  const own = (y: number) => read(top.body, y);
+  return { ...outfit, top: { ...top, body: body.map(([y, grow]) => [y, Math.max(grow, own(y))] as const) } };
 };
 
 function skirt(m: PsxMesh, { torso }: Doll, kind: keyof typeof SKIRTS, apron: boolean): void {
@@ -121,7 +126,7 @@ function patches(m: PsxMesh, dressed: { torso: TorsoTable; leg: LegTable }, outf
     });
   }
   if (outfit.top?.id === 'top.vest') {
-    const at = (y: number, u: number): Vertex => ({ p: torsoAt(dressed.torso, y, u / HALF, 0.5), t: spot([PX + PW / 2, PY, PW / 2, PH], (u - 2.1) / 0.5, (115.4 - y) / 8.4), w: trunk(y) });
+    const at = (y: number, u: number): Vertex => ({ p: torsoAt(dressed.torso, y, u / 3, 0.5), t: spot([PX + PW / 2, PY, PW / 2, PH], (u - 2.1) / 0.5, (115.4 - y) / 8.4), w: trunk(y) });
     m.loft([[at(115.4, 2.14), at(114.6, 2.6)], [at(107, 2.1), at(106.4, 2.56)]]);
   }
 }
@@ -133,7 +138,7 @@ function horns(m: PsxMesh): void {
     const a = ((s % 3) / 3) * Math.PI * 2;
     // Square to the bend, which lies in the plane beside the head.
     const [cy, cz] = i === 1 ? [0.9, 0.3] : [0.35, 0.9];
-    return { p: [x + Math.cos(a) * r, y + Math.sin(a) * r * cy, z + Math.sin(a) * r * cz], t: spot(BODY.horn, s / 3, i / (HORN.length - 1)), w: ON_HEAD };
+    return { p: [x + Math.cos(a) * r, onDoll(y) + Math.sin(a) * r * cy, z + Math.sin(a) * r * cz], t: spot(BODY.horn, s / 3, i / (HORN.length - 1)), w: ON_HEAD };
   }))));
 }
 
@@ -148,7 +153,7 @@ export function extras(m: PsxMesh, joints: Joint[], doll: Doll, dressed: { torso
   }
   if (outfit.collar === 'roll') ring(m, [[146, w + 2.2, front + 2.2, back + 2.2, 1.4, 0], [152.6, w + 1.2, front + 1.4, back + 1.2, 1.4, 0]], 0.4);
   if (outfit.bow) knot(m, [0, 142.6, torsoAt(dressed.torso, 141, 0, 2)[2]], 1, 1, [['chest', 1]]);
-  if (outfit.hair === 'hair.swept') knot(m, [0, 174.4, -12.6], 0.9, -1, ON_HEAD);
+  if (outfit.hair === 'hair.swept') knot(m, [0, 173.6, -12.2], 0.9, -1, ON_HEAD);
   if (outfit.skirt === 'tails') pouch(m, doll);
   patches(m, dressed, outfit);
   if (outfit.apron) apron(m, doll, dressed, outfit);

@@ -28,13 +28,54 @@ const triangles = (mesh: THREE.Mesh) => (mesh.geometry.index?.count ?? mesh.geom
 describe('low-poly anime look', () => {
   beforeAll(() => slimReady);
 
-  it('keeps a T-shirt girl with long hair and every other outfit few in triangles', () => {
-    expect(count({ body: 'body.female', hair: 'hair.long', top: 'top.tee', bottom: 'bottom.denim' })).toBeLessThanOrEqual(450);
-    for (const body of ['body.female', 'body.average'])
+  // The ultra low poly standard: 2,000 triangles, 2,500 with armor, a long coat or long hair.
+  const ALL = 2500;
+  const BOTH = ['body.female', 'body.average'];
+  const LONG_HAIR = ['hair.long', 'hair.sidetails', 'hair.twintails', 'hair.swept'];
+  const LONG_COAT = ['top.coat', 'top.laced'];
+
+  it('keeps every plain outfit within 2,000 triangles and long ones within 2,500', () => {
+    for (const body of BOTH) {
       for (const top of registry.partsFor('top'))
-        for (const bottom of registry.partsFor('bottom'))
-          for (const chest of [null, 'chest.apron'])
-            expect(count({ body, hair: 'hair.sidetails', top: top.id, bottom: bottom.id, chest, neck: 'acc.scarf' }), `${top.id} ${bottom.id}`).toBeLessThanOrEqual(620);
+        for (const bottom of registry.partsFor('bottom')) {
+          const outfit = { body, top: top.id, bottom: bottom.id };
+          const label = `${body} ${top.id} ${bottom.id}`;
+          expect(count({ ...outfit, hair: 'hair.bob' }), label).toBeLessThanOrEqual(LONG_COAT.includes(top.id) ? ALL : 2000);
+          expect(count({ ...outfit, hair: 'hair.sidetails', chest: 'chest.apron', neck: 'acc.scarf' }), label).toBeLessThanOrEqual(ALL);
+        }
+      for (const hair of DOLL_HAIR) expect(count({ body, hair, top: 'top.tee', bottom: 'bottom.denim' }), hair).toBeLessThanOrEqual(LONG_HAIR.includes(hair) ? ALL : 2000);
+    }
+  }, 60_000);
+
+  it('keeps full armor within 2,500 triangles', async () => {
+    const most: Parts = {};
+    for (const slot of ['chest', 'shoulders', 'arms', 'belt', 'legs', 'back']) {
+      let top = 0;
+      for (const { id } of registry.partsFor(slot).filter((p) => p.id !== 'chest.apron')) {
+        const n = triangles((await build({ [slot]: id })).meshes[2]!);
+        if (n > top) [top, most[slot]] = [n, id];
+      }
+    }
+    for (const body of BOTH) {
+      const outfits: Parts[] = [{ hair: 'hair.bob', top: 'top.jacket' }, { hair: 'hair.sidetails', top: 'top.coat', hat: 'hat.helmet', mask: 'mask.respirator', neck: 'acc.scarf' }];
+      for (const over of outfits) {
+        const { meshes } = await build({ body, bottom: 'bottom.pants', ...most, ...over });
+        expect(meshes.reduce((n, mesh) => n + triangles(mesh), 0), JSON.stringify({ ...most, ...over })).toBeLessThanOrEqual(ALL);
+      }
+    }
+  }, 60_000);
+
+  it('is unlit, in hard pixels and without an outline', async () => {
+    const { meshes } = await build({ chest: 'chest.soldier' });
+    expect(meshes).toHaveLength(3);
+    for (const mesh of meshes) {
+      const material = mesh.material as THREE.MeshBasicMaterial;
+      expect(material.isMeshBasicMaterial).toBe(true);
+      expect(material.userData.unlit).toBe(true);
+      if (!material.map) continue;
+      expect(material.map.magFilter).toBe(THREE.NearestFilter);
+      expect(material.map.minFilter).toBe(THREE.NearestMipmapLinearFilter);
+    }
   });
 
   it('has a shape for every hairstyle, or for its stand-in', () => {

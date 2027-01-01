@@ -3,7 +3,7 @@ import sys,os,math,json,struct; sys.path.insert(0,os.path.dirname(os.path.abspat
 from parts import *
 import paint as K
 from PIL import Image
-OUT=os.path.join(os.path.abspath(sys.argv[1]),''); GLB=os.path.abspath(sys.argv[2]); os.makedirs(OUT,exist_ok=True); NAME='Courier'
+OUT=os.path.join(os.path.abspath(sys.argv[1]),''); GLB=os.path.abspath(sys.argv[2]); os.makedirs(OUT,exist_ok=True); NAME='Ranger' if MAN else 'Courier'
 def tris(p):
     P=p['P']; R,C=P.shape[:2]; T=[]
     for r in range(R-1):
@@ -42,7 +42,7 @@ print('colors',{k:len(np.unique(a[a[...,3]>0][:,:3],axis=0)) for k,a in tex.item
 # ---------------------------------------------------------------- Blender
 import bpy
 from mathutils import Vector as V,Quaternion,Matrix
-bl=lambda q:(np.asarray(q,float)*[1,1,1])@np.array([[1,0,0],[0,0,1],[0,-1,0]])/100
+bl=lambda q:(np.asarray(q,float)*[1,1,1])@np.array([[1,0,0],[0,0,1],[0,-1,0]])/100*STATURE
 bpy.ops.wm.read_factory_settings(use_empty=True); coll=bpy.data.collections.new(NAME); bpy.context.scene.collection.children.link(coll)
 arm=bpy.data.armatures.new('Rig'); rig=bpy.data.objects.new('Rig',arm); coll.objects.link(rig); bpy.context.view_layer.objects.active=rig; bpy.ops.object.mode_set(mode='EDIT')
 def bone(n,a,b,par):
@@ -115,11 +115,11 @@ def walk(p):
         r[s+'UpperLeg']=[(X_,-3-24*s_*k)]; r[s+'LowerLeg']=[(X_,6+46*max(0,cs(p)*k)**1.3)]; r[s+'Foot']=[(X_,-6*s_*k)]; r[s+'UpperArm']=[(Y_,48*k),(X_,24*s_*k)]; r[s+'LowerArm']=[(X_,-24+6*s_*k)]
     r.update(hips=[(Z_,5*s_),(Y_,2*cs(p))],spine=[(X_,2),(Z_,-4*s_)],chest=[(Z_,-6*s_)],head=[(Z_,5*s_)],Extra_Hair_1=[(X_,4+3*cs(2*p-.8))],Extra_Hair_2=[(X_,4+5*cs(2*p-1.5)),(Y_,4*sn(p-.8))]); fingers(r,20); return r,-.014-.012*cs(2*p)
 a0=clip('idle_loop',72,idle,4); clip('walk_loop',24,walk,2); rig.animation_data.action=a0; bpy.context.scene.frame_set(0)
-bpy.ops.wm.save_as_mainfile(filepath=OUT+'courier.blend')
+bpy.ops.wm.save_as_mainfile(filepath=OUT+NAME.lower()+'.blend')
 bpy.ops.export_scene.gltf(filepath=OUT+'raw.glb',export_format='GLB',export_animation_mode='ACTIONS',export_yup=True,export_rest_position_armature=True)
 d=open(OUT+'raw.glb','rb').read(); n=struct.unpack('<I',d[12:16])[0]; j=json.loads(d[20:20+n]); rest=d[20+n:]
 for m in j['materials']: m.update(doubleSided=True,alphaMode='MASK' if m['name']=='face' else 'OPAQUE',extensions={'KHR_materials_unlit':{}}); m.pop('alphaCutoff',None)
 j['extensionsUsed']=sorted(set(j.get('extensionsUsed',[]))|{'KHR_materials_unlit'})
 for s in j.get('samplers',[]): s.update(magFilter=9728,minFilter=9728)
-j['asset']['extras']={'title':'Courier'}
+j['asset']['extras']={'title':NAME,'expressions':K.SHEET}
 b=json.dumps(j,separators=(',',':')).encode(); b+=b' '*(-len(b)%4); open(GLB,'wb').write(b'glTF'+struct.pack('<II',2,20+len(b)+len(rest))+struct.pack('<I',len(b))+b'JSON'+b+rest); print('glb',len(rest)//1024,'KB')

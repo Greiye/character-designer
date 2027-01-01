@@ -137,11 +137,12 @@ export function canvasOf({ size, pixels }: Picture): HTMLCanvasElement {
   return canvas;
 }
 
-export function textureOf(canvas: HTMLCanvasElement, options: { srgb?: boolean; pixelated?: boolean } = {}): THREE.Texture {
+export function textureOf(canvas: HTMLCanvasElement, options: { srgb?: boolean; pixelated?: boolean; far?: THREE.MinificationTextureFilter } = {}): THREE.Texture {
   const t = new THREE.CanvasTexture(canvas);
   t.flipY = false;
   if (options.srgb !== false) t.colorSpace = THREE.SRGBColorSpace;
   if (options.pixelated) t.magFilter = THREE.NearestFilter;
+  if (options.far) t.minFilter = options.far;
   return t;
 }
 
