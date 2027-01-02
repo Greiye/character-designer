@@ -48,14 +48,34 @@ def tank(base, donor):
 
 
 
-def underwear(base):
-    """A band and briefs, a hair off the skin, for when no top or no bottom is worn."""
-    n, out = normals(base['points'], base['tris']), {}
-    trunk = base['tris'][base['names'] == 'torso']
-    for name, low, high in (('Under_Band', 0.676, 0.7245), ('Under_Briefs', 0.470, 0.562)):
-        keep = lambda p, low=low, high=high: np.minimum(p[:, 1] - low, high - p[:, 1])
-        out[name] = trim(*compact(base['points'] + n * 0.0016, trunk), keep)
-    return out
+def clear(points, tris, body, low, high, gap=0.0035, rounds=8, most=0.011):
+    """Moves cloth that lies just under the skin out over it, straight along the skin's own direction."""
+    n = normals(body['points'], body['tris'])
+    mid = body['points'][body['tris']]
+    k = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [0, 1, 1], [1, 0, 1], [1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]], float)
+    k /= k.sum(1, keepdims=True)
+    spots, ways = np.einsum('ka,taj->tkj', k, mid).reshape(-1, 3), unit(np.einsum('ka,taj->tkj', k, n[body['tris']]).reshape(-1, 3))
+    on = (spots[:, 1] > low) & (spots[:, 1] < high) & ((np.abs(spots[:, 0]) > 0.026) | (spots[:, 1] > 0.5))  # between the thighs there is no room
+    start = points
+    for _ in range(rounds):
+        cloth, move = Surface(points, tris), np.zeros((len(points), 3))
+        far = np.zeros(len(points))
+        for s, w in zip(spots[on], ways[on]):
+            over = cloth.tree.ray_cast(tuple(s + w * gap * 0.9), tuple(w), 0.06)
+            if over[0] is not None:
+                continue
+            under = cloth.tree.ray_cast(tuple(s + w * gap * 0.9), tuple(-w), 0.03)
+            if under[0] is None:
+                continue
+            for v in tris[under[2]]:
+                if under[3] > far[v]:
+                    far[v], move[v] = under[3], w * under[3]
+        if not far.any():
+            break
+        moved = points + move - start
+        points = start + moved * np.minimum(1, most / np.maximum(np.linalg.norm(moved, axis=1), 1e-9))[:, None]
+    print('cloth cleared in', _ + 1, 'rounds, last', int((far > 0).sum()))
+    return points
 
 
 def off(points, body, gap, reach=0.04, rounds=2):
@@ -102,6 +122,9 @@ def cargo(donor, base, budget=1250):
     points = smooth_edge(points, tris, 4)
     points, tris = decimate(points, tris, budget)
     points = off(points, body, 0.005)
+    legs = {'points': base['points'], 'tris': base['tris'][~np.char.startswith(base['names'], 'arm')]}
+    legs['points'], legs['tris'] = compact(legs['points'], legs['tris'])
+    points = clear(points, tris, legs, 0.20, 0.585)  # no skin through the cloth, even where a viewer shows the covered parts
     points, tris = [*points], [tuple(t) for t in tris]
     for loop in loops(np.array(tris)):
         at = np.array([points[v] for v in loop])

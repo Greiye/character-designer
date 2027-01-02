@@ -359,15 +359,9 @@ def main(folder, kori_path, out):
         b['weights'][mine, names.index(s + 'Leg')] = leg[mine]
         b['weights'][mine, names.index(s + 'ToeBase')] = toe[mine]
         b['weights'][mine, names.index(s + 'Foot')] = (1 - leg - toe)[mine]
-    under = outfit.underwear(base)
-    for name, (p, t) in under.items():
-        m = on_moves(p)
-        made[name] = {'points': p, 'tris': t, 'picture': 'underwear', 'weights': (on_body if name == 'Under_Band' else on_legs)(p), 'morphs': {k: m[:, 3 * i:3 * i + 3] for i, k in enumerate(order)}}
-    made['Under_Band']['extras'] = {'slot': 'under_top', 'shown': 'no top'}
-    made['Under_Briefs']['extras'] = {'slot': 'under_bottom', 'shown': 'no bottom'}
     made['Hair'] = {'points': hair[0], 'tris': hair[1], 'picture': 'hair', 'weights': lock_weights(hair[0])}
-    made['Top_Tank']['extras'] = {'slot': 'top', 'hides': ['Body_LowerTorso', 'Under_Band']}
-    made['Bottom_Cargo']['extras'] = {'slot': 'bottom', 'hides': ['Body_Pelvis', 'Body_Glutes', 'Body_Thigh_L', 'Body_Thigh_R', 'Body_Knee_L', 'Body_Knee_R', 'Under_Briefs']}
+    made['Top_Tank']['extras'] = {'slot': 'top', 'hides': ['Body_LowerTorso']}
+    made['Bottom_Cargo']['extras'] = {'slot': 'bottom', 'hides': ['Body_Pelvis', 'Body_Glutes', 'Body_Thigh_L', 'Body_Thigh_R', 'Body_Knee_L', 'Body_Knee_R']}
     made['Shoes_Boots']['extras'] = {'slot': 'shoes', 'hides': ['Body_Foot_L', 'Body_Foot_R']}
     made['Hair']['extras'] = {'slot': 'hair', 'hides': []}
 
@@ -385,24 +379,18 @@ def main(folder, kori_path, out):
     def group(picture):
         return [p for p in made.values() if p['picture'] == picture]
 
-    for picture in ('body', 'head', 'hair', 'top_tank', 'bottom_cargo', 'shoes_boots', 'underwear'):
+    for picture in ('body', 'head', 'hair', 'top_tank', 'bottom_cargo', 'shoes_boots'):
         g = group(picture)
         for p, uv in zip(g, paint.unwrap([(p['points'], p['tris']) for p in g], margin=0.004)):
             p['uv'] = uv
     spread = lambda mask, n: ndimage.binary_dilation(mask, iterations=n)
-    # Body: plain skin all over. Her underwear is made of pieces of its own, so an outfit decides what shows.
+    # Body: plain, smooth skin all over, like a doll's. Clothes do the covering.
     where, at, _ = texels(group('body'), 1024)
     uv, far = on_face.near(at)
     color = on_face.color(uv)
     dirty = on_face.read(spread(suit, 20) | spread(locks, 7), uv) | (far > 0.006)
     color = paint.fill(np.abs(at) * [1, 1, 0] + at * [0, 0, 1], color, ~dirty, dirty, 80, 20000)
     pictures['body'] = {'image': paint.finish(where.shape, where, color, dirty)}
-    where, at, _ = texels(group('underwear'), 256)
-    uv, far = on_face.near(at)
-    color = paint.fill(at, on_face.color(uv), on_face.read(ndimage.binary_erosion(suit, iterations=4), uv))
-    cloth = paint.finish(where.shape, where, color, np.ones(len(at), bool))
-    cloth[~ndimage.binary_dilation(where)] = np.median(color, 0)  # no seams where the picture is made smaller
-    pictures['underwear'] = {'image': cloth}
     # Head: the face as it was, without eyes, brows and mouth, and skin under the hair.
     fx, fy = face.grid()
     fuv, _ = on_face.front(np.stack([fx.ravel(), fy.ravel()], 1))
@@ -483,7 +471,10 @@ def main(folder, kori_path, out):
     bones = [(n, parent, place * scale, r) for n, parent, place, r in bones]
     with open(out.replace('.glb', '.face.json'), 'w') as f:
         json.dump(face.sheet(places_), f, indent=1)
-    gltf.write(out, final, bones, pictures, {'copyright': CREDIT['copyright']})
+    covered = {h for p in final.values() for h in (p.get('extras') or {}).get('hides', [])}
+    credit = {'copyright': CREDIT['copyright']}
+    gltf.write(out, {k: p for k, p in final.items() if k not in covered}, bones, pictures, credit)  # as she is dressed, for any viewer
+    gltf.write(out.replace('.glb', '-parts.glb'), final, bones, pictures, credit)  # every part, for a game that reads `hides`
     pickle.dump({'parts': {k: {a: b for a, b in v.items() if a != 'extras'} for k, v in final.items()}, 'scale': scale}, open(out + '.pkl', 'wb')) if os.environ.get('KEEP') else None
     count = {k: len(v['tris']) for k, v in final.items()}
     worn = {h for v in final.values() for h in (v.get('extras') or {}).get('hides', [])}
