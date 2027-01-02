@@ -42,14 +42,17 @@ def write(path, parts, bones, pictures, extras=None):
     skins = [{'joints': list(range(len(bones))), 'skeleton': 0, 'inverseBindMatrices': accessor(inverse, 'MAT4', 5126)}]
     holder = len(nodes)
     nodes.append({'name': 'Armature', 'children': [i for i, b in enumerate(bones) if b[1] not in index]})
-    images, textures, materials, number = [], [], [], {}
+    images, textures, materials, number, shared = [], [], [], {}, {}
     for name, p in pictures.items():
-        out = io.BytesIO()
-        Image.fromarray(p['image']).save(out, 'PNG', optimize=True)
-        images.append({'name': name, 'bufferView': push(out.getvalue()), 'mimeType': 'image/png'})
-        textures.append({'source': len(images) - 1, 'sampler': 0})
+        key = p.get('same', name)  # materials that share a picture, each free to move it
+        if key not in shared:
+            out = io.BytesIO()
+            Image.fromarray(p['image']).save(out, 'PNG', optimize=True)
+            images.append({'name': key, 'bufferView': push(out.getvalue()), 'mimeType': 'image/png'})
+            textures.append({'source': len(images) - 1, 'sampler': 1 if 'same' in p else 0})  # smaller copies of an atlas would mix its cells
+            shared[key] = len(textures) - 1
         number[name] = len(materials)
-        materials.append({'name': name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(textures) - 1}, 'metallicFactor': 0, 'roughnessFactor': 0.9},
+        materials.append({'name': name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': shared[key]}, 'metallicFactor': 0, 'roughnessFactor': 0.9},
                           **({'alphaMode': p['alpha']} if p.get('alpha', 'OPAQUE') != 'OPAQUE' else {}), **({'alphaCutoff': 0.5} if p.get('alpha') == 'MASK' else {})})
     meshes = []
     for name, m in parts.items():
@@ -65,7 +68,7 @@ def write(path, parts, bones, pictures, extras=None):
         nodes.append({'name': name, 'mesh': len(meshes) - 1, 'skin': 0, **({'extras': m['extras']} if m.get('extras') else {})})
         nodes[holder]['children'].append(len(nodes) - 1)
     g = {'asset': {'version': '2.0', 'generator': 'character-designer assets-src/character', **(extras or {})}, 'scene': 0, 'scenes': [{'nodes': [holder]}], 'nodes': nodes, 'meshes': meshes, 'skins': skins,
-         'materials': materials, 'textures': textures, 'images': images, 'samplers': [{'magFilter': 9729, 'minFilter': 9987}], 'accessors': accessors, 'bufferViews': views, 'buffers': [{'byteLength': size}]}
+         'materials': materials, 'textures': textures, 'images': images, 'samplers': [{'magFilter': 9729, 'minFilter': 9987}, {'magFilter': 9729, 'minFilter': 9729}], 'accessors': accessors, 'bufferViews': views, 'buffers': [{'byteLength': size}]}
     text = json.dumps(g, separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     with open(path, 'wb') as f:

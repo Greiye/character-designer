@@ -47,6 +47,17 @@ def tank(base, donor):
     return close_onto(got, tris, Surface(base['points'], base['tris']), deep=0.0008, far=0.008)
 
 
+
+def underwear(base):
+    """A band and briefs, a hair off the skin, for when no top or no bottom is worn."""
+    n, out = normals(base['points'], base['tris']), {}
+    trunk = base['tris'][base['names'] == 'torso']
+    for name, low, high in (('Under_Band', 0.676, 0.7245), ('Under_Briefs', 0.470, 0.562)):
+        keep = lambda p, low=low, high=high: np.minimum(p[:, 1] - low, high - p[:, 1])
+        out[name] = trim(*compact(base['points'] + n * 0.0016, trunk), keep)
+    return out
+
+
 def off(points, body, gap, reach=0.04, rounds=2):
     """Moves points that lie too close to the body, or in it, out to `gap`."""
     points = points.copy()

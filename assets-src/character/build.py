@@ -17,7 +17,7 @@ from scipy.spatial import cKDTree
 import cut as cutting
 import glb
 import gltf
-import body, head, outfit, paint, rig
+import body, face, head, outfit, paint, rig
 from mesh import Surface, clip, compact, decimate, loops, normals, strip, unit, weld, welded
 
 spec = importlib.util.spec_from_file_location('frame_build', os.path.join(HERE, '..', 'frame', 'build.py'))
@@ -36,6 +36,8 @@ LOCKS = {
     'Hair_left': ((0.034, 0.935, 0.076), (0.052, 0.895, 0.058), (0.046, 0.858, 0.040), 0.022, 1),
     'Hair_side': ((0.047, 0.866, 0.004), (0.045, 0.842, 0.006), (0.037, 0.816, 0.010), 0.018, 0.6),
 }
+# Loose cloth on a leg: from where to where along thigh or shin, and the way it faces (out, front).
+FOLDS = {'thigh': ('UpLeg', 'Leg', (1, 0.1)), 'shin_front': ('Leg', 'Foot', (0.3, 1)), 'shin_back': ('Leg', 'Foot', (0.3, -1)), 'shin_in': ('Leg', 'Foot', (-1, 0))}
 CREDIT = {'copyright': 'Vault Models, CC BY 4.0, https://sketchfab.com/Vault_Models. Rebuilt in parts, fitted and repainted by the character designer.'}
 MIRROR = np.array([-1, 1, 1])
 
@@ -256,6 +258,13 @@ def main(folder, kori_path, out):
     soft = frame.soft_places({**bare, 'joints': mesh['joints']})
     chest = [(n, rig.P + b, [s['side'] * s['x'], s['y'], s['z']]) for n, b, s in zip(('LeftChest', 'RightChest', 'LeftGlute', 'RightGlute'), ('Spine2', 'Spine2', 'Hips', 'Hips'), soft)]
     chains = [c for n, (a, b, c, *_) in LOCKS.items() for c in ((n + '_0', rig.P + 'Head', a, b), (n + '_1', n + '_0', b, c))]
+    folds = {}
+    for side, m, l in (('Left', 1, 'L'), ('Right', -1, 'R')):
+        for n, (top, low, (aside, ahead)) in FOLDS.items():
+            a, b = np.array(joints[side + top]), np.array(joints[side + low])
+            way = unit(np.array([aside * m, 0, ahead]))
+            folds[f'Cloth_{n}_{l}'] = a, b, way, rig.P + side + top
+    chains += [c for n, (a, b, way, parent) in folds.items() for c in ((n + '_0', parent, a + way * 0.03 + (b - a) * 0.05, a + way * 0.03 + (b - a) * 0.75), (n + '_1', n + '_0', a + way * 0.03 + (b - a) * 0.75, a + way * 0.03 + b - a))]
     bones = rig.skeleton(kori, joints, chest, chains)
     names = [b[0].replace(rig.P, '') for b in bones]
 
@@ -340,6 +349,7 @@ def main(folder, kori_path, out):
     for name, (p, t), picture in (('Top_Tank', tank, 'top_tank'), ('Bottom_Cargo', cargo, 'bottom_cargo'), ('Shoes_Boots', boots, 'shoes_boots')):
         m = on_moves(p) if name != 'Shoes_Boots' else np.zeros((len(p), 3 * len(order)))
         made[name] = {'points': p, 'tris': t, 'picture': picture, 'weights': (on_legs if name == 'Bottom_Cargo' else on_body)(p), 'morphs': {k: m[:, 3 * i:3 * i + 3] for i, k in enumerate(order)}}
+    made['Bottom_Cargo']['weights'] = loose(made['Bottom_Cargo']['points'], made['Bottom_Cargo']['weights'], folds, names, Surface(points, tris[~np.char.startswith(kind, 'arm')]))
     b = made['Shoes_Boots']  # soles and shafts are stiff
     b['weights'] = np.zeros_like(b['weights'])
     for s, m in (('Left', 1), ('Right', -1)):
@@ -349,9 +359,15 @@ def main(folder, kori_path, out):
         b['weights'][mine, names.index(s + 'Leg')] = leg[mine]
         b['weights'][mine, names.index(s + 'ToeBase')] = toe[mine]
         b['weights'][mine, names.index(s + 'Foot')] = (1 - leg - toe)[mine]
+    under = outfit.underwear(base)
+    for name, (p, t) in under.items():
+        m = on_moves(p)
+        made[name] = {'points': p, 'tris': t, 'picture': 'underwear', 'weights': (on_body if name == 'Under_Band' else on_legs)(p), 'morphs': {k: m[:, 3 * i:3 * i + 3] for i, k in enumerate(order)}}
+    made['Under_Band']['extras'] = {'slot': 'under_top', 'shown': 'no top'}
+    made['Under_Briefs']['extras'] = {'slot': 'under_bottom', 'shown': 'no bottom'}
     made['Hair'] = {'points': hair[0], 'tris': hair[1], 'picture': 'hair', 'weights': lock_weights(hair[0])}
-    made['Top_Tank']['extras'] = {'slot': 'top', 'hides': ['Body_LowerTorso']}
-    made['Bottom_Cargo']['extras'] = {'slot': 'bottom', 'hides': ['Body_Pelvis', 'Body_Glutes', 'Body_Thigh_L', 'Body_Thigh_R', 'Body_Knee_L', 'Body_Knee_R']}
+    made['Top_Tank']['extras'] = {'slot': 'top', 'hides': ['Body_LowerTorso', 'Under_Band']}
+    made['Bottom_Cargo']['extras'] = {'slot': 'bottom', 'hides': ['Body_Pelvis', 'Body_Glutes', 'Body_Thigh_L', 'Body_Thigh_R', 'Body_Knee_L', 'Body_Knee_R', 'Under_Briefs']}
     made['Shoes_Boots']['extras'] = {'slot': 'shoes', 'hides': ['Body_Foot_L', 'Body_Foot_R']}
     made['Hair']['extras'] = {'slot': 'hair', 'hides': []}
 
@@ -369,31 +385,35 @@ def main(folder, kori_path, out):
     def group(picture):
         return [p for p in made.values() if p['picture'] == picture]
 
-    for picture in ('body', 'head', 'hair', 'top_tank', 'bottom_cargo', 'shoes_boots'):
+    for picture in ('body', 'head', 'hair', 'top_tank', 'bottom_cargo', 'shoes_boots', 'underwear'):
         g = group(picture)
         for p, uv in zip(g, paint.unwrap([(p['points'], p['tris']) for p in g], margin=0.004)):
             p['uv'] = uv
     spread = lambda mask, n: ndimage.binary_dilation(mask, iterations=n)
-    # Body: skin, with the source's own dark fabric kept as plain underwear.
+    # Body: plain skin all over. Her underwear is made of pieces of its own, so an outfit decides what shows.
     where, at, _ = texels(group('body'), 1024)
     uv, far = on_face.near(at)
     color = on_face.color(uv)
-    dirty = on_face.read(spread(suit | locks, 7), uv) | (far > 0.006)
-    cloth = on_face.read(ndimage.binary_erosion(suit, iterations=4), uv)
-    trunk = np.abs(at[:, 0]) < np.where(at[:, 1] > 0.66, 0.0945, 1)
-    band = (at[:, 1] > 0.676) & (at[:, 1] < 0.7245) & trunk & (on_body(at)[:, arm_ids].sum(1) < 0.5)
-    briefs = (at[:, 1] < 0.562) & (at[:, 1] > 0.470) & (on_body(at)[:, arm_ids].sum(1) < 0.5) & (np.abs(at[:, 0]) < 0.135)
-    wear = band | briefs
-    color = paint.fill(at, color, cloth, wear & ~cloth)
-    color = paint.fill(np.abs(at) * [1, 1, 0] + at * [0, 0, 1], color, ~dirty & ~wear, dirty & ~wear, 80, 20000)
-    pictures['body'] = {'image': paint.finish(where.shape, where, color, dirty & ~wear, wear)}
+    dirty = on_face.read(spread(suit, 20) | spread(locks, 7), uv) | (far > 0.006)
+    color = paint.fill(np.abs(at) * [1, 1, 0] + at * [0, 0, 1], color, ~dirty, dirty, 80, 20000)
+    pictures['body'] = {'image': paint.finish(where.shape, where, color, dirty)}
+    where, at, _ = texels(group('underwear'), 256)
+    uv, far = on_face.near(at)
+    color = paint.fill(at, on_face.color(uv), on_face.read(ndimage.binary_erosion(suit, iterations=4), uv))
+    cloth = paint.finish(where.shape, where, color, np.ones(len(at), bool))
+    cloth[~ndimage.binary_dilation(where)] = np.median(color, 0)  # no seams where the picture is made smaller
+    pictures['underwear'] = {'image': cloth}
     # Head: the face as it was, without eyes, brows and mouth, and skin under the hair.
+    fx, fy = face.grid()
+    fuv, _ = on_face.front(np.stack([fx.ravel(), fy.ravel()], 1))
+    front = on_face.color(fuv).reshape(*fx.shape, 3)
     where, at, _ = texels(group('head'), 1024)
     uv, far = on_face.near(at)
     color = on_face.color(uv)
     mouth = (np.abs(at[:, 0]) < 0.0115) & (np.abs(at[:, 1] - 0.8445) < 0.0035) & (at[:, 2] > 0.04)
+    moving = face.under(front, at)  # what an eye, a brow or the mouth may uncover
     dark = color.sum(1) < 330  # a lock's shadow or a stray bit of hair
-    dirty = on_face.read(spread(locks, 9), uv) | (far > 0.0035) | mouth | dark
+    dirty = on_face.read(spread(locks, 9), uv) | (far > 0.0035) | mouth | dark | moving
     sums = color.sum(1)
     usual = np.median(sums[~dirty])
     dirty |= (sums < usual * 0.93) & (at[:, 2] > 0.01) & ((at[:, 1] > 0.9035) | ((np.abs(at[:, 0]) > 0.0405) & (at[:, 1] > 0.872) & (at[:, 2] > 0.028)))  # the locks' shadow
@@ -401,7 +421,8 @@ def main(folder, kori_path, out):
     lit = color.sum(1) > np.median(color[~dirty].sum(1)) * 0.97
     scalp = far > 0.0035
     color = paint.fill(at, color, ~dirty & lit, scalp & dirty, 200, 8000)
-    color = paint.fill(at, color, ~dirty, dirty & ~scalp)
+    color = paint.fill(at, color, ~dirty, dirty & ~scalp & ~moving)
+    color = paint.fill(at, color, ~dirty, moving & ~scalp, 160, 20000)
     pictures['head'] = {'image': paint.finish(where.shape, where, color, dirty)}
     # Hair, top, trousers and boots keep their paint.
     sources = {'hair': (skin_cut[1], big, hair_label == 1, hair_notes['valid'], 512, 0.02)}
@@ -423,38 +444,21 @@ def main(folder, kori_path, out):
     hn = normals(hp, ht)
     smooth = Follow(hp, ht, hn)
     on_normals = lambda q: unit(smooth(q))
-    limits = {'Eyes': (-0.0440, 0.0475), 'Brows': (-0.0385, 0.0362)}
-    for name, (x0, x1, y0, y1), (wide, high), test in (('Eyes', (-0.050, 0.050, 0.866, 0.8955), (1024, 302), head.is_eye), ('Brows', (-0.044, 0.044, 0.893, 0.912), (1024, 221), head.is_brow), ('Mouth', (-0.0125, 0.0125, 0.8395, 0.8495), (256, 102), None)):
-        px, py = np.meshgrid(x0 + (np.arange(wide) + 0.5) / wide * (x1 - x0), y1 - (np.arange(high) + 0.5) / high * (y1 - y0))
-        flat = np.stack([px.ravel(), py.ravel()], 1)
-        uv, hit = on_face.front(flat)
-        color = on_face.color(uv)
-        at3 = np.c_[flat, np.full(len(flat), 0.08)]
-        if test:
-            on = (on_face.read(locks, uv) & hit & test(at3) & (flat[:, 0] > limits[name][0]) & (flat[:, 0] < limits[name][1]) & ~((flat[:, 0] < -0.0395) & (flat[:, 1] > 0.8835))).reshape(high, wide)
-            on = ndimage.binary_opening(ndimage.binary_closing(on, iterations=4), iterations=2)
-            lab_, n = ndimage.label(on)
-            sizes = ndimage.sum(on, lab_, range(1, n + 1))
-            on = np.isin(lab_, 1 + np.nonzero(sizes > 0.15 * sizes.max())[0])
-            on = ndimage.binary_dilation(on, iterations=4)
-            alpha = ndimage.gaussian_filter(on.astype(float), 1.6)
-            near_ = ndimage.distance_transform_edt(~on, return_distances=False, return_indices=True)
-            color = color.reshape(high, wide, 3)[tuple(near_)]
-        else:
-            alpha = np.clip(1.5 - 1.5 * np.sqrt((flat[:, 0] / 0.0115) ** 2 + ((flat[:, 1] - 0.8445) / 0.0040) ** 2), 0, 1).reshape(high, wide)
-            color = color.reshape(high, wide, 3)
-        pictures[name.lower()] = {'image': np.dstack([color, alpha * 255]).clip(0, 255).astype(np.uint8), 'alpha': 'MASK' if test else 'BLEND'}
+    picture, places_ = face.atlas(front)
+    for slot in face.SLOTS:
+        pictures[slot.lower()] = {'image': picture, 'alpha': 'BLEND' if slot == 'Mouth' else 'MASK', 'same': 'face'}
+        x0, x1, y0, y1 = face.box(slot)
+        ax, ay = face.painted(picture, places_, slot)
         p = hp[ht]
-        front = unit(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]))[:, 2] > 0.12
-        box = (p[..., 0].max(1) > x0) & (p[..., 0].min(1) < x1) & (p[..., 1].max(1) > y0) & (p[..., 1].min(1) < y1) & front & (p[..., 2].min(1) > 0.01)
-        ys, xs = np.nonzero(alpha > 0.02)
-        ax, ay = x0 + xs / wide * (x1 - x0), y1 - ys / high * (y1 - y0)
+        front_ = unit(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]))[:, 2] > 0.12
+        box = (p[..., 0].max(1) > x0) & (p[..., 0].min(1) < x1) & (p[..., 1].max(1) > y0) & (p[..., 1].min(1) < y1) & front_ & (p[..., 2].min(1) > 0.01)
         box &= np.array([b and ((ax > q[:, 0].min()) & (ax < q[:, 0].max()) & (ay > q[:, 1].min()) & (ay < q[:, 1].max())).any() for b, q in zip(box, p)])
         q, t = compact(hp + hn * 0.00045, ht[box])
-        for axis, edge_, way in ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1)):  # no wider than the picture
+        near_ = 0.0006
+        for axis, edge_, way in ((0, ax.min() - near_, 1), (0, ax.max() + near_, -1), (1, ay.min() - near_, 1), (1, ay.max() + near_, -1)):  # no wider than its paint
             q, t = clip(q, t, (q[:, axis] - edge_) * way + 1e-7)
-        made[name] = {'points': q, 'tris': t, 'picture': name.lower(), 'weights': np.tile(np.eye(len(names))[names.index('Head')], (len(q), 1)),
-                      'uv': np.stack([(q[t][..., 0] - x0) / (x1 - x0), (y1 - q[t][..., 1]) / (y1 - y0)], -1), 'normals': on_normals(q[t].reshape(-1, 3)).reshape(-1, 3, 3), 'extras': {'slot': name.lower()}}
+        made[slot] = {'points': q, 'tris': t, 'picture': slot.lower(), 'weights': np.tile(np.eye(len(names))[names.index('Head')], (len(q), 1)),
+                      'uv': face.uv(slot, places_, q[t]), 'normals': on_normals(q[t].reshape(-1, 3)).reshape(-1, 3, 3), 'extras': {'slot': slot.lower()}}
 
     # One smooth surface over all the body's pieces.
     skins = [p for p in made.values() if p['picture'] in ('body', 'head')]
@@ -477,12 +481,35 @@ def main(folder, kori_path, out):
         p['morphs'] = {k: v * scale for k, v in p['morphs'].items() if np.abs(v).max() > 1e-5}
         final[name] = p
     bones = [(n, parent, place * scale, r) for n, parent, place, r in bones]
+    with open(out.replace('.glb', '.face.json'), 'w') as f:
+        json.dump(face.sheet(places_), f, indent=1)
     gltf.write(out, final, bones, pictures, {'copyright': CREDIT['copyright']})
     pickle.dump({'parts': {k: {a: b for a, b in v.items() if a != 'extras'} for k, v in final.items()}, 'scale': scale}, open(out + '.pkl', 'wb')) if os.environ.get('KEEP') else None
     count = {k: len(v['tris']) for k, v in final.items()}
     worn = {h for v in final.values() for h in (v.get('extras') or {}).get('hides', [])}
     print(json.dumps(count))
     print('all', sum(count.values()), 'dressed', sum(v for k, v in count.items() if k not in worn), 'height', round(float(scale * 1.0), 3), 'bones', len(bones), 'MB', round(os.path.getsize(out) / 1e6, 2))
+
+
+def loose(p, weights, folds, names, skin):
+    """Hands the cloth that stands off the leg to its fold's bone: most where it hangs free, nothing at knee, waist and cuff."""
+    weights = weights.copy()
+    gap = np.array([np.linalg.norm(q - got[0]) if (got := skin.nearest(q, 0.1)) else 0.1 for q in p])
+    free = np.clip((gap - 0.006) / 0.016, 0, 1)
+    give, take = {}, np.zeros(len(p))
+    for n, (a, b, way, _) in folds.items():
+        along = (p - a) @ (b - a) / ((b - a) @ (b - a))
+        beside = p - a - along[:, None] * (b - a)
+        facing = np.clip(unit(beside) @ way * 1.3, 0, 1)
+        hang = np.sin(np.pi * np.clip((along - 0.12) / 0.72, 0, 1)) ** 0.7
+        give[n] = 0.6 * free * hang * facing * (np.sign(p[:, 0]) == np.sign(a[0]))
+        take += give[n]
+    over = np.maximum(take / 0.85, 1)
+    weights *= (1 - take / over)[:, None]
+    for n, w in give.items():
+        weights[:, names.index(n + '_0')] += w / over
+    print('cloth on fold bones', int((take > 0.2).sum()), 'of', len(p))
+    return weights
 
 
 def segment(kind, side, r, k):
