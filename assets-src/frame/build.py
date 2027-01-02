@@ -49,19 +49,44 @@ STANDARD = {
     'file': 'vault-3d-fee3ad3d', 'name': 'standard', 'url': 'https://sketchfab.com/Vault_Models',
     'parts': [
         {'id': 'hair.updo', 'slot': 'hair', **HEAD},
+        # Her painted swimsuit becomes skin. A band and briefs of it are kept as pieces of their own, worn when nothing else is.
+        {'id': 'under.band', 'y': [0.672, 0.726], 'not_bones': ['Head']},
+        {'id': 'under.briefs', 'y': [0.4, 0.555], 'not_bones': ['Head']},
         {'id': 'suit', 'merge': True, 'y': [0.4, 0.8]},
     ],
 }
+NOT_LEGS = ['Thigh.L', 'Thigh.R', 'Shin.L', 'Shin.R', 'Foot.L', 'Foot.R', 'Toe.L', 'Toe.R']
+HANDS = ['Hand.L', 'Hand.R', 'Fingers.L', 'Fingers.R', 'Thumb.L', 'Thumb.R']
+URL = 'https://sketchfab.com/Vault_Models'
+
+
+def donor(file, name, *parts, **more):
+    return {'file': file, 'name': name, 'url': URL, 'parts': list(parts), **more}
+
+
+def head(id, **more):
+    return {'id': id, 'slot': 'hair', **HEAD, **more}
+
+
+def top(id, y=(0.50, 0.82), core=(0.62, 0.72), bust=0.8, **more):
+    return {'id': id, 'slot': 'top', 'y': list(y), 'not_bones': NOT_LEGS + HANDS, 'core': list(core), 'soft': {'bust': bust}, **more}
+
+
+def bottom(id, y=(0.13, 0.68), core=(0.25, 0.45), glutes=0.6, cover=True, **more):
+    return {'id': id, 'slot': 'bottom', 'cover': cover, 'y': list(y), 'bones': LEGS, 'core': list(core), 'soft': {'glutes': glutes}, **more}
+
+
+def shoes(id, y=(0, 0.16), core=(0, 0.08), **more):
+    return {'id': id, 'slot': 'shoes', 'y': list(y), 'bones': FEET + ['Thigh.L', 'Thigh.R'], 'core': list(core), **more}
+
+
 DONORS = [
-    {
-        'file': 'vault-3d-07f11b69', 'name': '07f11b69', 'url': 'https://sketchfab.com/Vault_Models',
-        'parts': [
-            {'id': 'hair.tousled', 'slot': 'hair', **HEAD},
-            {'id': 'top.tank', 'slot': 'top', 'y': [0.50, 0.82], 'not_bones': ['Thigh.L', 'Thigh.R', 'Shin.L', 'Shin.R'], 'core': [0.62, 0.72], 'soft': {'bust': 0.8}},
-            {'id': 'bottom.cargo', 'slot': 'bottom', 'y': [0.13, 0.68], 'bones': LEGS, 'core': [0.25, 0.45], 'soft': {'glutes': 0.45}},
-            {'id': 'shoes.boots', 'slot': 'shoes', 'y': [0, 0.16], 'bones': FEET, 'core': [0, 0.08]},
-        ],
-    },
+    donor('vault-3d-07f11b69', '07f11b69', head('hair.tousled'), top('top.tank'), bottom('bottom.cargo', glutes=0.45), shoes('shoes.boots')),
+    donor('vault-3d-14fc84d3', '14fc84d3', head('hair.spiky'), top('top.sweater', y=(0.45, 0.82), bust=0.6), bottom('bottom.shorts', y=(0.45, 0.62), core=(0.5, 0.56), glutes=0.8), shoes('shoes.basic', y=(0, 0.08), core=(0, 0.05))),
+    donor('vault-3d-5a3891fa', '5a3891fa', head('hair.bob'), top('top.shirt'), bottom('bottom.pants', y=(0.05, 0.66)), shoes('cleats', y=(0, 0.07), core=(0, 0.04), drop=True)),
+    donor('vault-3d-9604f604', '9604f604', head('hair.mane'), top('top.tied', y=(0.62, 0.82), core=(0.68, 0.74)), bottom('bottom.fitted', y=(0.05, 0.62)), shoes('sneakers', y=(0, 0.07), core=(0, 0.04), drop=True)),
+    donor('vault-3d-069dd379', '069dd379', head('hair.layered'), top('top.jacket', y=(0.45, 0.84), bust=0.4), bottom('bottom.skirt', y=(0.455, 0.58), core=(0.47, 0.52), cover=False), shoes('shoes.laced', y=(0, 0.455), core=(0, 0.2))),
+    donor('sweater-girl', 'sweater-girl', head('hair.halfup'), top('top.hoodie', y=(0.38, 0.84), core=(0.55, 0.72), bust=0.5), shoes('shoes.leather', y=(0, 0.14))),
 ]
 
 
@@ -115,7 +140,7 @@ for s_ in 'LR':
     AXIS.update({f'Clavicle.{s_}': f'UpperArm.{s_}', f'UpperArm.{s_}': f'Forearm.{s_}', f'Forearm.{s_}': f'Hand.{s_}', f'Thigh.{s_}': f'Shin.{s_}', f'Shin.{s_}': f'Foot.{s_}', f'Foot.{s_}': f'Toe.{s_}'})
 
 
-def over(part, body, names, margin=0.005):
+def over(part, body, names, margin=0.007):
     """
     Pushes a garment out where the body would come through it. Each point moves
     straight away from the bones it follows, to just past the body's surface, so
@@ -181,7 +206,7 @@ def hidden(body, part, out=0.09, back=0.012):
     o = spots[near].reshape(-1, 3)
     d = np.repeat(n[near], 4, 0)
     hit = ray_hits(o, d, part['points'], part['tris'], out) | ray_hits(o, -d, part['points'], part['tris'], back)
-    covered[near] = hit.reshape(-1, 4).all(1)
+    covered[near] = hit.reshape(-1, 4).sum(1) >= 3
     return covered
 
 
@@ -258,13 +283,11 @@ def finish(part, names, places):
 
 
 def repaint(picture, notes, recipe, mesh):
-    """The standard body wears a painted swimsuit. Most of it becomes skin, so other clothes can go on; a band and briefs stay."""
-    suit = notes['painted'] == [p['id'] for p in recipe['parts']].index('suit') + 1
-    suit &= notes['valid']
+    """The standard body wears a painted swimsuit. It becomes skin, so other clothes can go on."""
+    ids = [p['id'] for p in recipe['parts']]
+    suit = np.isin(notes['painted'], [ids.index(i) + 1 for i in ('under.band', 'under.briefs', 'suit')]) & notes['valid']
     at = notes['at']
-    chest, hips = mesh['joints']['Chest'][1], mesh['joints']['Hips'][1]
-    keep = suit & (((at[..., 1] > chest + 0.012) & (at[..., 1] < chest + 0.066)) | (at[..., 1] < hips + 0.04))
-    fill = ndimage.binary_dilation(suit & ~keep, iterations=8) & ~ndimage.binary_erosion(keep, iterations=2) & notes['valid'] & (notes['painted'] != 1)
+    fill = ndimage.binary_dilation(suit, iterations=8) & notes['valid'] & (notes['painted'] != 1)
     skin = notes['is_skin'] & ~ndimage.binary_dilation(suit, iterations=12) & (at[..., 1] < mesh['joints']['Neck'][1]) & (at[..., 1] > 0.3)
     ys, xs = np.nonzero(skin)
     pick = np.random.default_rng(1).choice(len(ys), min(len(ys), 120000), replace=False)
@@ -277,8 +300,13 @@ def repaint(picture, notes, recipe, mesh):
     # Soften the filled skin a little, within itself.
     blurred = np.stack([ndimage.gaussian_filter(np.where(fill, out[..., c], 0).astype(float), 3) for c in range(3)], -1) / np.maximum(ndimage.gaussian_filter(fill.astype(float), 3), 1e-6)[..., None]
     out[fill] = blurred[fill].clip(0, 255).astype(np.uint8)
-    out = cutting.pad(out, notes['valid'])
-    return out, (notes['is_skin'] | fill) & ~keep
+    return cutting.pad(out, notes['valid']), notes['is_skin'] | fill
+
+
+def joined(parts):
+    """Several pieces as one mesh, one after the other."""
+    at = np.cumsum([0] + [len(p['points']) for p in parts])
+    return {**{k: np.concatenate([p[k] for p in parts]) for k in ('points', 'uv', 'bones', 'weights')}, 'tris': np.concatenate([p['tris'] + a for p, a in zip(parts, at)])}
 
 
 def skin_mask(path, skin, valid):
@@ -297,12 +325,28 @@ def srgb(lab_color):
     return [round(float(v), 4) for v in np.clip(rgb, 0, 1)]
 
 
+def cached(mesh, recipe):
+    """A cut, kept between runs in $FRAME_CACHE while the recipe and the cutting code stay the same."""
+    folder = os.environ.get('FRAME_CACHE')
+    if not folder:
+        return cutting.cut(mesh, recipe)
+    import hashlib, pickle
+    key = hashlib.sha1((json.dumps(recipe, sort_keys=True) + open(cutting.__file__).read() + str(mesh['points'].sum())).encode()).hexdigest()[:16]
+    path = f'{folder}/{recipe["name"]}-{key}.pkl'
+    if not os.path.exists(path):
+        os.makedirs(folder, exist_ok=True)
+        pickle.dump(cutting.cut(mesh, recipe), open(path, 'wb'))
+    return pickle.load(open(path, 'rb'))
+
+
 def main(source, out):
     os.makedirs(out, exist_ok=True)
     mesh = glb.read(f'{source}/{STANDARD["file"]}.glb')
-    parts, picture, _, notes = cutting.cut(mesh, STANDARD)
-    picture, skin = repaint(picture, notes, STANDARD, mesh)
-    body, head = {**parts[0], 'joints': mesh['joints']}, parts[1]
+    parts, plain, _, notes = cached(mesh, STANDARD)
+    picture, skin = repaint(plain, notes, STANDARD, mesh)
+    under = {'under.band': parts[2], 'under.briefs': parts[3]}
+    # The body is whole under its underwear: the same triangles, painted as skin.
+    body, head = {**joined([parts[0], parts[2], parts[3]]), 'joints': mesh['joints']}, parts[1]
     places = soft_places(body)
     joints = {b: mesh['joints'][JOINT[b]] for b in BONES}
     line = mesh['joints'][NECK[0]][1] * (1 - NECK[2]) + mesh['joints'][NECK[1]][1] * NECK[2]
@@ -332,21 +376,35 @@ def main(source, out):
     save(STANDARD, done, picture, skin, notes['valid'], notes['skin'])
     manifest['body'] = {'file': 'standard', 'mesh': 'body', 'triangles': len(body['tris'])}
     manifest['parts']['hair.updo'] = {'slot': 'hair', 'file': 'standard', 'mesh': 'hair_updo', 'triangles': len(head['tris'])}
+    # Underwear: lifted a hair off the skin, with the swimsuit's own paint. Worn when the slot it stands in for is empty.
+    done, manifest['under'] = {}, []
+    for (name, part), slot, soft in zip(under.items(), ('top', 'bottom'), ({'bust': 1}, {'glutes': 1})):
+        part['points'] = part['points'] + point_normals(part['points'], part['tris']) * 0.0015
+        done[name.replace('.', '_')] = finish(part, mesh['names'], places)
+        manifest['under'].append({'unless': slot, 'file': 'underwear', 'mesh': name.replace('.', '_'), 'triangles': len(part['tris']), 'soft': soft})
+    save({**STANDARD, 'name': 'underwear'}, done, plain, np.zeros_like(skin), notes['valid'], notes['skin'])
 
     for recipe in DONORS:
         donor = glb.read(f'{source}/{recipe["file"]}.glb')
         refit(donor, mesh['joints'])
-        parts, picture, label, notes = cutting.cut(donor, recipe)
+        parts, picture, label, notes = cached(donor, recipe)
         done = {}
         for spec, part in zip(recipe['parts'], parts[1:]):
-            if not len(part['tris']):
+            if not len(part['tris']) or spec.get('drop'):
                 continue
             entry = {'slot': spec['slot'], 'file': recipe['name'], 'mesh': spec['id'].replace('.', '_'), 'triangles': len(part['tris'])}
             if spec['slot'] == 'hair':
                 join_neck(part, body, line)
             else:
-                over(part, body, donor['names'])
+                # Layers: shoes and stockings lie under trousers and skirts, and tops hang over those.
+                over(part, body, donor['names'], {'shoes': 0.004, 'bottom': 0.008, 'top': 0.012}[spec['slot']])
                 covered = hidden(body, part)
+                if spec.get('cover'):
+                    # Trousers close around the hips and legs: everything of those between waist and hem is under them.
+                    lead = onto_maker(dense(body, mesh['names']), mesh['names']).argmax(1)[body['tris']]
+                    lower = np.isin(lead, [BONES.index(b) for b in BONES if 'Leg' in b or b == 'hips']).all(1)
+                    y = body['points'][body['tris']][..., 1]
+                    covered |= lower & (y.min(1) > part['points'][:, 1].min() + 0.012) & (y.max(1) < part['points'][:, 1].max() - 0.012)
                 entry['hides'] = base64.b64encode(np.packbits(covered, bitorder='little').tobytes()).decode()
                 entry['hidden'] = int(covered.sum())
                 entry['soft'] = spec.get('soft', {})
