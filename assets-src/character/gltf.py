@@ -62,7 +62,7 @@ def write(path, parts, bones, pictures, extras=None):
         mesh = {'name': name, 'primitives': [prim]}
         if m.get('morphs'):
             prim['targets'] = [{'POSITION': accessor(o.astype('<f4'), 'VEC3', 5126, 34962, True)} for o in m['morphs'].values()]
-            mesh['weights'] = [0] * len(m['morphs'])
+            mesh['weights'] = [int(k in m.get('shown', ())) for k in m['morphs']]
             mesh['extras'] = {'targetNames': list(m['morphs'])}
         meshes.append(mesh)
         nodes.append({'name': name, 'mesh': len(meshes) - 1, 'skin': 0, **({'extras': m['extras']} if m.get('extras') else {})})

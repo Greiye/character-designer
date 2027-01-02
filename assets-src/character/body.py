@@ -50,6 +50,13 @@ class Parts(dict):
         self[name] = compact(np.asarray(points, float), np.asarray(tris, int))
 
 
+def names_at(points, tris, names):
+    out = np.full(len(points), '', dtype=names.dtype)
+    for t, n in zip(tris, names):
+        out[t] = n
+    return out
+
+
 def build(mesh, skin, lead):
     """`skin` = (points, tris) of the source body, `lead` = the bone each triangle follows most."""
     points, tris = skin
@@ -194,6 +201,17 @@ def assemble(torso, arm, legs, surface):
     points, tris, names = np.array(points), np.array(tris), np.array(names)
     fixed = {v for key, v in index.items() if (key[0] == 't' and key[1] == len(torso) - 1) or (key[0] == 'a' and key[2] == len(arm) - 1) or (key[0] == 'l' and key[2] == len(legs) - 1)}
     points = relax(points, tris, fixed, surface)
+    # Where the legs join, the rings pinch: even them out in front into one smooth hip, like a doll's.
+    near = [set() for _ in points]
+    for t in tris:
+        for v in t:
+            near[v] |= set(t) - {v}
+    soft = np.clip(1 - np.abs(points[:, 1] - 0.487) / 0.058, 0, 1) ** 0.5 * (np.char.find(names_at(points, tris, names), 'arm') < 0) * np.clip((points[:, 2] + 0.012) / 0.03, 0, 1)  # only in front: behind it is her own shape
+    for _ in range(14):
+        mean = np.array([points[list(n)].mean(0) for n in near])
+        points = points + (mean - points) * (0.5 * soft)[:, None]
+        mean = np.array([points[list(n)].mean(0) for n in near])
+        points = points - (mean - points) * (0.47 * soft)[:, None]  # and back out, so that it does not get thinner
     return dict(points=points, tris=tris, names=names, index=index, cells=cells, size=(len(torso), len(arm), len(legs)))
 
 

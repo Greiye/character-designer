@@ -365,6 +365,26 @@ def main(folder, kori_path, out):
     made['Shoes_Boots']['extras'] = {'slot': 'shoes', 'hides': ['Body_Foot_L', 'Body_Foot_R']}
     made['Hair']['extras'] = {'slot': 'hair', 'hides': []}
 
+    # Skin under clothes is drawn in, well clear of the cloth, by a shape of its own that is on from the start.
+    # A game hides these parts anyway, and turns it off (`tucked` = 0) for an outfit that shows them.
+    for name in {h for p in made.values() for h in (p.get('extras') or {}).get('hides', [])}:
+        p = made[name]
+        if 'Foot' in name:
+            mid = (p['points'].min(0) + p['points'].max(0)) / 2
+            p['morphs']['tucked'] = (mid - p['points']) * [0.35, 0.3, 0.3] + [0, 0.012, 0]
+        else:
+            inward = -normals(points, tris)[at_grid.query(p['points'])[1]]
+            p['morphs']['tucked'] = inward * np.where(name == 'Body_LowerTorso', 0.008, 0.020)
+            low = np.clip((0.535 - p['points'][:, 1]) / 0.03, 0, 1)[:, None]  # the legs, toward their own bones, and the fork between them up
+            for m, side in ((1, 'Left'), (-1, 'Right')):
+                mine = p['points'][:, 0] * m >= 0 if name[-2:] not in ('_L', '_R') else np.full(len(p['points']), name.endswith('_' + side[0]))
+                top, end = np.array(joints[side + 'UpLeg']), np.array(joints[side + 'Leg'])
+                k = np.clip((p['points'][:, 1] - end[1]) / (top[1] - end[1]), 0, 1.1)[:, None]
+                away = (end + (top - end) * k - p['points']) * [0.42, 0, 0.36]
+                away[:, 1] = 0.05 * np.clip(1 - np.abs(p['points'][:, 0]) / 0.05, 0, 1) * np.clip((p['points'][:, 1] - 0.38) / 0.06, 0, 1)
+                p['morphs']['tucked'] = np.where(mine[:, None], p['morphs']['tucked'] * (1 - low) + away * low, p['morphs']['tucked'])
+        p['shown'] = ['tucked']
+
     # Paint.
     big = mesh['image']
     painted, valid = notes['painted'], notes['valid']
