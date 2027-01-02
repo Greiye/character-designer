@@ -63,6 +63,8 @@ export interface ViewOptions {
   /** Thickness of the ink lines of the cel, comic, sketch and pixel filters: 0 is none, 1 as designed. */
   outline: number;
   wireframe: Wireframe;
+  /** The skeleton drawn over the character, in 3D views. */
+  bones: boolean;
   /** Rim light, soft shade where surfaces meet, glow and color grading, in views that have them. Filters and wireframes go without. */
   cinematic: boolean;
   /** 1 is normal. */
@@ -92,7 +94,7 @@ export const DEFAULT_VIEW_OPTIONS: Readonly<ViewOptions> = {
   wind: false, windStrength: 0.5, windDirection: 45,
   hidden: [],
   fabricDetail: true, skinDetail: true, shadows: true, textureStyle: 'flat', portraitFinish: 'cel',
-  filter: 'none', outline: 1, wireframe: 'off', cinematic: true,
+  filter: 'none', outline: 1, wireframe: 'off', bones: false, cinematic: true,
   brightness: 1, lightAngle: 0,
   rotate: false, rotateSpeed: 1, zoom: 1,
   scene: null, elements: [], background: null, quality: 'high',

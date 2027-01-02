@@ -30,8 +30,9 @@ const GROUPS: { label: string; rows: Row[] }[] = [
     { type: 'choice', key: 'filter', label: 'Filter', choices: [['none', 'None'], ['flat', 'Flat'], ['cel', 'Cel shaded'], ['comic', 'Comic'], ['sketch', 'Sketch'], ['wash', 'Ink wash'], ['pixel', 'Pixel']] },
     { type: 'slider', key: 'outline', label: 'Outline', needs: (v) => v.filter !== 'none' && v.filter !== 'flat', show: percent },
   ] },
-  { label: 'Wireframe', rows: [
+  { label: 'Wireframe and rig', rows: [
     { type: 'choice', key: 'wireframe', label: 'Wireframe', choices: [['off', 'Off'], ['over', 'On the model'], ['clay', 'Clay'], ['lines', 'See-through']] },
+    { type: 'toggle', key: 'bones', label: 'Rig bones' },
   ] },
   { label: 'Motion', rows: [
     { type: 'toggle', key: 'idle', label: 'Idle movement' },

@@ -7,6 +7,7 @@ const PORTRAIT = { looks: [...HEAD.looks, 'portrait'] };
 const EYES = { slot: 'eyes' };
 const MOUTH = { slot: 'mouth' };
 const FINE = { looks: ['stylized'] };
+const FRAME = { category: 'body', looks: ['low-anime'] };
 const BODY = { category: 'body', looks: ['stylized', 'anime', 'three', 'low-anime', 'psx', '2d'] };
 
 /**
@@ -61,6 +62,10 @@ export const PLACEHOLDER_SHAPE: ShapeSliderDef[] = [
   def('Proportions', 'armSize', 'Arm size', BODY),
   def('Proportions', 'legLength', 'Leg length', BODY),
   def('Proportions', 'legSize', 'Leg size', BODY),
+  // The frame's soft parts and thighs (content/frame).
+  def('Proportions', 'bust', 'Bust', FRAME),
+  def('Proportions', 'glutes', 'Glutes', FRAME),
+  def('Proportions', 'thighs', 'Thighs', FRAME),
 ];
 
 const preset = (group: string, label: string, values: Record<string, number>): ShapePresetDef => ({ group, label, values });
