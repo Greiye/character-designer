@@ -227,6 +227,95 @@ describe('pixel painting', () => {
     expect(map(p)[3]).toBe('####....');
   });
 
+  it('draws thick lines as if the whole brush was stamped at every pixel', () => {
+    const [fast, slow] = [paper(20, 20), paper(20, 20)];
+    fast.line(3, 15, 16, 4, 4, red);
+    slow.line(3, 15, 16, 4, 1, red);
+    const spots = [...slow.pixels.keys()].filter((i) => slow.pixels[i]);
+    for (const i of spots) slow.stamp(i % 20, Math.floor(i / 20), 4, red);
+    expect(map(fast)).toEqual(map(slow));
+  });
+
+  it('draws a rectangle from any corner, as an outline or filled', () => {
+    const p = paper(5, 4);
+    p.rect(4, 3, 1, 0, 1, red);
+    expect(map(p)).toEqual(['.####', '.#..#', '.#..#', '.####']);
+    const filled = paper(5, 4);
+    filled.rect(3, 2, -5, 1, 1, red, true);
+    expect(map(filled)).toEqual(['.....', '####.', '####.', '.....']);
+  });
+
+  it('takes the stroke so far back, to draw a shape anew while it is dragged', () => {
+    const p = paper(4, 2);
+    p.stamp(0, 0, 1, red);
+    p.begin();
+    p.line(0, 0, 3, 0, 1, colorOf('#00ff00'));
+    p.rewind();
+    expect(map(p)).toEqual(['#...', '....']);
+    expect(p.color(0, 0)).toBe(red);
+    p.line(0, 1, 1, 1, 1, red);
+    expect([...p.end()!.at]).toEqual([4, 5]);
+  });
+
+  it('mirrors across an upright or level axis, between pixels or through one', () => {
+    const p = paper(6, 3);
+    p.mirror = 'x';
+    p.stamp(0, 0, 1, red);
+    p.axis.x = 2.5; // through the third pixel
+    p.stamp(1, 1, 1, red);
+    p.stamp(5, 2, 1, red); // its twin would lie outside
+    expect(map(p)).toEqual(['#....#', '.#.#..', '.....#']);
+    const level = paper(3, 4);
+    level.mirror = 'y';
+    level.line(0, 0, 1, 1, 1, red);
+    expect(map(level)).toEqual(['#..', '.#.', '.#.', '#..']);
+  });
+
+  it('mirrors wide brushes exactly, and undoes both sides as one', () => {
+    const p = paper(9, 4);
+    p.mirror = 'x';
+    p.begin();
+    p.stamp(1, 1, 2, red);
+    const stroke = p.end()!;
+    expect(map(p)).toEqual(['.........', '.##...##.', '.##...##.', '.........']);
+    repeat(stroke, true);
+    expect(p.painted).toBe(false);
+  });
+
+  it('mirrors a fill to the area on the other side', () => {
+    const p = paper(7, 1);
+    p.line(2, 0, 4, 0, 1, red);
+    p.mirror = 'x';
+    p.fill(0, 0, colorOf('#00ff00'));
+    expect(map(p)).toEqual(['#######']);
+    expect(p.color(3, 0)).toBe(red);
+  });
+
+  it('mirrors from a patch onto its twin, and nowhere else', () => {
+    const left = (i: number) => i % 8 < 2;
+    const p = paper(8, 1);
+    p.mirror = 'x';
+    p.stamp(1, 0, 3, red, left);
+    expect(map(p)).toEqual(['##....##']);
+    const filled = paper(8, 1);
+    filled.mirror = 'x';
+    filled.fill(0, 0, red, left);
+    expect(map(filled)).toEqual(['##....##']);
+  });
+
+  it('mirrors a fill only where the patch has a twin', () => {
+    const p = paper(8, 1);
+    p.mirror = 'x';
+    p.axis.x = 2;
+    p.fill(0, 0, red, (i) => i < 1); // also true for the -1 of a missing twin
+    expect(map(p)).toEqual(['#..#....']);
+    const open = paper(8, 1);
+    open.mirror = 'x';
+    open.axis.x = 2;
+    open.fill(0, 0, red, (i) => i < 4);
+    expect(map(open)).toEqual(['####....']);
+  });
+
   it('writes the exact pixels, see-through ones included', async () => {
     const data = Uint8Array.of(200, 100, 50, 0, 1, 2, 3, 4);
     const png = await encodePng(2, 1, data);
