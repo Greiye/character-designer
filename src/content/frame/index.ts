@@ -52,6 +52,8 @@ export interface FrameManifest {
   soft: SoftPart[];
   files: Record<string, { model: string; skin: string; skinColor: Vec3; credit: { author: string; license: string; licenseUrl: string; url: string } }>;
   body: { file: string; mesh: string; triangles: number };
+  /** Underwear: each piece is worn unless something is worn in its `unless` slot. */
+  under?: { unless: string; file: string; mesh: string; triangles: number; soft?: FramePart['soft'] }[];
   parts: Record<string, FramePart>;
 }
 
@@ -239,6 +241,11 @@ export function wornOf(frame: FrameManifest, character: Pick<CharacterData, 'par
   return out;
 }
 
+/** The underwear that shows with these parts: nothing stands in its slot. */
+export function underOf(frame: FrameManifest, worn: readonly FramePart[]): NonNullable<FrameManifest['under']> {
+  return (frame.under ?? []).filter((piece) => !worn.some((part) => part.slot === piece.unless));
+}
+
 /** Which of the body's triangles show under these parts. */
 export function bodyShown(frame: FrameManifest, worn: readonly FramePart[]): Uint8Array {
   const shown = new Uint8Array(frame.body.triangles).fill(1);
@@ -251,7 +258,7 @@ export function bodyShown(frame: FrameManifest, worn: readonly FramePart[]): Uin
 }
 
 /** How freely each soft part moves in these clothes: the stiffest cloth over it decides. */
-export function softnessOf(worn: readonly FramePart[]): Record<SoftPart['part'], number> {
+export function softnessOf(worn: readonly Pick<FramePart, 'soft'>[]): Record<SoftPart['part'], number> {
   const give = (part: SoftPart['part']) => Math.min(1, ...worn.map((w) => w.soft?.[part] ?? 1));
   return { bust: give('bust'), glutes: give('glutes') };
 }
@@ -316,13 +323,14 @@ function build(frame: Frame, textures: (file: string, tint: string) => THREE.Tex
   body.position.y = -warp.floor; // stands on the floor
   body.add(bones.get('hips')!);
   const meshes = [body];
-  for (const [, part] of worn) {
+  const under = underOf(manifest, worn.map(([, part]) => part));
+  for (const part of [...worn.map(([, w]) => w), ...under.map((u) => ({ ...u, slot: 'body' }))]) {
     const mesh = piece(part.file, part.mesh, `frame:${part.slot}`);
     body.add(mesh);
     meshes.push(mesh);
   }
   for (const mesh of meshes) mesh.bind(skeleton, new THREE.Matrix4());
-  body.userData.frame = { bodies: new SoftBodies(soft, skeleton), bones: soft.map((def) => bones.get(def.name)!), give: softnessOf(worn.map(([, part]) => part)), softness: 1 } satisfies Built;
+  body.userData.frame = { bodies: new SoftBodies(soft, skeleton), bones: soft.map((def) => bones.get(def.name)!), give: softnessOf([...worn.map(([, part]) => part), ...under]), softness: 1 } satisfies Built;
   return body;
 }
 

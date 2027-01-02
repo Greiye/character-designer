@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FRAME_SLOTS, bodyShown, softnessOf, wornOf, type FrameManifest } from '../src/content/frame';
+import { FRAME_SLOTS, bodyShown, softnessOf, underOf, wornOf, type FrameManifest } from '../src/content/frame';
 import { HUMANOID_BONES } from '../src/content/humanoid/rig';
 import { DEFAULT_VIEW_OPTIONS, mergeViewOptions } from '../src/core/options';
 import { PLACEHOLDER_SHAPE } from '../src/content/placeholder/shape';
@@ -54,6 +54,22 @@ describe('the frame', () => {
     expect(both).toBeLessThan(top);
     // Arms, hands and the neck still show in a tank top.
     expect(top).toBeGreaterThan(frame.body.triangles * 0.5);
+  });
+
+  it('wears its underwear only where nothing else is worn', () => {
+    const under = (...ids: string[]) => underOf(frame, ids.map((id) => frame.parts[id]!)).map((u) => u.unless);
+    expect(under('hair.updo')).toEqual(['top', 'bottom']);
+    expect(under('top.tank')).toEqual(['bottom']);
+    expect(under('top.tank', 'bottom.cargo')).toEqual([]);
+    for (const piece of frame.under!) expect(glb(frame.files[piece.file]!.model).meshes.map((m) => m.name)).toContain(piece.mesh);
+  });
+
+  it('has at least five pieces for tops and heads, so there is something to mix', () => {
+    const count = (slot: string) => Object.values(frame.parts).filter((p) => p.slot === slot).length;
+    expect(count('hair')).toBeGreaterThanOrEqual(7);
+    expect(count('top')).toBeGreaterThanOrEqual(6);
+    expect(count('bottom')).toBeGreaterThanOrEqual(5);
+    expect(count('shoes')).toBeGreaterThanOrEqual(4);
   });
 
   it('lets the stiffest cloth over a soft part decide how it moves', () => {
